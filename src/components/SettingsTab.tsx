@@ -26,6 +26,7 @@ import {
   findMonthMapping
 } from '../utils/dateUtils';
 import { AppsScriptModal } from './Modals';
+import { requestAppNotificationPermission, sendSystemNotification, notifyEntryAdded } from '../utils/taskAlarmManager';
 
 interface SettingsTabProps {
   currentUser: AppUser | null;
@@ -74,6 +75,30 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [showAppsScriptModal, setShowAppsScriptModal] = useState(false);
   const [currentAppUpdateTime, setCurrentAppUpdateTime] = useState<string>(() => getAppLastUpdateTime());
   const [currentAppVersion, setCurrentAppVersion] = useState<string>(() => getDisplayAppVersion());
+
+  const [notifPermission, setNotifPermission] = useState<string>(() => {
+    return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
+  });
+
+  const handleRequestNotif = async () => {
+    const granted = await requestAppNotificationPermission();
+    setNotifPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
+    if (granted) {
+      void sendSystemNotification(t('Notifications Enabled', 'নোটিফিকেশন চালু হয়েছে'), {
+        body: t('You will now receive notifications when adding entries and task alerts!', 'এখন থেকে এন্ট্রি ও টাস্কের নোটিফিকেশন পাওয়া যাবে!')
+      });
+    }
+  };
+
+  const handleTestNotif = () => {
+    void notifyEntryAdded({
+      kind: 'Expense',
+      category: 'Test Category',
+      amount: 100,
+      date: new Date().toISOString().split('T')[0],
+      note: 'Test notification check'
+    });
+  };
 
   useEffect(() => {
     setCurrentAppUpdateTime(getAppLastUpdateTime());
@@ -708,7 +733,60 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
-      {/* 3. ACTIVE PROFILE OVERVIEW */}
+
+
+      {/* 3. NOTIFICATION SETTINGS */}
+      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-teal-900/80 text-emerald-400 flex items-center justify-center border border-teal-700/60 shrink-0 text-sm font-bold">
+              🔔
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-[#F0FDFA]">
+                {t('Notification Settings', 'নোটিফিকেশন সেটিংস')}
+              </h3>
+              <p className="text-[11px] text-teal-300/80">
+                {notifPermission === 'granted'
+                  ? t('Notifications are enabled', 'নোটিফিকেশন চালু আছে')
+                  : notifPermission === 'denied'
+                  ? t('Notifications blocked in browser settings', 'ব্রাউজার সেটিংসে নোটিফিকেশন ব্লক করা আছে')
+                  : t('Enable notifications for new entries & task reminders', 'নতুন এন্ট্রি ও টাস্ক রিমাইন্ডারের জন্য নোটিফিকেশন অন করুন')}
+              </p>
+            </div>
+          </div>
+          <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg border uppercase ${
+            notifPermission === 'granted'
+              ? 'bg-emerald-950 text-emerald-300 border-emerald-700/80'
+              : notifPermission === 'denied'
+              ? 'bg-rose-950 text-rose-300 border-rose-700/80'
+              : 'bg-amber-950 text-amber-300 border-amber-700/80'
+          }`}>
+            {notifPermission}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 pt-1 flex-wrap">
+          {notifPermission !== 'granted' && (
+            <button
+              type="button"
+              onClick={handleRequestNotif}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs"
+            >
+              {t('Enable Notifications', 'নোটিফিকেশন অন করুন')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleTestNotif}
+            className="px-3.5 py-2 bg-teal-900/80 hover:bg-teal-800 text-teal-200 border border-teal-700/60 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs"
+          >
+            {t('Send Test Notification', 'টেস্ট নোটিফিকেশন পাঠান')}
+          </button>
+        </div>
+      </div>
+
+      {/* 4. ACTIVE PROFILE OVERVIEW */}
       <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden">
         {/* Active Profile Info Header */}
         <div className="p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">

@@ -86,6 +86,18 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return false;
 }
 
+export async function requestAppNotificationPermission(): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return false;
+  }
+  try {
+    const res = await Notification.requestPermission();
+    return res === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 // System Notification Trigger for Phone Notification Bar (Native Android APK + Web/PWA)
 export async function sendSystemNotification(title: string, options?: any): Promise<boolean> {
   if (typeof window === 'undefined') {
