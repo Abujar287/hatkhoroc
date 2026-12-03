@@ -417,8 +417,6 @@ function doGet(e) {
   var userData = readUsersFromRange(ss, false);
   var upcoming3MData = readUpcoming3MonthFromRange(sheet);
   var bouGiftData = readBouGiftFromRange(sheet);
-  var notesData = readNotesFromRange(sheet);
-  var noteCategoriesData = readNoteCategoriesFromRange(sheet);
   var pocketAuditData = readPocketAuditFromRange(sheet);
 
   return ContentService.createTextOutput(JSON.stringify({
@@ -432,8 +430,6 @@ function doGet(e) {
     users: userData,
     upcoming3Month: upcoming3MData,
     bouGift: bouGiftData,
-    notes: notesData,
-    noteCategories: noteCategoriesData,
     pocketAudit: pocketAuditData,
     count: txData.length
   })).setMimeType(ContentService.MimeType.JSON);
@@ -729,18 +725,20 @@ function readEntriesFromRange(sheet) {
   
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
-    if (!r[0] && !r[1] && !r[2] && !r[3] && !r[4] && !r[5]) continue;
+    if (!r[0] && !r[1] && !r[2] && !r[3] && !r[4] && !r[5] && !r[6]) continue;
     
     var txDate = formatDateVal(r[4]);
+    var typeStr = String(r[2] || '').toLowerCase();
+    var isIncome = typeStr.indexOf('income') !== -1 || typeStr.indexOf('আয়') !== -1 || typeStr.indexOf('আয়') !== -1;
     list.push({
       id: String(r[0] || ('row-' + (i + 3))),
       rowNumber: i + 3,
       datetime: String(r[1] || ''),
-      type: (String(r[2] || '').toLowerCase().indexOf('income') !== -1 || String(r[2] || '').indexOf('আয়') !== -1) ? 'Income' : 'Expense',
-      category: String(r[3] || 'General'),
+      type: isIncome ? 'Income' : 'Expense',
+      category: String(r[3] || 'General').trim(),
       date: txDate,
-      value: Number(r[5]) || 0,
-      note: String(r[6] || '')
+      value: Number(String(r[5] || 0).replace(/,/g, '')) || 0,
+      note: (r[6] !== null && r[6] !== undefined) ? String(r[6]).trim() : ''
     });
   }
   return list;

@@ -111,7 +111,12 @@ async function startServer() {
         try {
           json = JSON.parse(text);
         } catch {
-          return res.send(text);
+          const refMatch = text.match(/ReferenceError:[^<\n]+|TypeError:[^<\n]+|Exception:[^<\n]+/);
+          return res.status(502).json({
+            result: 'error',
+            error: 'Google Apps Script returned an error instead of JSON',
+            appsScriptError: refMatch ? refMatch[0].trim() : 'Invalid non-JSON response from Apps Script'
+          });
         }
 
         if (action === 'getusers' || action === 'users') {

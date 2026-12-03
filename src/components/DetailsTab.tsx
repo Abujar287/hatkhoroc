@@ -1,11 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Trash2,
   RotateCcw
 } from 'lucide-react';
 import { Transaction, AppUser } from '../types';
-import { normalizeDate, formatNumberLocale, formatDayHeader } from '../utils/dateUtils';
+import { normalizeDate, formatNumberLocale, formatDayHeader, formatDateFull } from '../utils/dateUtils';
 import { cleanCategoryName, isOthersCategory } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import { CategoryIcon } from './CategoryIcon';
@@ -37,15 +37,33 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
   const [typeFilter, setTypeFilter] = useState<'All' | 'Expense' | 'Income'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
-  // Extract unique categories across transactions based on selected type filter
+  // Extract deduplicated clean categories across transactions based on selected type filter
   const uniqueCategories = useMemo(() => {
-    const set = new Set<string>();
+    const map = new Map<string, string>();
     transactions.forEach(tx => {
       if (typeFilter !== 'All' && tx.type !== typeFilter) return;
-      if (tx.category) set.add(tx.category);
+      const rawCat = String(tx.category || '').trim();
+      if (!rawCat) return;
+      const cleanLabel = cleanCategoryName(rawCat, lang) || rawCat;
+      const normKey = cleanCategoryName(rawCat, 'en').toLowerCase().trim();
+      if (normKey && !map.has(normKey)) {
+        map.set(normKey, cleanLabel);
+      }
     });
-    return Array.from(set);
-  }, [transactions, typeFilter]);
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [transactions, typeFilter, lang]);
+
+  // Reset category filter if type changes and selected category is no longer available
+  useEffect(() => {
+    if (categoryFilter === 'All') return;
+    const selectedNorm = cleanCategoryName(categoryFilter, 'en').toLowerCase().trim();
+    const stillExists = uniqueCategories.some(
+      cat => cleanCategoryName(cat, 'en').toLowerCase().trim() === selectedNorm
+    );
+    if (!stillExists) {
+      setCategoryFilter('All');
+    }
+  }, [uniqueCategories, categoryFilter]);
 
   // Check if any filter is currently applied
   const isFilterActive = searchTerm.trim() !== '' || typeFilter !== 'All' || categoryFilter !== 'All';
@@ -59,29 +77,55 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
 
   // Filtered transactions
   const filteredTransactions = useMemo(() => {
+    const rawQuery = searchTerm.toLowerCase().trim();
+    const queryTokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+
     return transactions.filter(tx => {
       if (typeFilter !== 'All' && tx.type !== typeFilter) return false;
       if (categoryFilter !== 'All') {
-        const filterIsOthers = isOthersCategory(categoryFilter, typeFilter === 'Income' ? 'Income' : 'Expense') ||
-          cleanCategoryName(categoryFilter, 'en').toLowerCase() === 'others' ||
-          cleanCategoryName(categoryFilter, 'en').toLowerCase() === 'other income';
+        const filterNorm = cleanCategoryName(categoryFilter, 'en').toLowerCase().trim();
+        const txNorm = cleanCategoryName(tx.category || '', 'en').toLowerCase().trim();
+        const filterIsOthers =
+          isOthersCategory(categoryFilter, typeFilter === 'Income' ? 'Income' : 'Expense') ||
+          filterNorm === 'others' ||
+          filterNorm === 'other income';
 
         if (filterIsOthers) {
           const targetType = typeFilter !== 'All' ? typeFilter : tx.type;
-          if (!isOthersCategory(tx.category, targetType)) return false;
-        } else {
-          const targetClean = cleanCategoryName(categoryFilter, 'en').toLowerCase();
-          const txClean = cleanCategoryName(tx.category, 'en').toLowerCase();
-          if (tx.category !== categoryFilter && txClean !== targetClean) return false;
+          if (!isOthersCategory(tx.category || '', targetType) && txNorm !== filterNorm) return false;
+        } else if (txNorm !== filterNorm && String(tx.category || '').trim().toLowerCase() !== categoryFilter.trim().toLowerCase()) {
+          return false;
         }
       }
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase().trim();
-        const catMatch = (tx.category || '').toLowerCase().includes(query);
-        const noteMatch = (tx.note || '').toLowerCase().includes(query);
-        const valMatch = String(tx.value || '').includes(query);
-        const dateMatch = (tx.date || '').includes(query);
-        if (!catMatch && !noteMatch && !valMatch && !dateMatch) return false;
+      if (queryTokens.length > 0) {
+        const val = evaluateExpression(tx.value);
+        const normDate = normalizeDate(tx.date);
+        const haystack = [
+          tx.category || '',
+          cleanCategoryName(tx.category || '', 'en'),
+          cleanCategoryName(tx.category || '', 'bn'),
+          tx.note || '',
+          String(tx.value ?? ''),
+          String(val),
+          formatNumberLocale(val, 'en'),
+          tx.date || '',
+          normDate,
+          formatDayHeader(normDate, 'en'),
+          formatDayHeader(normDate, 'bn'),
+          formatDateFull(normDate, 'en'),
+          tx.datetime || '',
+          tx.type,
+          tx.type === 'Expense' ? 'খরচ' : 'আয়'
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        const haystackNoCommas = haystack.replace(/,/g, '');
+        const allMatch = queryTokens.every(token => {
+          const tokenNoComma = token.replace(/,/g, '');
+          return haystack.includes(token) || haystackNoCommas.includes(tokenNoComma);
+        });
+        if (!allMatch) return false;
       }
       return true;
     });
@@ -122,7 +166,8 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
         else totalIncome += val;
       });
 
-      const dateObj = new Date(dateStr);
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dateObj = (!isNaN(y) && !isNaN(m) && !isNaN(d)) ? new Date(y, m - 1, d) : new Date(dateStr);
       const monStr = dateObj.toLocaleDateString('en-US', { month: 'short' });
       const dayNum = dateObj.getDate();
       const weekDay = dateObj.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', { weekday: 'long' });

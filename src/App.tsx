@@ -1854,12 +1854,19 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     setIsSyncing(true);
     try {
       let data: any = null;
+      let appsScriptErrorMsg: string | null = null;
       try {
         const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
-        if (proxyRes.ok) {
-          const text = await proxyRes.text();
-          try { data = JSON.parse(text); } catch {}
-        }
+        const text = await proxyRes.text();
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.appsScriptError) {
+            appsScriptErrorMsg = String(parsed.appsScriptError);
+          }
+          if (proxyRes.ok && parsed?.result === 'success') {
+            data = parsed;
+          }
+        } catch {}
       } catch (proxyErr) {
         console.warn('Proxy fetch failed, using direct fetch:', proxyErr);
       }
@@ -1869,7 +1876,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
           if (res.ok) {
             const text = await res.text();
-            try { data = JSON.parse(text); } catch {}
+            try {
+              const parsed = JSON.parse(text);
+              if (parsed?.result === 'success') data = parsed;
+            } catch {
+              const errMatch = text.match(/ReferenceError:[^<\n]+|TypeError:[^<\n]+|Exception:[^<\n]+/);
+              if (errMatch) appsScriptErrorMsg = errMatch[0].trim();
+            }
           }
         } catch (directErr) {
           console.warn('Direct fetch failed:', directErr);
@@ -1888,15 +1901,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             if (pendingInsertMapRef.current.has(rawId)) {
               pendingInsertMapRef.current.delete(rawId);
             }
+            const rawTypeStr = String(t.type || '').toLowerCase();
+            const isIncome = rawTypeStr.includes('inc') || rawTypeStr.includes('আয়') || rawTypeStr.includes('আয়');
+            const rawNote = t.note ?? t.Note ?? t.notes ?? t.Notes ?? t.description ?? t.Description ?? t['নোট'] ?? '';
+            const rawCat = t.category ?? t.Category ?? t['ক্যাটাগরি'] ?? '';
+            const cleanVal = Number(String(t.value ?? 0).replace(/,/g, '')) || 0;
             return {
               id: rawId,
               rowNumber: t.rowNumber || t.row || t.rowIndex,
               datetime: formatCleanDateTime(t.datetime, 'en') || t.datetime || '',
-              type: (String(t.type || '').toLowerCase().includes('inc') || String(t.type || '').includes('আয়')) ? 'Income' : 'Expense',
-              category: t.category || '',
+              type: isIncome ? 'Income' : 'Expense',
+              category: String(rawCat).trim(),
               date: normalizeDate(t.date),
-              value: Math.abs(Number(t.value) || 0),
-              note: t.note || ''
+              value: Math.abs(cleanVal),
+              note: String(rawNote).trim()
             };
           });
 
@@ -2229,6 +2247,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
         setLastSyncDate(new Date());
         showToast(lang === 'en' ? 'Synced successfully!' : 'সফলভাবে সিঙ্ক হয়েছে!', 'success');
+      } else if (appsScriptErrorMsg) {
+        showToast(
+          lang === 'en'
+            ? `Google Sheet Apps Script error (${appsScriptErrorMsg}). Redeploy Apps Script from Settings.`
+            : `গুগল শিট স্ক্রিপ্ট এরর (${appsScriptErrorMsg})। Settings থেকে Apps Script আপডেট করুন।`,
+          'error'
+        );
       } else {
         setLastSyncDate(new Date());
         showToast(lang === 'en' ? 'Synced with local device cache' : 'ডিভাইস ডাটা দিয়ে সিঙ্ক সম্পন্ন', 'info');
