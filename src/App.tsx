@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   initAudioUnlock,
-  notifyEntryAdded,
   setupWebPushSubscription,
   syncTasksToPushServer
 } from './utils/taskAlarmManager';
@@ -138,13 +137,14 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
   const defaultTabs: AppTab[] =
     role === 'super_admin_2'
-      ? ['summary', 'monthly_summary', 'details']
+      ? ['summary', 'monthly_summary', 'details', 'lifetime_details']
       : isSuper
-        ? ['summary', 'monthly_summary', 'entry', 'details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings'];
+        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings']
+        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'settings'];
 
   let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
+  if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
   if (role !== 'super_admin_2') {
     if (!tabs.includes('budget')) tabs.push('budget');
     if (!tabs.includes('upcoming_cost')) tabs.push('upcoming_cost');
@@ -502,7 +502,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   initialUsername: 'abujar287',
   createdAt: '2026-01-01',
   role: 'super_admin',
-  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings'],
+  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings'],
   isActive: true,
   isReadOnly: false,
   recordCount: 896
@@ -1041,15 +1041,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const updated = [newTask, ...tasks];
     saveTasks(updated);
     playSound('success');
-    void notifyEntryAdded({
-      kind: 'Task',
-      title: newTask.title,
-      amount: newTask.amount,
-      date: newTask.dueDate,
-      time: newTask.dueTime,
-      note: newTask.notes,
-      targetTab: 'upcoming_cost'
-    });
 
     const payload = { action: 'insertTask', sheetTab: currentTab, ...newTask };
 
@@ -2498,10 +2489,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const val = typeof overrideVal === 'number' ? overrideVal : Math.abs(evaluateExpression(calcDisplay));
     if (isNaN(val) || val <= 0) return;
 
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
-
     const newTx: Transaction = {
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       datetime: formatCleanDateTime(new Date().toString(), 'en'),
@@ -2516,14 +2503,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     pendingInsertMapRef.current.set(newTx.id, newTx);
     saveTransactionsLocally([newTx, ...transactions]);
     playSound('success');
-    void notifyEntryAdded({
-      kind: newTx.type === 'Income' ? 'Income' : 'Expense',
-      category: cleanCategoryName(newTx.category, 'en') || newTx.category,
-      amount: newTx.value,
-      date: newTx.date,
-      note: newTx.note,
-      targetTab: 'details'
-    });
     setCalcDisplay('0');
     setEntryCategory('');
     setEntryNote('');
@@ -2573,14 +2552,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     saveTransactionsLocally([newTx, ...transactions]);
     handleDeleteTask(task.id);
     playSound('success');
-    void notifyEntryAdded({
-      kind: 'Expense',
-      category: cleanCategoryName(newTx.category, 'en') || newTx.category,
-      amount: newTx.value,
-      date: newTx.date,
-      note: task.title,
-      targetTab: 'details'
-    });
 
     const payload = { action: 'insert', sheetTab: currentTab, ...newTx };
 
@@ -2688,11 +2659,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
 
     showToast(lang === 'en' ? `Category '${cleanCat}' added!` : `'${cleanCat}' ক্যাটাগরি গুগল শিটে যুক্ত হয়েছে!`, 'success');
-    void notifyEntryAdded({
-      kind: 'Category',
-      category: `${cleanCategoryName(cleanCat, 'en') || cleanCat} (${type})`,
-      targetTab: 'entry'
-    });
 
     const payload = {
       action: 'addcategory',
@@ -3569,6 +3535,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   transactions={filteredTransactions} currentUser={currentUser}
                   onEdit={setEditingTx} onDelete={setDeletingTx}
                   isReadOnly={isReadOnly} lang={lang} t={t}
+                />
+              )}
+
+              {activeTab === 'lifetime_details' && (
+                <DetailsTab
+                  transactions={transactions} currentUser={currentUser}
+                  onEdit={setEditingTx} onDelete={setDeletingTx}
+                  isReadOnly={isReadOnly} isLifetime lang={lang} t={t}
                 />
               )}
 

@@ -6,6 +6,7 @@ export type AppTab =
   | 'summary'
   | 'entry'
   | 'details'
+  | 'lifetime_details'
   | 'budget'
   | 'upcoming_cost'
   | 'monthly_summary'

@@ -17,6 +17,7 @@ interface DetailsTabProps {
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
   isReadOnly?: boolean;
+  isLifetime?: boolean;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
 }
@@ -27,6 +28,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
   onEdit,
   onDelete,
   isReadOnly: isReadOnlyProp,
+  isLifetime = false,
   lang,
   t
 }) => {
@@ -144,6 +146,18 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
     >
       {/* Search & Filter Header (Always Hidden in Print) */}
       <div className="print:hidden space-y-2">
+        {isLifetime && (
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm sm:text-base font-extrabold text-[#F0FDFA] tracking-tight">
+              {t('Lifetime Details', 'লাইফটাইম বিস্তারিত')}
+            </h2>
+            <span className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-lg bg-[#0B3C39] border border-teal-700/70 text-teal-200 tabular-nums">
+              {isFilterActive
+                ? `${formatNumberLocale(filteredTotals.count, lang)} / ${formatNumberLocale(transactions.length, lang)} ${t('Records', 'টি রেকর্ড')}`
+                : `${formatNumberLocale(transactions.length, lang)} ${t('Records', 'টি রেকর্ড')}`}
+            </span>
+          </div>
+        )}
         <div className="bg-[#0B3C39] p-2.5 rounded-xl border border-teal-800/80 shadow-sm space-y-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
@@ -152,7 +166,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
                 type="text"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                placeholder={t('Search...', 'খুঁজুন...')}
+                placeholder={isLifetime ? t('Search all lifetime records...', 'লাইফটাইমের সব হিসাব খুঁজুন...') : t('Search...', 'খুঁজুন...')}
                 className="w-full min-h-[38px] bg-white border border-teal-700/60 rounded-xl pl-8.5 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 transition-colors font-medium"
               />
             </div>
@@ -188,10 +202,18 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
         </div>
 
         {/* Global Summary Row */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-3 text-xs text-teal-200 font-bold tracking-tight tabular-nums">
+        <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
+          <div className="flex items-center gap-3 text-xs text-teal-200 font-bold tracking-tight tabular-nums flex-wrap">
             <span>{t('Inc:', 'আয়:')} <span className="text-emerald-400 font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
             <span>{t('Exp:', 'ব্যয়:')} <span className="text-[#FF7A59] font-black">-{formatNumberLocale(filteredTotals.exp, lang)}</span></span>
+            {isLifetime && (
+              <span>
+                {t('Net:', 'নিট:')}{' '}
+                <span className={`font-black ${filteredTotals.net >= 0 ? 'text-emerald-300' : 'text-[#FF7A59]'}`}>
+                  {filteredTotals.net >= 0 ? '+' : '-'}{formatNumberLocale(Math.abs(filteredTotals.net), lang)}
+                </span>
+              </span>
+            )}
           </div>
         </div>
       </div>

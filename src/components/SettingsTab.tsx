@@ -26,7 +26,7 @@ import {
   findMonthMapping
 } from '../utils/dateUtils';
 import { AppsScriptModal } from './Modals';
-import { requestAppNotificationPermission, sendSystemNotification, notifyEntryAdded } from '../utils/taskAlarmManager';
+import { requestAppNotificationPermission, sendSystemNotification } from '../utils/taskAlarmManager';
 
 interface SettingsTabProps {
   currentUser: AppUser | null;
@@ -85,18 +85,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setNotifPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
     if (granted) {
       void sendSystemNotification(t('Notifications Enabled', 'নোটিফিকেশন চালু হয়েছে'), {
-        body: t('You will now receive notifications when adding entries and task alerts!', 'এখন থেকে এন্ট্রি ও টাস্কের নোটিফিকেশন পাওয়া যাবে!')
+        body: t('You will now receive task reminder alerts!', 'এখন থেকে টাস্ক রিমাইন্ডারের নোটিফিকেশন পাওয়া যাবে!')
       });
     }
   };
 
   const handleTestNotif = () => {
-    void notifyEntryAdded({
-      kind: 'Expense',
-      category: 'Test Category',
-      amount: 100,
-      date: new Date().toISOString().split('T')[0],
-      note: 'Test notification check'
+    void sendSystemNotification(t('Task Reminder Test', 'টাস্ক রিমাইন্ডার টেস্ট'), {
+      body: t('Task reminder notifications are active!', 'টাস্ক রিমাইন্ডার নোটিফিকেশন সঠিকভাবে কাজ করছে!')
     });
   };
 
@@ -751,7 +747,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   ? t('Notifications are enabled', 'নোটিফিকেশন চালু আছে')
                   : notifPermission === 'denied'
                   ? t('Notifications blocked in browser settings', 'ব্রাউজার সেটিংসে নোটিফিকেশন ব্লক করা আছে')
-                  : t('Enable notifications for new entries & task reminders', 'নতুন এন্ট্রি ও টাস্ক রিমাইন্ডারের জন্য নোটিফিকেশন অন করুন')}
+                  : t('Enable notifications for task reminders', 'টাস্ক রিমাইন্ডারের জন্য নোটিফিকেশন অন করুন')}
               </p>
             </div>
           </div>

@@ -6,6 +6,7 @@ import {
   CalendarRange,
   CalendarClock,
   Sliders,
+  History,
   Check,
   LogOut
 } from 'lucide-react';
@@ -101,6 +102,9 @@ export const Header: React.FC<HeaderProps> = ({
     if (!baseTabs.includes('monthly_summary')) {
       baseTabs.push('monthly_summary');
     }
+    if (!baseTabs.includes('lifetime_details')) {
+      baseTabs.push('lifetime_details');
+    }
 
     if (isSuperAdmin) {
       if (!baseTabs.includes('users')) baseTabs.push('users');
@@ -117,6 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean }[] = [
     { id: 'monthly_summary', label: t('Monthly Summary', 'মাসিক সারসংক্ষেপ'), icon: CalendarRange },
+    { id: 'lifetime_details', label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত'), icon: History },
     { id: 'budget', label: t('Budget', 'বাজেট'), icon: Sliders },
     { id: 'upcoming_3_month', label: t('Upcoming 3 Month', 'আগামী ৩ মাস'), icon: CalendarClock },
     { id: 'users', label: t('Users', 'ইউজার'), icon: Users },
@@ -262,7 +267,9 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Right Zone: Month Name */}
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
           <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-teal-100 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-[#0B3C39] border border-teal-700/70 whitespace-nowrap tabular-nums">
-            {formatMonth2DigitYear(activeMonthLabel) || activeMonthLabel}
+            {activeTab === 'lifetime_details'
+              ? t('Lifetime', 'লাইফটাইম')
+              : (formatMonth2DigitYear(activeMonthLabel) || activeMonthLabel)}
           </span>
         </div>
       </div>
