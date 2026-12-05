@@ -15,7 +15,7 @@ import {
 import { CostTask } from '../types';
 import { ModalPortal } from './Modals';
 import { initAudioUnlock } from '../utils/taskAlarmManager';
-import { normalizeTime, formatTime12h, formatNumberLocale } from '../utils/dateUtils';
+import { normalizeDate, normalizeTime, formatTime12h, formatNumberLocale } from '../utils/dateUtils';
 
 interface TaskTabProps {
   tasks: CostTask[];
@@ -30,7 +30,7 @@ interface TaskTabProps {
   lang: 'en' | 'bn';
 }
 
-export const UpcomingCostTab: React.FC<TaskTabProps> = ({
+export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
   tasks,
   onAddTask,
   onUpdateTask,
@@ -53,7 +53,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
   // Form states
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dueDate, setDueDate] = useState(() => normalizeDate(new Date()));
   const [dueTime, setDueTime] = useState('09:00');
   const [category, setCategory] = useState(categories[0] || 'Uncategorized');
   const [priority, setPriority] = useState<'high' | 'medium' | 'low'>('medium');
@@ -61,7 +61,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
   const [autoNotify, setAutoNotify] = useState(true);
   const [notes, setNotes] = useState('');
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => normalizeDate(new Date()), []);
 
   useEffect(() => {
     initAudioUnlock();
@@ -84,7 +84,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
       setEditingTask(null);
       setTitle('');
       setAmount('');
-      setDueDate(new Date().toISOString().split('T')[0]);
+      setDueDate(normalizeDate(new Date()));
       setDueTime('09:00');
       setCategory(categories[0] || 'Uncategorized');
       setPriority('medium');
@@ -246,7 +246,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
 
       {/* Summary Statistics Card: Total Due, Due Today, Due Count in 1 Row */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="bg-[#0B3C39] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
+        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
             Total Due
           </span>
@@ -254,7 +254,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
             {formatNumberLocale(stats.totalPendingAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#0B3C39] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
+        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
             Due Today
           </span>
@@ -262,7 +262,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
             {formatNumberLocale(stats.dueTodayOrOverdueAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#0B3C39] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
+        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
             Due Count
           </span>
@@ -273,7 +273,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
       </div>
 
       {/* Single Row: Search Task | All Category | Add Task */}
-      <div className="bg-[#0B3C39] p-2 rounded-xl border border-teal-800/80 flex items-center gap-1.5 sm:gap-2 shadow-xs">
+      <div className="bg-[#0F4F4B] p-2 rounded-xl border border-teal-800/80 flex items-center gap-1.5 sm:gap-2 shadow-xs">
         <div className="relative flex-1 min-w-0">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
           <input
@@ -317,7 +317,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
 
       {/* MOBILE-FIT TASK TABLE (Task name | Category | Target Date time | Amount) */}
       {filteredTasks.length === 0 ? (
-        <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 p-6 text-center flex flex-col items-center justify-center my-2">
+        <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 p-6 text-center flex flex-col items-center justify-center my-2">
           <Clock className="w-6 h-6 text-teal-400 mb-2" />
           <p className="text-xs font-bold text-teal-100">No task reminders found</p>
           <button
@@ -329,10 +329,10 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
           </button>
         </div>
       ) : (
-        <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 overflow-hidden shadow-md">
+        <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 overflow-hidden shadow-md">
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#062423] text-teal-300/90 border-b border-teal-800/80">
+              <tr className="bg-[#093735] text-teal-300/90 border-b border-teal-800/80">
                 <th scope="col" className="w-[32%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
                   Task name
                 </th>
@@ -360,7 +360,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
                     onClick={() => setSelectedTaskForAction(task)}
                     className={`cursor-pointer transition-colors ${
                       isDone
-                        ? 'bg-[#062423]/70 opacity-75 hover:bg-teal-950/60'
+                        ? 'bg-[#093735]/70 opacity-75 hover:bg-teal-950/60'
                         : isDueNow
                         ? 'bg-[#361A17] hover:bg-[#44211D]'
                         : 'hover:bg-teal-900/30'
@@ -437,10 +437,10 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-[#0B3C39] text-[#F0FDFA] w-full max-w-xs sm:max-w-sm rounded-2xl shadow-2xl border border-teal-700/80 overflow-hidden"
+              className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-xs sm:max-w-sm rounded-2xl shadow-2xl border border-teal-700/80 overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
-              <div className="px-4 py-3 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <BellRing className="w-4 h-4 text-teal-300 shrink-0" />
                   <h3 className="text-xs sm:text-sm font-bold text-[#F0FDFA] truncate">
@@ -450,14 +450,14 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedTaskForAction(null)}
-                  className="w-7 h-7 rounded-full bg-[#0B3C39] text-teal-300 hover:text-white flex items-center justify-center cursor-pointer border border-teal-700/60 shrink-0"
+                  className="w-7 h-7 rounded-full bg-[#0F4F4B] text-teal-300 hover:text-white flex items-center justify-center cursor-pointer border border-teal-700/60 shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="p-4 space-y-3 text-xs">
-                <div className="bg-[#062423] rounded-xl p-3 border border-teal-800/70 space-y-1.5">
+                <div className="bg-[#093735] rounded-xl p-3 border border-teal-800/70 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-teal-300/80">Category</span>
                     <span className="font-bold text-teal-100">{selectedTaskForAction.category}</span>
@@ -526,7 +526,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
                       setSelectedTaskForAction(null);
                       openFormModal(tObj);
                     }}
-                    className="py-2 px-2 rounded-xl bg-[#062423] hover:bg-teal-900 text-teal-100 border border-teal-700/80 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                    className="py-2 px-2 rounded-xl bg-[#093735] hover:bg-teal-900 text-teal-100 border border-teal-700/80 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -570,7 +570,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               onClick={e => e.stopPropagation()}
-              className="bg-[#0B3C39] border border-teal-700/80 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-[#0F4F4B] border border-teal-700/80 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
             >
             
             {/* Modal Header */}
@@ -754,7 +754,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-[#0B3C39] text-[#F0FDFA] w-full max-w-[320px] rounded-2xl p-4 shadow-2xl relative border border-teal-800 text-center space-y-3 my-auto"
+              className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-[320px] rounded-2xl p-4 shadow-2xl relative border border-teal-800 text-center space-y-3 my-auto"
               onClick={e => e.stopPropagation()}
             >
               <div className="w-10 h-10 rounded-2xl bg-rose-950/80 text-rose-300 border border-rose-800 flex items-center justify-center mx-auto shadow-md">
@@ -774,7 +774,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setTaskToDelete(null)}
-                  className="py-2 bg-[#062423] text-teal-200 border border-teal-700 rounded-xl text-xs font-bold"
+                  className="py-2 bg-[#093735] text-teal-200 border border-teal-700 rounded-xl text-xs font-bold"
                 >
                   Cancel
                 </button>
@@ -798,4 +798,4 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = ({
 
     </div>
   );
-};
+});

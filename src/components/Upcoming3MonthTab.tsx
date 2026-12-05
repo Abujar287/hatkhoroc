@@ -801,10 +801,10 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* TOP SUMMARY: NEXT 3 MONTHS AFTER DEFAULT MONTH                   */}
       {/* ================================================================ */}
-      <div className="bg-gradient-to-b from-[#0D4441] to-[#0A3734] rounded-2xl p-2.5 sm:p-5 border border-teal-700/50 shadow-md space-y-2.5 sm:space-y-3.5">
+      <div className="bg-gradient-to-b from-[#135C57] to-[#0F4F4B] rounded-2xl p-2.5 sm:p-5 border border-teal-700/50 shadow-md space-y-2.5 sm:space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#062423] border border-purple-500/40 text-purple-300 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#093735] border border-purple-500/40 text-purple-300 flex items-center justify-center shrink-0">
               <CalendarClock className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div>
@@ -826,7 +826,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           </div>
 
           {syncState !== 'idle' && (
-            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#062423] border border-teal-700/60 text-[9.5px] sm:text-[10px] font-bold">
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#093735] border border-teal-700/60 text-[9.5px] sm:text-[10px] font-bold">
               {syncState === 'saving' && (
                 <>
                   <RefreshCw className="w-3 h-3 text-amber-300 animate-spin" />
@@ -850,10 +850,10 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         </div>
 
         {/* Summary Matrix Table: Metrics | Month 1 | Month 2 | Month 3 (100% Mobile Fit) */}
-        <div className="bg-[#062423] rounded-xl border border-teal-800/80 overflow-hidden">
+        <div className="bg-[#093735] rounded-xl border border-teal-800/80 overflow-hidden">
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#041D1C] text-teal-300/90 border-b border-teal-800/70">
+              <tr className="bg-[#062B29] text-teal-300/90 border-b border-teal-800/70">
                 <th
                   scope="col"
                   className="w-[34%] py-1.5 px-2 sm:px-3.5 text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider border-r border-teal-800/60"
@@ -922,7 +922,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 ))}
               </tr>
 
-              <tr className="bg-[#082C2A]/70 hover:bg-teal-900/25">
+              <tr className="bg-[#0B3F3C]/70 hover:bg-teal-900/25">
                 <td className="py-1.5 px-2 sm:px-3.5 font-bold text-amber-200 border-r border-teal-800/60 leading-tight">
                   {t('Bkash Lon Due', 'বিকাশ লোন বাকি')}
                 </td>
@@ -945,8 +945,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 1: CATEGORY-WISE INPUTS (AS3:AV...)                      */}
       {/* ================================================================ */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
             <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
@@ -960,7 +960,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80">
+            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
               <th
                 scope="col"
                 className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60"
@@ -1044,7 +1044,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
           </tbody>
           <tfoot>
-            <tr className="bg-[#062423] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
+            <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
               <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-[#F0FDFA] leading-tight">
                 {t('Total Expense', 'মোট খরচ')}
               </td>
@@ -1063,7 +1063,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         {/* Add Extra Category Row */}
         <form
           onSubmit={handleAddCategoryRow}
-          className="p-2 sm:p-2.5 bg-[#062423]/70 border-t border-teal-800/80 flex items-center gap-2"
+          className="p-2 sm:p-2.5 bg-[#093735]/70 border-t border-teal-800/80 flex items-center gap-2"
         >
           <input
             type="text"
@@ -1091,8 +1091,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 2: FUNDS & ARREAR CALCULATION                            */}
       {/* ================================================================ */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
             <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
@@ -1106,7 +1106,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80">
+            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
               <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
                 {t('Income / Funds', 'আয় / ফান্ড')}
               </th>
@@ -1185,7 +1185,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
 
             {/* Total Income = Salary + Have + Loan */}
-            <tr className="bg-[#062423]/70 font-black">
+            <tr className="bg-[#093735]/70 font-black">
               <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-emerald-300 leading-tight">
                 Total Income
               </td>
@@ -1231,8 +1231,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 3: BKASH LOAN PAYOFF TRACKER                             */}
       {/* ================================================================ */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2 flex-wrap">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
             <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
@@ -1246,7 +1246,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80">
+            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
               <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
                 Bkash Loan
               </th>
@@ -1282,7 +1282,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </td>
             </tr>
 
-            <tr className="bg-[#062423]/60 font-bold">
+            <tr className="bg-[#093735]/60 font-bold">
               <td className="py-1.5 px-1.5 sm:px-3 border-r border-teal-800/60 leading-tight">
                 Bkash Loan Payment
               </td>
@@ -1325,8 +1325,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 4: BOU GIFT TRACKER (AUTO TILL ONGOING MONTH)            */}
       {/* ================================================================ */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-3 sm:px-4 py-2.5 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+        <div className="px-3 sm:px-4 py-2.5 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Gift className="w-4 h-4 text-rose-400 shrink-0" />
             <h3 className="text-xs sm:text-sm font-black text-[#F0FDFA]">
@@ -1341,7 +1341,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         </div>
 
         {/* Clean Summary Row: Total Amount | Give | Due */}
-        <div className="grid grid-cols-3 divide-x divide-teal-800/60 bg-[#082C2A] border-b border-teal-800/80 text-center">
+        <div className="grid grid-cols-3 divide-x divide-teal-800/60 bg-[#0B3F3C] border-b border-teal-800/80 text-center">
           <div className="py-2 px-1.5 sm:py-2.5 sm:px-3">
             <div className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/75">
               {t('Total Amount', 'মোট বাজেট')}
@@ -1376,7 +1376,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80 text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80 text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
               <th
                 scope="col"
                 className="w-[34%] py-2 px-2.5 sm:px-4 border-r border-teal-800/60"
@@ -1432,7 +1432,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
           </tbody>
           <tfoot>
-            <tr className="bg-[#062423] border-t-2 border-teal-700/80 text-[11px] sm:text-xs font-black">
+            <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[11px] sm:text-xs font-black">
               <td className="py-2 px-2.5 sm:px-4 border-r border-teal-800/60 text-[#F0FDFA]">
                 {t('Total', 'মোট')}
               </td>
@@ -1466,11 +1466,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               exit={{ opacity: 0, scale: 0.94, y: 12 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               onClick={e => e.stopPropagation()}
-              className="w-full max-w-sm bg-[#0B3C39] border border-teal-700/70 rounded-2xl shadow-2xl overflow-hidden text-[#F0FDFA]"
+              className="w-full max-w-sm bg-[#0F4F4B] border border-teal-700/70 rounded-2xl shadow-2xl overflow-hidden text-[#F0FDFA]"
             >
-              <div className="px-4 py-3 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[#0B3C39] border border-teal-700/60 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-[#0F4F4B] border border-teal-700/60 flex items-center justify-center shrink-0">
                     <Edit3 className="w-4 h-4 text-emerald-400" />
                   </div>
                   <div className="min-w-0">
@@ -1483,7 +1483,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 <button
                   type="button"
                   onClick={closeCategoryModal}
-                  className="p-1.5 rounded-lg bg-[#0B3C39] hover:bg-teal-800/70 text-teal-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg bg-[#0F4F4B] hover:bg-teal-800/70 text-teal-300 hover:text-white transition-colors cursor-pointer shrink-0"
                   aria-label={t('Close', 'বন্ধ করুন')}
                 >
                   <X className="w-4 h-4" />
@@ -1519,7 +1519,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyFirstInModal}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#062423] hover:bg-teal-800/80 border border-teal-700/70 text-[10px] font-bold text-teal-200 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#093735] hover:bg-teal-800/80 border border-teal-700/70 text-[10px] font-bold text-teal-200 cursor-pointer transition-colors"
                     >
                       {copiedInModal ? (
                         <>
@@ -1581,7 +1581,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                     <button
                       type="button"
                       onClick={closeCategoryModal}
-                      className="px-3.5 py-2.5 rounded-xl bg-[#062423] hover:bg-teal-900/80 text-teal-200 border border-teal-700/60 text-xs font-bold cursor-pointer active:scale-95 transition-all"
+                      className="px-3.5 py-2.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/60 text-xs font-bold cursor-pointer active:scale-95 transition-all"
                     >
                       {t('Cancel', 'বাতিল')}
                     </button>

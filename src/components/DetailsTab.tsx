@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, useRef } from 'react';
 import {
   Search,
   Trash2,
@@ -22,7 +22,7 @@ interface DetailsTabProps {
   t: (en: string, bn: string) => string;
 }
 
-export const DetailsTab: React.FC<DetailsTabProps> = ({
+export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
   transactions,
   currentUser,
   onEdit,
@@ -34,8 +34,11 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
 }) => {
   const isReadOnly = isReadOnlyProp || currentUser?.isReadOnly || currentUser?.role === 'super_admin_2';
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [typeFilter, setTypeFilter] = useState<'All' | 'Expense' | 'Income'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [visibleGroupCount, setVisibleGroupCount] = useState<number>(30);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   // Extract deduplicated clean categories across transactions based on selected type filter
   const uniqueCategories = useMemo(() => {
@@ -77,18 +80,42 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
 
   // Filtered transactions
   const filteredTransactions = useMemo(() => {
-    const rawQuery = searchTerm.toLowerCase().trim();
+    const rawQuery = deferredSearchTerm.toLowerCase().trim();
     const queryTokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+    const filterNorm = categoryFilter !== 'All' ? cleanCategoryName(categoryFilter, 'en').toLowerCase().trim() : '';
+    const filterIsOthers = categoryFilter !== 'All' && (
+      isOthersCategory(categoryFilter, typeFilter === 'Income' ? 'Income' : 'Expense') ||
+      filterNorm === 'others' ||
+      filterNorm === 'other income'
+    );
+    const catCleanCache = new Map<string, { en: string; bn: string }>();
+    const dateLabelCache = new Map<string, string>();
+
+    const getCatLabels = (rawCat: string) => {
+      let cached = catCleanCache.get(rawCat);
+      if (!cached) {
+        cached = {
+          en: cleanCategoryName(rawCat, 'en'),
+          bn: cleanCategoryName(rawCat, 'bn')
+        };
+        catCleanCache.set(rawCat, cached);
+      }
+      return cached;
+    };
+
+    const getDateLabels = (normDate: string) => {
+      let cached = dateLabelCache.get(normDate);
+      if (!cached) {
+        cached = `${formatDayHeader(normDate, 'en')} ${formatDayHeader(normDate, 'bn')} ${formatDateFull(normDate, 'en')}`;
+        dateLabelCache.set(normDate, cached);
+      }
+      return cached;
+    };
 
     return transactions.filter(tx => {
       if (typeFilter !== 'All' && tx.type !== typeFilter) return false;
       if (categoryFilter !== 'All') {
-        const filterNorm = cleanCategoryName(categoryFilter, 'en').toLowerCase().trim();
-        const txNorm = cleanCategoryName(tx.category || '', 'en').toLowerCase().trim();
-        const filterIsOthers =
-          isOthersCategory(categoryFilter, typeFilter === 'Income' ? 'Income' : 'Expense') ||
-          filterNorm === 'others' ||
-          filterNorm === 'other income';
+        const txNorm = getCatLabels(tx.category || '').en.toLowerCase().trim();
 
         if (filterIsOthers) {
           const targetType = typeFilter !== 'All' ? typeFilter : tx.type;
@@ -100,19 +127,18 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
       if (queryTokens.length > 0) {
         const val = evaluateExpression(tx.value);
         const normDate = normalizeDate(tx.date);
+        const catLabels = getCatLabels(tx.category || '');
         const haystack = [
           tx.category || '',
-          cleanCategoryName(tx.category || '', 'en'),
-          cleanCategoryName(tx.category || '', 'bn'),
+          catLabels.en,
+          catLabels.bn,
           tx.note || '',
           String(tx.value ?? ''),
           String(val),
           formatNumberLocale(val, 'en'),
           tx.date || '',
           normDate,
-          formatDayHeader(normDate, 'en'),
-          formatDayHeader(normDate, 'bn'),
-          formatDateFull(normDate, 'en'),
+          getDateLabels(normDate),
           tx.datetime || '',
           tx.type,
           tx.type === 'Expense' ? 'খরচ' : 'আয়'
@@ -129,7 +155,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
       }
       return true;
     });
-  }, [transactions, typeFilter, categoryFilter, searchTerm]);
+  }, [transactions, typeFilter, categoryFilter, deferredSearchTerm]);
 
   // Overall Filtered Totals
   const filteredTotals = useMemo(() => {
@@ -185,6 +211,31 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
 
 
 
+  // Reset visible group window when filters or dataset change
+  useEffect(() => {
+    setVisibleGroupCount(30);
+  }, [typeFilter, categoryFilter, deferredSearchTerm, transactions.length]);
+
+  const visibleDateGroups = useMemo(() => {
+    return dateGroups.slice(0, visibleGroupCount);
+  }, [dateGroups, visibleGroupCount]);
+
+  const hasMoreGroups = visibleGroupCount < dateGroups.length;
+
+  useEffect(() => {
+    if (!hasMoreGroups || !loadMoreRef.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleGroupCount(prev => Math.min(dateGroups.length, prev + 30));
+        }
+      },
+      { rootMargin: '250px' }
+    );
+    observer.observe(loadMoreRef.current);
+    return () => observer.disconnect();
+  }, [hasMoreGroups, dateGroups.length]);
+
   return (
     <div 
       className="space-y-4 pb-16 animate-fadeIn"
@@ -196,14 +247,14 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
             <h2 className="text-sm sm:text-base font-extrabold text-[#F0FDFA] tracking-tight">
               {t('Lifetime Details', 'লাইফটাইম বিস্তারিত')}
             </h2>
-            <span className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-lg bg-[#0B3C39] border border-teal-700/70 text-teal-200 tabular-nums">
+            <span className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-lg bg-[#0F4F4B] border border-teal-700/70 text-teal-200 tabular-nums">
               {isFilterActive
                 ? `${formatNumberLocale(filteredTotals.count, lang)} / ${formatNumberLocale(transactions.length, lang)} ${t('Records', 'টি রেকর্ড')}`
                 : `${formatNumberLocale(transactions.length, lang)} ${t('Records', 'টি রেকর্ড')}`}
             </span>
           </div>
         )}
-        <div className="bg-[#0B3C39] p-2.5 rounded-xl border border-teal-800/80 shadow-sm space-y-2">
+        <div className="bg-[#0F4F4B] p-2.5 rounded-xl border border-teal-800/80 shadow-sm space-y-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -265,7 +316,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
 
       {/* Main Ledger List */}
       <div className="space-y-4">
-        {dateGroups.map(group => (
+        {visibleDateGroups.map(group => (
           <div key={group.dateStr} className="space-y-1 animate-fadeIn">
             {/* Header: Date and Daily Summary */}
             <div className="flex items-center justify-between px-1 text-[11px] font-bold text-teal-200 tracking-tight border-b border-teal-800/60 pb-1.5 mb-1 mt-2 uppercase">
@@ -299,7 +350,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
                   <div
                     key={tx.id ? `dt_tx_${tx.id}_${group.dateStr}_${idx}` : `dt_tx_idx_${group.dateStr}_${idx}`}
                     onClick={() => !isReadOnly && onEdit(tx)}
-                    className="flex items-center justify-between py-2.5 px-3 bg-[#0B3C39] border border-teal-800/80 hover:border-teal-600/80 hover:bg-[#0E4945] rounded-xl transition-all duration-150 active:scale-[0.99] cursor-pointer group shadow-2xs"
+                    className="flex items-center justify-between py-2.5 px-3 bg-[#0F4F4B] border border-teal-800/80 hover:border-teal-600/80 hover:bg-[#135C57] rounded-xl transition-all duration-150 active:scale-[0.99] cursor-pointer group shadow-2xs"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <CategoryIcon category={tx.category} withBadge size="md" className="group-hover:scale-105 transition-transform" />
@@ -333,6 +384,18 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
             </div>
           </div>
         ))}
+
+        {hasMoreGroups && (
+          <div ref={loadMoreRef} className="py-3 flex justify-center print:hidden">
+            <button
+              type="button"
+              onClick={() => setVisibleGroupCount(prev => Math.min(dateGroups.length, prev + 30))}
+              className="px-4 py-1.5 rounded-xl bg-[#0F4F4B] hover:bg-teal-800/80 border border-teal-700/70 text-xs font-bold text-teal-200 cursor-pointer transition-colors"
+            >
+              {t(`Show more (${dateGroups.length - visibleGroupCount} more days)`, `আরও দেখুন (${dateGroups.length - visibleGroupCount} দিন বাকি)`)}
+            </button>
+          </div>
+        )}
 
         {dateGroups.length === 0 && (
           <div className="py-20 text-center text-teal-200/80 font-medium text-xs">
@@ -370,4 +433,4 @@ export const DetailsTab: React.FC<DetailsTabProps> = ({
       </div>
     </div>
   );
-};
+});

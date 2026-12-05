@@ -51,7 +51,7 @@ interface BudgetTabProps {
   onDeleteCategoryFromSheet?: (catName: string) => void;
 }
 
-export const BudgetTab: React.FC<BudgetTabProps> = ({
+export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
   expenseCategories,
   incomeCategories,
   transactions,
@@ -77,6 +77,16 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const debounceTimerRef = useRef<any>(null);
+  const statusTimer1Ref = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusTimer2Ref = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (statusTimer1Ref.current) clearTimeout(statusTimer1Ref.current);
+      if (statusTimer2Ref.current) clearTimeout(statusTimer2Ref.current);
+    };
+  }, []);
 
   // Modal state for selecting categories for budget
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -400,9 +410,11 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
     if (onSaveBudget) {
       onSaveBudget(selectedMonth, catSum, catsToUse, categoryRows, removedCats);
     }
-    setTimeout(() => {
+    if (statusTimer1Ref.current) clearTimeout(statusTimer1Ref.current);
+    if (statusTimer2Ref.current) clearTimeout(statusTimer2Ref.current);
+    statusTimer1Ref.current = setTimeout(() => {
       setSaveStatus('saved');
-      setTimeout(() => setSaveStatus('idle'), 2500);
+      statusTimer2Ref.current = setTimeout(() => setSaveStatus('idle'), 2500);
     }, 400);
   };
 
@@ -545,7 +557,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-5 animate-fadeIn pb-16 px-1 sm:px-3">
       {/* MONTH SELECTOR BAR */}
-      <div className="bg-[#0B3C39] rounded-2xl p-3.5 sm:p-4 border border-teal-800/80 shadow-sm flex items-center justify-between gap-3">
+      <div className="bg-[#0F4F4B] rounded-2xl p-3.5 sm:p-4 border border-teal-800/80 shadow-sm flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => handleShiftMonth(-1)}
@@ -589,7 +601,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
 
       {/* BUDGET OVERVIEW CARDS */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
-        <div className="bg-[#0B3C39] rounded-2xl p-2.5 sm:p-3.5 border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
+        <div className="bg-[#0F4F4B] rounded-2xl p-2.5 sm:p-3.5 border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
           <span className="text-[10px] sm:text-xs text-teal-300/80 font-semibold block mb-0.5 truncate w-full">
             {t('Total Budget', 'মোট বাজেট')}
           </span>
@@ -598,7 +610,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
           </span>
         </div>
 
-        <div className="bg-[#0B3C39] rounded-2xl p-2.5 sm:p-3.5 border border-[#FF7A59]/40 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
+        <div className="bg-[#0F4F4B] rounded-2xl p-2.5 sm:p-3.5 border border-[#FF7A59]/40 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
           <span className="text-[10px] sm:text-xs text-teal-200 font-bold block mb-0.5 truncate w-full">
             {t('Total Spent', 'মোট খরচ')}
           </span>
@@ -618,8 +630,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
       </div>
 
       {/* CATEGORY-WISE BUDGET TABLE (100% Mobile Fit matching Upcoming 3 Month) */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
             <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA] truncate">
@@ -668,7 +680,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
         ) : (
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80">
+              <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
                 <th
                   scope="col"
                   className="w-[28%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60"
@@ -777,7 +789,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-[#062423] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
+              <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
                 <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-[#F0FDFA] leading-tight">
                   {t('Total', 'মোট')}
                 </td>
@@ -823,7 +835,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={e => e.stopPropagation()}
-            className="bg-[#0B3C39] text-[#F0FDFA] w-full max-w-md rounded-2xl shadow-2xl border border-teal-800/90 flex flex-col max-h-[85vh] overflow-hidden"
+            className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md rounded-2xl shadow-2xl border border-teal-800/90 flex flex-col max-h-[85vh] overflow-hidden"
           >
             {/* MODAL HEADER */}
             <div className="p-4 border-b border-teal-800/80 flex items-center justify-between gap-3 bg-teal-950/40">
@@ -849,7 +861,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
             </div>
 
             {/* SEARCH & SELECT ALL / CLEAR ALL ACTION BAR */}
-            <div className="p-3 border-b border-teal-800/80 space-y-2.5 bg-[#0B3C39]">
+            <div className="p-3 border-b border-teal-800/80 space-y-2.5 bg-[#0F4F4B]">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -919,7 +931,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
                           className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border transition-all ${
                             isSelected
                               ? 'bg-emerald-600 border-emerald-500 text-white shadow-2xs'
-                              : 'bg-[#062423] border-teal-700/70'
+                              : 'bg-[#093735] border-teal-700/70'
                           }`}
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -960,4 +972,4 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
       </AnimatePresence>
     </div>
   );
-};
+});

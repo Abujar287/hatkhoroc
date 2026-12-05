@@ -337,6 +337,18 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
 
 const CATEGORY_ICONS_STORAGE_KEY = 'app_category_icons_v1';
 
+let savedIconsCache: Record<string, DailyIconId> | null = null;
+const resolvedIconIdCache = new Map<string, DailyIconId>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === CATEGORY_ICONS_STORAGE_KEY) {
+      savedIconsCache = null;
+      resolvedIconIdCache.clear();
+    }
+  });
+}
+
 export function cleanCategoryName(cat: string, _targetLang: 'en' | 'bn' = 'en'): string {
   if (!cat) return '';
   let cleaned = String(cat).trim();
@@ -348,22 +360,28 @@ export function cleanCategoryName(cat: string, _targetLang: 'en' | 'bn' = 'en'):
 }
 
 export function getSavedCategoryIcons(): Record<string, DailyIconId> {
+  if (savedIconsCache) return savedIconsCache;
   try {
     const raw = localStorage.getItem(CATEGORY_ICONS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') {
+        savedIconsCache = parsed;
+        return parsed;
+      }
     }
   } catch {}
-  return {};
+  savedIconsCache = {};
+  return savedIconsCache;
 }
 
 export function saveCategoryIcon(catName: string, iconId: DailyIconId): void {
   const clean = cleanCategoryName(catName, 'en').toLowerCase();
   if (!clean) return;
   try {
-    const map = getSavedCategoryIcons();
-    map[clean] = iconId;
+    const map = { ...getSavedCategoryIcons(), [clean]: iconId };
+    savedIconsCache = map;
+    resolvedIconIdCache.clear();
     localStorage.setItem(CATEGORY_ICONS_STORAGE_KEY, JSON.stringify(map));
   } catch {}
 }
@@ -374,49 +392,72 @@ export function getIconMetaById(iconId: DailyIconId): DailyIconMeta {
 
 export function resolveCategoryIconId(catName: string): DailyIconId {
   if (!catName) return 'other';
+  const cacheKey = String(catName);
+  const cached = resolvedIconIdCache.get(cacheKey);
+  if (cached) return cached;
+
   const clean = cleanCategoryName(catName, 'en').toLowerCase().trim();
+
+  let result: DailyIconId | null = null;
 
   // 1. User-selected custom icon mapping
   const saved = getSavedCategoryIcons();
-  if (saved[clean]) return saved[clean];
-  const rawLower = String(catName).toLowerCase().trim();
-  if (saved[rawLower]) return saved[rawLower];
-
-  // 2. Smart semantic keyword match for everyday daily-life items
-  if (clean.includes('loan') || clean.includes('borrow') || clean.includes('ঋণ') || clean.includes('ধার')) {
-    return 'borrowed';
+  if (saved[clean]) {
+    result = saved[clean];
+  } else {
+    const rawLower = cacheKey.toLowerCase().trim();
+    if (saved[rawLower]) {
+      result = saved[rawLower];
+    }
   }
 
-  for (const meta of DAILY_LIFE_ICON_PACK) {
-    if (meta.id === 'other') continue;
-    for (const kw of meta.keywords) {
-      if (clean.includes(kw)) {
-        return meta.id;
+  // 2. Smart semantic keyword match for everyday daily-life items
+  if (!result && (clean.includes('loan') || clean.includes('borrow') || clean.includes('ঋণ') || clean.includes('ধার'))) {
+    result = 'borrowed';
+  }
+
+  if (!result) {
+    for (const meta of DAILY_LIFE_ICON_PACK) {
+      if (meta.id === 'other') continue;
+      for (const kw of meta.keywords) {
+        if (clean.includes(kw)) {
+          result = meta.id;
+          break;
+        }
       }
+      if (result) break;
     }
   }
 
   // Fallback check for 'other' keywords
-  if (clean.includes('other') || clean.includes('অন্যান্য')) {
-    return 'other';
+  if (!result && (clean.includes('other') || clean.includes('অন্যান্য'))) {
+    result = 'other';
   }
 
   // 3. Deterministic realistic fallback across core daily-life icons
-  const fallbackPool: DailyIconId[] = [
-    'wallet_cash',
-    'shopping',
-    'food_meal',
-    'transport_bus',
-    'home_rent',
-    'mobile',
-    'office',
-    'personal'
-  ];
-  let hash = 0;
-  for (let i = 0; i < clean.length; i++) {
-    hash = clean.charCodeAt(i) + ((hash << 5) - hash);
+  if (!result) {
+    const fallbackPool: DailyIconId[] = [
+      'wallet_cash',
+      'shopping',
+      'food_meal',
+      'transport_bus',
+      'home_rent',
+      'mobile',
+      'office',
+      'personal'
+    ];
+    let hash = 0;
+    for (let i = 0; i < clean.length; i++) {
+      hash = clean.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    result = fallbackPool[Math.abs(hash) % fallbackPool.length];
   }
-  return fallbackPool[Math.abs(hash) % fallbackPool.length];
+
+  if (resolvedIconIdCache.size > 500) {
+    resolvedIconIdCache.clear();
+  }
+  resolvedIconIdCache.set(cacheKey, result);
+  return result;
 }
 
 export function resolveCategoryIconMeta(catName: string): DailyIconMeta {

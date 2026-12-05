@@ -7,6 +7,12 @@ export function normalizeDate(rawDate: any): string {
     return `${y}-${m}-${d}`;
   }
 
+  if (typeof rawDate === 'string' && rawDate.length === 10 && rawDate.charCodeAt(4) === 45 && rawDate.charCodeAt(7) === 45) {
+    if (!rawDate.startsWith('1899') && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      return rawDate;
+    }
+  }
+
   const s = String(rawDate).trim();
 
   // Ignore 1899 (Google Sheets default epoch for time-only cells)

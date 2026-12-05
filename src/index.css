@@ -11,7 +11,7 @@
     color-scheme: light;
   }
   body {
-    background-color: #042F2E;
+    background-color: #084542;
     color: #F0FDFA;
     font-family: 'Plus Jakarta Sans', 'Hind Siliguri', 'Anek Bangla', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     -webkit-font-smoothing: antialiased;
@@ -359,7 +359,7 @@
 .animated-nav-inner {
   position: relative;
   z-index: 1;
-  background: linear-gradient(180deg, #134E4A 0%, #042F2E 100%);
+  background: linear-gradient(180deg, #165954 0%, #084542 100%);
   color: #F0FDFA;
   border-radius: 12.5px;
   width: 100%;

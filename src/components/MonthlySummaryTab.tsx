@@ -35,7 +35,7 @@ function formatDateRangeText(startDate: string, endDate: string): string {
   return `${formatShortDayMonth(startDate)} to ${formatShortDayMonth(endDate)}`;
 }
 
-export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
+export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
   transactions,
   monthMappings,
   onSelectMonth,
@@ -157,10 +157,10 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3.5 sm:space-y-4 pb-16 animate-fadeIn px-0.5 sm:px-2">
       {/* Header & Totals Strip */}
-      <div className="bg-gradient-to-b from-[#0D4441] to-[#0A3734] rounded-2xl p-3 sm:p-5 border border-teal-700/50 shadow-md space-y-3">
+      <div className="bg-gradient-to-b from-[#135C57] to-[#0F4F4B] rounded-2xl p-3 sm:p-5 border border-teal-700/50 shadow-md space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#062423] border border-teal-700/70 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#093735] border border-teal-700/70 text-emerald-400 flex items-center justify-center shrink-0">
               <CalendarRange className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
@@ -193,7 +193,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
 
         {/* 2 Summary Cards (Income & Expense) */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="bg-[#062423] rounded-xl p-2.5 sm:p-3 border border-emerald-700/50 min-w-0 flex flex-col items-center justify-center text-center">
+          <div className="bg-[#093735] rounded-xl p-2.5 sm:p-3 border border-emerald-700/50 min-w-0 flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase">
               <ArrowUpRight className="w-3 h-3 text-emerald-400 shrink-0" />
               <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
@@ -203,7 +203,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
             </span>
           </div>
 
-          <div className="bg-[#062423] rounded-xl p-2.5 sm:p-3 border border-[#FF7A59]/40 min-w-0 flex flex-col items-center justify-center text-center">
+          <div className="bg-[#093735] rounded-xl p-2.5 sm:p-3 border border-[#FF7A59]/40 min-w-0 flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase">
               <ArrowDownLeft className="w-3 h-3 text-[#FF7A59] shrink-0" />
               <span className="truncate">{t('Total Expense', 'মোট খরচ')}</span>
@@ -216,7 +216,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
       </div>
 
       {/* Monthly Summary Table (Auto-fits mobile screen without horizontal scroll) */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
         {monthlyRows.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2">
             <CalendarRange className="w-8 h-8 text-teal-500/60 mx-auto" />
@@ -231,7 +231,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
           <div className="w-full overflow-hidden">
             <table className="w-full text-left border-collapse table-fixed sm:table-auto">
               <thead>
-                <tr className="bg-[#062423] text-teal-300/90 border-b border-teal-800/80">
+                <tr className="bg-[#093735] text-teal-300/90 border-b border-teal-800/80">
                   <th scope="col" className="py-2.5 px-2 sm:px-4 text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider w-[34%] sm:w-auto">
                     {t('Month', 'মাস')}
                   </th>
@@ -289,4 +289,4 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = ({
       </div>
     </div>
   );
-};
+});

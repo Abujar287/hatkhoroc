@@ -120,7 +120,8 @@ import {
   ExitConfirmModal,
   SelfSignupModal,
   UserProfileModal,
-  AppUpdateModal
+  AppUpdateModal,
+  PocketAuditModal
 } from './components/Modals';
 import { usePWAInstall } from './usePWAInstall';
 import {
@@ -233,6 +234,7 @@ export default function App() {
   const [showSelfSignupModal, setShowSelfSignupModal] = useState<boolean>(false);
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [showPocketAuditModal, setShowPocketAuditModal] = useState<boolean>(false);
 
   const handlePerformExportZip = async (params: { month: string; startDate?: string; endDate?: string }) => {
     setShowExportModal(false);
@@ -297,10 +299,20 @@ export default function App() {
     }
   }, [isInstallable, isInstalled, hasPromptedInstall]);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ show: true, message, type });
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
       setToast(prev => ({ ...prev, show: false }));
+      toastTimerRef.current = null;
     }, 3500);
   }, []);
 
@@ -1002,9 +1014,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, []);
 
   // Sync scheduled tasks to server push scheduler so phone wakes up even when app is closed
+  const hasSyncedNonEmptyTasksRef = useRef(false);
   useEffect(() => {
     if (tasks && tasks.length > 0) {
+      hasSyncedNonEmptyTasksRef.current = true;
       syncTasksToPushServer(tasks).catch(() => {});
+    } else if (hasSyncedNonEmptyTasksRef.current) {
+      syncTasksToPushServer([]).catch(() => {});
     }
   }, [tasks]);
 
@@ -1028,7 +1044,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     setTasks(updated);
     try {
       localStorage.setItem(`app_tasks_${currentTab}`, JSON.stringify(updated));
-      syncTasksToPushServer(updated).catch(() => {});
     } catch {}
   }, [currentTab]);
 
@@ -1104,7 +1119,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const taskDueCount = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = normalizeDate(new Date());
     return tasks.filter(t => t.status === 'pending' && t.dueDate <= todayStr).length;
   }, [tasks]);
 
@@ -1177,6 +1192,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showCategoryManager,
     showCreateUserModal,
     showMobileModal,
+    showPocketAuditModal,
+    showProfileModal,
+    showExportModal,
+    showUpdateModal,
+    showSelfSignupModal,
     activeTab
   });
 
@@ -1192,6 +1212,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       showCategoryManager,
       showCreateUserModal,
       showMobileModal,
+      showPocketAuditModal,
+      showProfileModal,
+      showExportModal,
+      showUpdateModal,
+      showSelfSignupModal,
       activeTab
     };
   }, [
@@ -1205,6 +1230,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showCategoryManager,
     showCreateUserModal,
     showMobileModal,
+    showPocketAuditModal,
+    showProfileModal,
+    showExportModal,
+    showUpdateModal,
+    showSelfSignupModal,
     activeTab
   ]);
 
@@ -1258,6 +1288,27 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     if (modalStateRef.current.showMobileModal) {
       setShowMobileModal(false);
+      return;
+    }
+    if (modalStateRef.current.showPocketAuditModal) {
+      setShowPocketAuditModal(false);
+      return;
+    }
+    if (modalStateRef.current.showProfileModal) {
+      setShowProfileModal(false);
+      return;
+    }
+    if (modalStateRef.current.showExportModal) {
+      setShowExportModal(false);
+      return;
+    }
+    if (modalStateRef.current.showUpdateModal) {
+      setUpdateAutoStart(false);
+      setShowUpdateModal(false);
+      return;
+    }
+    if (modalStateRef.current.showSelfSignupModal) {
+      setShowSelfSignupModal(false);
       return;
     }
 
@@ -1403,7 +1454,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             startDate: normalizeDate(m.startDate),
             endDate: normalizeDate(m.endDate),
             label: cleanMappingLabel(m.label),
-            isDefault: Boolean(m.isDefault)
+            isDefault: Boolean(m.isDefault),
+            ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
+              ? { budget: Number(m.budget) }
+              : {})
           })).filter(m => m.label && m.startDate && m.endDate);
         }
       }
@@ -1422,11 +1476,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             startDate: normalizeDate(m.startDate),
             endDate: normalizeDate(m.endDate),
             label: cleanMappingLabel(m.label),
-            isDefault: Boolean(m.isDefault)
+            isDefault: Boolean(m.isDefault),
+            ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
+              ? { budget: Number(m.budget) }
+              : {})
           })).filter(m => m.label && m.startDate && m.endDate);
           setMonthMappings(list);
 
-          // Always set default month across the app
+          // Always set default month across the app when switching user tab
           const def = list.find(m => m.isDefault);
           if (def && def.label) {
             setSelectedMonth(def.label);
@@ -1435,8 +1492,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         }
       }
       setMonthMappings([]);
+      setSelectedMonth(currentMonthValue);
     } catch {
       setMonthMappings([]);
+      setSelectedMonth(currentMonthValue);
     }
   }, [currentTab]);
 
@@ -1691,17 +1750,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return currentMonthValue;
   });
 
-  // Default to current month label if no month mapping exists for current user
+  // Default to current month label only if selectedMonth is unset
   useEffect(() => {
-    if (!monthMappings || monthMappings.length === 0) {
-      setSelectedMonth(currentMonthValue);
-    } else {
+    if (!selectedMonth) {
       const def = monthMappings.find(m => m.isDefault);
-      if (def && def.label) {
-        setSelectedMonth(def.label);
-      }
+      setSelectedMonth(def?.label || currentMonthValue);
     }
-  }, [monthMappings, currentTab, currentMonthValue]);
+  }, [monthMappings, selectedMonth, currentMonthValue]);
 
   // ----------------------------------------------------
   // 8. CLOUD SYNC STATE
@@ -1850,6 +1905,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   // 9. API & SYNC ACTIONS
   // ----------------------------------------------------
+  const transactionsLengthRef = useRef(transactions.length);
+  transactionsLengthRef.current = transactions.length;
+
   const handleManualSync = useCallback(async (tabToSync = currentTab) => {
     setIsSyncing(true);
     try {
@@ -1871,7 +1929,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         console.warn('Proxy fetch failed, using direct fetch:', proxyErr);
       }
 
-      if (!data || data.result !== 'success') {
+      if ((!data || data.result !== 'success') && !appsScriptErrorMsg) {
         try {
           const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
           if (res.ok) {
@@ -1953,7 +2011,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               t['Task Name'] || t['Task Title'] || t.description || t.Details || t['টাস্ক'] || t['নাম'] || ''
             ).trim();
 
-            const dueDateRaw = t.dueDate || t['Due Date'] || t['Target Date'] || t.date || t.Date || t['তারিখ'] || new Date().toISOString().split('T')[0];
+            const dueDateRaw = t.dueDate || t['Due Date'] || t['Target Date'] || t.date || t.Date || t['তারিখ'] || normalizeDate(new Date());
             const dueTimeRaw = t.dueTime || t['Due Time'] || t.time || t.Time || t['সময়'] || '09:00';
 
             const amountVal = Number(t.amount || t.Amount || t.cost || t.Cost || t.expense || t.Expense || t['পরিমাণ'] || t['খরচ'] || 0);
@@ -2195,7 +2253,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         try {
           localStorage.setItem(`app_income_categories_${tabToSync}`, JSON.stringify(finalIncList));
         } catch {}
-        const syncedTxCount = Array.isArray(data.transactions) ? data.transactions.length : transactions.length;
+        const syncedTxCount = Array.isArray(data.transactions) ? data.transactions.length : transactionsLengthRef.current;
         const applySyncedUsers = (rawUsersList: any[]) => {
           const prevSnapshot = usersRef.current;
           const pendingDeleteUsernames = getDeletedUsernamesSet();
@@ -2264,7 +2322,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } finally {
       setIsSyncing(false);
     }
-  }, [currentTab, lang, mapUserFromSheet, refreshMissingUserRecordCounts, saveTransactionsLocally, showToast, transactions.length]);
+  }, [currentTab, lang, mapUserFromSheet, refreshMissingUserRecordCounts, saveTransactionsLocally, showToast]);
 
   const handleManualSyncRef = useRef(handleManualSync);
   useEffect(() => {
@@ -2477,7 +2535,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         );
       });
       if (count > 0 && isAuthenticated) {
-        handleManualSync(currentTab);
+        handleManualSyncRef.current(currentTab);
       }
     };
 
@@ -2507,7 +2565,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       document.removeEventListener('visibilitychange', handleVisChange);
       clearInterval(intervalId);
     };
-  }, [isAuthenticated, currentTab, handleManualSync, lang, showToast]);
+  }, [isAuthenticated, currentTab, lang, showToast]);
 
   const handleSaveTransaction = async (overrideVal?: number) => {
     if (isReadOnly) return;
@@ -2568,7 +2626,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       datetime: formatCleanDateTime(new Date().toString(), 'en'),
       type: 'Expense',
       category: task.category || (expenseCategories[0] || 'Uncategorized'),
-      date: task.dueDate || new Date().toISOString().split('T')[0],
+      date: task.dueDate || normalizeDate(new Date()),
       value: task.amount,
       note: `[Task] ${task.title}${task.notes ? ' - ' + task.notes : ''}`
     };
@@ -2663,7 +2721,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   const [entryType, setEntryType] = useState<TransactionType>('Expense');
   const [entryCategory, setEntryCategory] = useState<string>('');
-  const [entryDate, setEntryDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [entryDate, setEntryDate] = useState<string>(() => normalizeDate(new Date()));
   const [entryNote, setEntryNote] = useState<string>('');
   const [calcDisplay, setCalcDisplay] = useState<string>('0');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -2908,7 +2966,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       sheetTab: cleanUname,
       isActive: true,
       allowedTabs: normalizeUserTabs('member', cleanUname),
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: normalizeDate(new Date())
     };
 
     try {
@@ -2994,7 +3052,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       allowedTabs: normalizeUserTabs(role, cleanUname, userAllowedTabs),
       isReadOnly: userIsReadOnly,
       viewTargetTab,
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: normalizeDate(new Date())
     };
 
     try {
@@ -3323,8 +3381,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   if (!isAuthenticated || !currentUser) {
     return (
-      <div className="min-h-screen bg-[#042F2E] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#0B3C39] border border-teal-800/80 rounded-2xl p-8 shadow-2xl text-[#F0FDFA] animate-scaleUp">
+      <div className="min-h-screen bg-[#084542] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#0F4F4B] border border-teal-700/80 rounded-2xl p-8 shadow-2xl text-[#F0FDFA] animate-scaleUp">
           <div className="text-center mb-6">
             <img src="/logo.png" alt="হাত খরচ Logo" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-xl border border-teal-600/60" />
             <h1 className="text-2xl font-extrabold text-[#F0FDFA]">হাত খরচ</h1>
@@ -3364,7 +3422,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   type="checkbox"
                   checked={rememberLogin}
                   onChange={e => setRememberLogin(e.target.checked)}
-                  className="w-4 h-4 rounded border-teal-700 bg-[#062423] text-teal-500 focus:ring-teal-400 accent-teal-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-teal-700 bg-[#093735] text-teal-500 focus:ring-teal-400 accent-teal-500 cursor-pointer"
                 />
                 <span>{lang === 'en' ? 'Save Login Info (Remember Me)' : 'লগইন সেভ রাখুন (Remember Me)'}</span>
               </label>
@@ -3376,7 +3434,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               <button
                 type="button"
                 onClick={() => setShowSelfSignupModal(true)}
-                className="flex-1 py-3 bg-[#062423] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
+                className="flex-1 py-3 bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
               >
                 {lang === 'en' ? 'Create Account' : 'একাউন্ট তৈরি করুন'}
               </button>
@@ -3408,7 +3466,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   return (
     <MotionConfig reducedMotion="user">
-    <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#042F2E] flex flex-col items-center">
+    <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#084542] flex flex-col items-center">
       <div className="w-full flex flex-col h-full bg-transparent relative overflow-hidden">
         
         <AnimatePresence>
@@ -3418,7 +3476,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#0B3C39] rounded-xl shadow-2xl border border-teal-600/60 text-xs font-bold text-[#F0FDFA] flex items-center gap-2 max-w-[90vw]"
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#0F4F4B] rounded-xl shadow-2xl border border-teal-600/60 text-xs font-bold text-[#F0FDFA] flex items-center gap-2 max-w-[90vw]"
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${
                 toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-300' : 'bg-emerald-400'
@@ -3440,9 +3498,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           lang={lang}
           selectedMonth={selectedMonth}
           monthMappings={monthMappings}
-          dueTodayTask={tasks.find(t => t.status === 'pending' && t.dueDate === new Date().toISOString().split('T')[0]) || null}
+          dueTodayTask={tasks.find(t => t.status === 'pending' && t.dueDate === normalizeDate(new Date())) || null}
           onPayTask={handleConvertTaskToExpense}
           onProfileClick={() => setShowProfileModal(true)}
+          onOpenPocketAudit={() => setShowPocketAuditModal(true)}
           onLogout={handleLogout}
           notifications={headerNotifications}
           onNotificationAction={handleNotificationAction}
@@ -3455,7 +3514,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchMove={handleMainTouchMove}
           onTouchEnd={handleMainTouchEnd}
           onTouchCancel={handleMainTouchEnd}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-[#042F2E] w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-[#084542] w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
           {/* Pull-to-Sync Visual Indicator */}
           {(pullDistance > 0 || isSyncing) && (
@@ -3463,7 +3522,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 mb-2"
               style={{ height: isSyncing ? 36 : Math.max(24, Math.round(pullDistance * 0.65)) }}
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B3C39] border border-teal-700/70 text-[11px] font-semibold text-emerald-300 shadow-sm">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0F4F4B] border border-teal-700/70 text-[11px] font-semibold text-emerald-300 shadow-sm">
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-emerald-400' : 'text-teal-200'}`}
                   style={!isSyncing ? { transform: `rotate(${pullDistance * 4}deg)` } : undefined}
@@ -3693,9 +3752,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onSetDefaultMonth={handleSetDefaultMonth}
                   onCheckForUpdates={() => handleCheckForUpdates(true)}
                   appLastUpdateTime={appLastUpdateTime}
-                  pocketAuditMap={pocketAuditMap}
-                  pocketAuditVersion={pocketAuditVersion}
-                  onSavePocketAudit={handleSavePocketAudit}
                 />
               )}
               </motion.div>
@@ -3705,7 +3761,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           </div>
         </main>
 
-        <nav className="shrink-0 bg-[#042F2E]/95 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-teal-800/50">
+        <nav className="shrink-0 bg-[#084542]/95 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-teal-700/50">
           <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-around gap-1 sm:gap-2 relative">
             {[
               { id: 'summary' as const, label: t('Summary', 'সারাংশ'), icon: BarChart3 },
@@ -3734,7 +3790,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   {isActive && !isEntry && (
                     <motion.div
                       layoutId="activeTabPill"
-                      className="absolute inset-0 rounded-xl bg-[#0B4A45]/75"
+                      className="absolute inset-0 rounded-xl bg-[#12635D]/80"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     />
                   )}
@@ -3775,7 +3831,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                           background: 'conic-gradient(from 0deg, transparent 0deg 200deg, #14B8A6 260deg, #5EEAD4 320deg, #FFFFFF 360deg)'
                         }}
                       />
-                      <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#063835]" />
+                      <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#0B4D49]" />
                       <motion.span
                         initial={{ scale: 0.94 }}
                         animate={{ scale: 1.02 }}
@@ -3794,7 +3850,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   )}
 
                   {item.id === 'upcoming_cost' && taskDueCount > 0 && (
-                    <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-[#FF7A59] ring-2 ring-[#042F2E] z-20" />
+                    <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-[#FF7A59] ring-2 ring-[#084542] z-20" />
                   )}
                 </motion.button>
               );
@@ -3829,13 +3885,23 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         autoStartDownload={updateAutoStart}
         t={t} 
       />
-
-
-
+      <PocketAuditModal
+        isOpen={showPocketAuditModal}
+        onClose={() => setShowPocketAuditModal(false)}
+        currentUser={currentUser}
+        transactions={transactions}
+        selectedMonth={selectedMonth}
+        monthMappings={monthMappings}
+        lang={lang}
+        t={t}
+        pocketAuditMap={pocketAuditMap}
+        pocketAuditVersion={pocketAuditVersion}
+        onSavePocketAudit={handleSavePocketAudit}
+      />
 
       {isAppExited && (
-        <div className="fixed inset-0 z-[9999999] bg-[#042F2E] flex flex-col items-center justify-center p-6 text-center animate-fadeIn text-[#F0FDFA]">
-          <div className="w-16 h-16 rounded-full bg-[#062423] border border-teal-700/80 flex items-center justify-center mb-4 shadow-2xl">
+        <div className="fixed inset-0 z-[9999999] bg-[#084542] flex flex-col items-center justify-center p-6 text-center animate-fadeIn text-[#F0FDFA]">
+          <div className="w-16 h-16 rounded-full bg-[#093735] border border-teal-700/80 flex items-center justify-center mb-4 shadow-2xl">
             <Lock className="w-8 h-8 text-rose-400" />
           </div>
           <h2 className="text-xl font-bold text-[#F0FDFA] mb-1">

@@ -10,10 +10,9 @@ import {
   ChevronDown,
   ChevronUp,
   EyeOff,
-  RotateCcw,
   RefreshCw
 } from 'lucide-react';
-import { AppUser, PocketAuditMetrics, Transaction } from '../types';
+import { AppUser, Transaction } from '../types';
 import { getAppLastUpdateTime, getDisplayAppVersion } from '../utils/updateChecker';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
@@ -22,11 +21,9 @@ import {
   formatNumberLocale,
   formatCleanDateTime,
   cleanMappingLabel,
-  getMonthKeyFromLabel,
-  findMonthMapping
+  getMonthKeyFromLabel
 } from '../utils/dateUtils';
 import { AppsScriptModal } from './Modals';
-import { requestAppNotificationPermission, sendSystemNotification } from '../utils/taskAlarmManager';
 
 interface SettingsTabProps {
   currentUser: AppUser | null;
@@ -40,9 +37,6 @@ interface SettingsTabProps {
   onSetDefaultMonth?: (monthLabel: string) => void;
   onCheckForUpdates?: () => void;
   appLastUpdateTime?: string;
-  pocketAuditMap?: Record<string, PocketAuditMetrics>;
-  pocketAuditVersion?: number;
-  onSavePocketAudit?: (month: string, metrics: PocketAuditMetrics) => void;
 }
 
 const getRoleLabel = (role?: string) => {
@@ -67,34 +61,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onDeleteMonthMapping,
   onSetDefaultMonth,
   onCheckForUpdates,
-  appLastUpdateTime,
-  pocketAuditMap,
-  pocketAuditVersion = 0,
-  onSavePocketAudit
+  appLastUpdateTime
 }) => {
   const [showAppsScriptModal, setShowAppsScriptModal] = useState(false);
   const [currentAppUpdateTime, setCurrentAppUpdateTime] = useState<string>(() => getAppLastUpdateTime());
   const [currentAppVersion, setCurrentAppVersion] = useState<string>(() => getDisplayAppVersion());
-
-  const [notifPermission, setNotifPermission] = useState<string>(() => {
-    return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
-  });
-
-  const handleRequestNotif = async () => {
-    const granted = await requestAppNotificationPermission();
-    setNotifPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
-    if (granted) {
-      void sendSystemNotification(t('Notifications Enabled', 'নোটিফিকেশন চালু হয়েছে'), {
-        body: t('You will now receive task reminder alerts!', 'এখন থেকে টাস্ক রিমাইন্ডারের নোটিফিকেশন পাওয়া যাবে!')
-      });
-    }
-  };
-
-  const handleTestNotif = () => {
-    void sendSystemNotification(t('Task Reminder Test', 'টাস্ক রিমাইন্ডার টেস্ট'), {
-      body: t('Task reminder notifications are active!', 'টাস্ক রিমাইন্ডার নোটিফিকেশন সঠিকভাবে কাজ করছে!')
-    });
-  };
 
   useEffect(() => {
     setCurrentAppUpdateTime(getAppLastUpdateTime());
@@ -184,249 +155,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, [monthMappings]);
 
   // Full month stats for printing
-  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+  const currentMonthPrefix = normalizeDate(new Date()).slice(0, 7);
   const monthTransactions = transactions.filter(tx => normalizeDate(tx.date).startsWith(currentMonthPrefix));
   const monthInc = monthTransactions.reduce((acc, tx) => tx.type === 'Income' ? acc + evaluateExpression(tx.value) : acc, 0);
   const monthExp = monthTransactions.reduce((acc, tx) => tx.type === 'Expense' ? acc + evaluateExpression(tx.value) : acc, 0);
   const monthNet = monthInc - monthExp;
 
-  // ----------------------------------------------------
-  // MATRICS AMOUNT (ASSET RECONCILIATION) STATE & SHEET SYNC
-  // ----------------------------------------------------
-  const emptyMetrics: PocketAuditMetrics = {
-    cityBank: '',
-    bkash: '',
-    nagad: '',
-    cash: '',
-    moneyBag: ''
-  };
-
-  const resolveRemotePocketAudit = (month: string): PocketAuditMetrics | null => {
-    if (!pocketAuditMap || typeof pocketAuditMap !== 'object') return null;
-    const cleanM = cleanMappingLabel(month) || month;
-    const key = getMonthKeyFromLabel(cleanM);
-    const candidates = [month, cleanM, key, '_default', 'default'].filter(Boolean);
-    for (const c of candidates) {
-      if (pocketAuditMap[c]) return pocketAuditMap[c];
-      const matchKey = Object.keys(pocketAuditMap).find(k => k.toLowerCase() === c.toLowerCase());
-      if (matchKey) return pocketAuditMap[matchKey];
-    }
-    return null;
-  };
-
-  const [metrics, setMetrics] = useState<PocketAuditMetrics>(() => {
-    const remote = resolveRemotePocketAudit(selectedMonth);
-    if (remote) return { ...emptyMetrics, ...remote };
-    try {
-      const userKey = currentUser?.username || 'user';
-      const saved = localStorage.getItem(`app_matrics_amount_${userKey}_${selectedMonth}`);
-      if (saved) return { ...emptyMetrics, ...JSON.parse(saved) };
-      const fallback = localStorage.getItem(`app_matrics_amount_${userKey}`);
-      if (fallback) return { ...emptyMetrics, ...JSON.parse(fallback) };
-    } catch {}
-    return { ...emptyMetrics };
-  });
-
-  const auditDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const auditDirtyRef = React.useRef(false);
-
-  useEffect(() => {
-    if (auditDirtyRef.current) return;
-    const remote = resolveRemotePocketAudit(selectedMonth);
-    const userKey = currentUser?.username || 'user';
-    if (remote) {
-      const next = { ...emptyMetrics, ...remote };
-      setMetrics(next);
-      try {
-        localStorage.setItem(`app_matrics_amount_${userKey}_${selectedMonth}`, JSON.stringify(next));
-      } catch {}
-      return;
-    }
-    if (pocketAuditVersion > 0 && pocketAuditMap && Object.keys(pocketAuditMap).length === 0) {
-      setMetrics({ ...emptyMetrics });
-      try {
-        localStorage.removeItem(`app_matrics_amount_${userKey}_${selectedMonth}`);
-      } catch {}
-      return;
-    }
-    try {
-      const saved = localStorage.getItem(`app_matrics_amount_${userKey}_${selectedMonth}`);
-      if (saved) {
-        setMetrics({ ...emptyMetrics, ...JSON.parse(saved) });
-        return;
-      }
-      const fallback = localStorage.getItem(`app_matrics_amount_${userKey}`);
-      if (fallback) {
-        setMetrics({ ...emptyMetrics, ...JSON.parse(fallback) });
-        return;
-      }
-    } catch {}
-    setMetrics({ ...emptyMetrics });
-  }, [selectedMonth, currentUser?.username, pocketAuditMap, pocketAuditVersion]);
-
-  const updateMetric = (field: 'cityBank' | 'bkash' | 'nagad' | 'cash' | 'moneyBag', value: string) => {
-    auditDirtyRef.current = true;
-    setMetrics(prev => {
-      const next = { ...prev, [field]: value };
-      try {
-        const userKey = currentUser?.username || 'user';
-        localStorage.setItem(`app_matrics_amount_${userKey}_${selectedMonth}`, JSON.stringify(next));
-        localStorage.setItem(`app_matrics_amount_${userKey}`, JSON.stringify(next));
-      } catch {}
-      if (auditDebounceRef.current) clearTimeout(auditDebounceRef.current);
-      auditDebounceRef.current = setTimeout(() => {
-        auditDirtyRef.current = false;
-        onSavePocketAudit?.(selectedMonth, next);
-      }, 650);
-      return next;
-    });
-  };
-
-  const handleResetMetrics = () => {
-    if (auditDebounceRef.current) clearTimeout(auditDebounceRef.current);
-    auditDirtyRef.current = false;
-    const empty = { ...emptyMetrics };
-    setMetrics(empty);
-    try {
-      const userKey = currentUser?.username || 'user';
-      localStorage.setItem(`app_matrics_amount_${userKey}_${selectedMonth}`, JSON.stringify(empty));
-      localStorage.setItem(`app_matrics_amount_${userKey}`, JSON.stringify(empty));
-    } catch {}
-    onSavePocketAudit?.(selectedMonth, empty);
-  };
-
-  // Active Month Transactions & Real-time Monthly Balance Calculation
-  const selectedMapping = useMemo(() => findMonthMapping(monthMappings, selectedMonth), [monthMappings, selectedMonth]);
-  const activeMonthTransactions = useMemo(() => {
-    return transactions.filter(tx => {
-      const txDate = normalizeDate(tx.date);
-      if (selectedMapping) {
-        return txDate >= selectedMapping.startDate && txDate <= selectedMapping.endDate;
-      }
-      const monthKey = getMonthKeyFromLabel(selectedMonth) || selectedMonth;
-      return txDate.startsWith(monthKey);
-    });
-  }, [transactions, selectedMapping, selectedMonth]);
-
-  const activeMonthInc = useMemo(() =>
-    activeMonthTransactions.reduce((acc, tx) => tx.type === 'Income' ? acc + evaluateExpression(tx.value) : acc, 0),
-    [activeMonthTransactions]
-  );
-  const activeMonthExp = useMemo(() =>
-    activeMonthTransactions.reduce((acc, tx) => tx.type === 'Expense' ? acc + evaluateExpression(tx.value) : acc, 0),
-    [activeMonthTransactions]
-  );
-  const activeMonthlyBalance = activeMonthInc - activeMonthExp;
-
-  // Real-time Sums
-  const numCityBank = parseFloat(metrics.cityBank) || 0;
-  const numBkash = parseFloat(metrics.bkash) || 0;
-  const numNagad = parseFloat(metrics.nagad) || 0;
-  const numCash = parseFloat(metrics.cash) || 0;
-  const numMoneyBag = parseFloat(metrics.moneyBag) || 0;
-
-  const totalMatricsAmount = numCityBank + numBkash + numNagad + numCash + numMoneyBag;
-  const difference = totalMatricsAmount - activeMonthlyBalance;
-
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 animate-fadeIn px-1 sm:px-3">
-      {/* 0. MANUAL POCKET BALANCE AUDIT (COMPACT UPCOMING-3-MONTH STYLE SEGMENT) */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden animate-fadeIn">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#062423] border-b border-teal-800/80 flex items-center justify-between gap-2">
-          <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
-            Manual Pocket Balance Audit
-          </h3>
-
-          <button
-            type="button"
-            onClick={handleResetMetrics}
-            className="text-[10px] sm:text-xs font-bold text-teal-300/90 hover:text-white flex items-center gap-1 cursor-pointer px-2 py-1 rounded-lg bg-[#0B3C39] hover:bg-teal-900/80 border border-teal-700/60 transition-colors active:scale-95 shrink-0"
-            title="Reset"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset</span>
-          </button>
-        </div>
-
-        <table className="w-full table-fixed text-left border-collapse">
-          <thead>
-            <tr className="bg-[#062423]/90 text-teal-300/90 border-b border-teal-800/80">
-              <th
-                scope="col"
-                className="w-[52%] py-1.5 px-2 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60"
-              >
-                Source
-              </th>
-              <th
-                scope="col"
-                className="w-[48%] py-1.5 px-2 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-right"
-              >
-                Value
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
-            {[
-              { key: 'cityBank' as const, label: 'Bank' },
-              { key: 'bkash' as const, label: 'Bkash' },
-              { key: 'nagad' as const, label: 'Nagad' },
-              { key: 'cash' as const, label: 'Cash' },
-              { key: 'moneyBag' as const, label: 'Wallet' }
-            ].map(row => (
-              <tr key={row.key} className="hover:bg-teal-900/30 transition-colors">
-                <td className="py-1 px-2 sm:px-3 border-r border-teal-800/60 font-semibold text-[#F0FDFA]">
-                  {row.label}
-                </td>
-                <td className="py-0.5 px-1.5 sm:px-3 text-right">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    value={metrics[row.key]}
-                    onChange={e => updateMetric(row.key, e.target.value)}
-                    placeholder="0"
-                    className="w-full h-6 sm:h-7 text-right font-mono font-bold px-2 bg-white border border-teal-700/70 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 text-[10px] sm:text-xs tabular-nums"
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="bg-[#062423] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-extrabold">
-              <td className="py-1.5 px-2 sm:px-3 border-r border-teal-800/60 text-teal-200">
-                Pocket In Total:
-              </td>
-              <td className="py-1.5 px-2 sm:px-3 text-right font-mono text-[#F0FDFA] tabular-nums">
-                {formatNumberLocale(totalMatricsAmount, lang)}
-              </td>
-            </tr>
-            <tr className="bg-[#062423] border-t border-teal-800/60 text-[10px] sm:text-xs font-extrabold">
-              <td className="py-1.5 px-2 sm:px-3 border-r border-teal-800/60 text-teal-200">
-                Apps Balance
-              </td>
-              <td className="py-1.5 px-2 sm:px-3 text-right font-mono text-[#F0FDFA] tabular-nums">
-                {formatNumberLocale(activeMonthlyBalance, lang)}
-              </td>
-            </tr>
-            <tr className="bg-[#041D1C] border-t border-teal-700/80 text-[10px] sm:text-xs font-black">
-              <td className="py-1.5 px-2 sm:px-3 border-r border-teal-800/60 text-teal-100">
-                Difference:
-              </td>
-              <td
-                className={`py-1.5 px-2 sm:px-3 text-right font-mono tabular-nums ${
-                  difference < 0 ? 'text-rose-400' : 'text-emerald-400'
-                }`}
-              >
-                {difference >= 0 ? '+' : ''}
-                {formatNumberLocale(difference, lang)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
       {/* 1. MONTH MAPPING (DROPDOWN ACCORDION) */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden transition-all">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden transition-all">
         {/* Accordion Header - Click to expand/collapse */}
         <div
           onClick={() => setIsMonthMappingExpanded(!isMonthMappingExpanded)}
@@ -533,7 +271,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.16 }}
-                className="p-3.5 bg-[#062423] rounded-xl border border-teal-700/70 space-y-3"
+                className="p-3.5 bg-[#093735] rounded-xl border border-teal-700/70 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-teal-800/80 pb-2">
                   <span className="text-xs font-black text-emerald-400 uppercase tracking-wide">
@@ -630,7 +368,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <div
                       key={m.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
-                        m.isDefault ? 'bg-amber-950/40 border-amber-800/60 shadow-2xs' : 'bg-[#062423] hover:bg-teal-900/40 border-teal-700/70'
+                        m.isDefault ? 'bg-amber-950/40 border-amber-800/60 shadow-2xs' : 'bg-[#093735] hover:bg-teal-900/40 border-teal-700/70'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -701,14 +439,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       {/* 2. ACTIONS & TOOLS (SCRIPT, UPDATE) */}
-      <div className="bg-[#0B3C39] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-0">
+      <div className="bg-[#0F4F4B] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-0">
         <div className={`grid ${(currentUser?.username === 'abujar287' || currentUser?.role === 'super_admin') ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
           {/* 1. Google Apps Script */}
           {(currentUser?.username === 'abujar287' || currentUser?.role === 'super_admin') && (
             <button
               type="button"
               onClick={() => setShowAppsScriptModal(true)}
-              className="min-h-[44px] py-2.5 px-2.5 bg-[#062423] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
+              className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
               title={t('Apps Script Code', 'গুগল স্ক্রিপ্ট কোড')}
             >
               <FileSpreadsheet className="w-4 h-4 text-amber-300 shrink-0" />
@@ -720,7 +458,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <button
             type="button"
             onClick={onCheckForUpdates}
-            className="min-h-[44px] py-2.5 px-2.5 bg-[#062423] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
+            className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
             title={t('Check for App Updates from GitHub', 'GitHub থেকে অ্যাপ আপডেট চেক করুন')}
           >
             <RefreshCw className="w-4 h-4 text-teal-300 shrink-0" />
@@ -731,59 +469,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
 
 
-      {/* 3. NOTIFICATION SETTINGS */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden p-4 sm:p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-teal-900/80 text-emerald-400 flex items-center justify-center border border-teal-700/60 shrink-0 text-sm font-bold">
-              🔔
-            </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-[#F0FDFA]">
-                {t('Notification Settings', 'নোটিফিকেশন সেটিংস')}
-              </h3>
-              <p className="text-[11px] text-teal-300/80">
-                {notifPermission === 'granted'
-                  ? t('Notifications are enabled', 'নোটিফিকেশন চালু আছে')
-                  : notifPermission === 'denied'
-                  ? t('Notifications blocked in browser settings', 'ব্রাউজার সেটিংসে নোটিফিকেশন ব্লক করা আছে')
-                  : t('Enable notifications for task reminders', 'টাস্ক রিমাইন্ডারের জন্য নোটিফিকেশন অন করুন')}
-              </p>
-            </div>
-          </div>
-          <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg border uppercase ${
-            notifPermission === 'granted'
-              ? 'bg-emerald-950 text-emerald-300 border-emerald-700/80'
-              : notifPermission === 'denied'
-              ? 'bg-rose-950 text-rose-300 border-rose-700/80'
-              : 'bg-amber-950 text-amber-300 border-amber-700/80'
-          }`}>
-            {notifPermission}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 pt-1 flex-wrap">
-          {notifPermission !== 'granted' && (
-            <button
-              type="button"
-              onClick={handleRequestNotif}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs"
-            >
-              {t('Enable Notifications', 'নোটিফিকেশন অন করুন')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleTestNotif}
-            className="px-3.5 py-2 bg-teal-900/80 hover:bg-teal-800 text-teal-200 border border-teal-700/60 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs"
-          >
-            {t('Send Test Notification', 'টেস্ট নোটিফিকেশন পাঠান')}
-          </button>
-        </div>
-      </div>
-
-      {/* 4. ACTIVE PROFILE OVERVIEW */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden">
+      {/* 3. ACTIVE PROFILE OVERVIEW */}
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden">
         {/* Active Profile Info Header */}
         <div className="p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">

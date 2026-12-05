@@ -8,7 +8,9 @@ import {
   Sliders,
   History,
   Check,
-  LogOut
+  LogOut,
+  MoreVertical,
+  Calculator
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
 import { findMonthMapping, getMonthKeyFromLabel, formatMonth2DigitYear } from '../utils/dateUtils';
@@ -32,6 +34,7 @@ interface HeaderProps {
   onProfileClick?: () => void;
   notifications?: AppNotification[];
   onNotificationAction?: (notification: AppNotification) => void;
+  onOpenPocketAudit?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -44,24 +47,38 @@ export const Header: React.FC<HeaderProps> = ({
   onPayTask,
   onLogout,
   activeTab,
-  setActiveTab
+  setActiveTab,
+  onOpenPocketAudit
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isRightMenuOpen, setIsRightMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const rightMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isMenuOpen && !isRightMenuOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (isMenuOpen && menuRef.current && !menuRef.current.contains(target)) {
         setIsMenuOpen(false);
       }
+      if (isRightMenuOpen && rightMenuRef.current && !rightMenuRef.current.contains(target)) {
+        setIsRightMenuOpen(false);
+      }
     };
-    if (isMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+        setIsRightMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isMenuOpen]);
+  }, [isMenuOpen, isRightMenuOpen]);
 
   const activeMonthLabel = React.useMemo(() => {
     const mapping = findMonthMapping(monthMappings, selectedMonth);
@@ -132,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
 
   return (
-    <header className="shrink-0 z-40 bg-[#042F2E]/95 backdrop-blur-xl text-[#F0FDFA] w-full pt-safe border-b border-teal-800/50 sticky top-0">
+    <header className="shrink-0 z-40 bg-[#084542]/95 backdrop-blur-xl text-[#F0FDFA] w-full pt-safe border-b border-teal-800/50 sticky top-0">
       <AnimatePresence>
         {dueTodayTask && (
           <motion.div
@@ -157,22 +174,25 @@ export const Header: React.FC<HeaderProps> = ({
       </AnimatePresence>
 
       <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-6">
-        {/* Left Zone: 3-line Menu, Logo & Stacked App Name + User Name */}
+        {/* Left Zone: Flat 3-line Menu, Logo & Stacked App Name + User Name */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
           <div className="relative shrink-0" ref={menuRef}>
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
-              onClick={() => setIsMenuOpen(prev => !prev)}
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+              onClick={() => {
+                setIsRightMenuOpen(false);
+                setIsMenuOpen(prev => !prev);
+              }}
+              className={`p-1 sm:p-1.5 bg-transparent border-0 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
                 isMenuOpen
-                  ? 'bg-teal-900 border-emerald-500/60 text-white'
-                  : 'bg-[#0B3C39] hover:bg-teal-900/80 text-teal-200 hover:text-white border-teal-700/55'
+                  ? 'text-white'
+                  : 'text-emerald-400 hover:text-emerald-300'
               }`}
               title={t('Menu', 'মেনু')}
               aria-label={t('Menu', 'মেনু')}
             >
-              <Menu className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+              <Menu className="w-5 h-5" />
             </motion.button>
 
             <AnimatePresence>
@@ -182,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-2 w-60 bg-[#0B3C39] border border-teal-700/70 rounded-2xl shadow-2xl z-50 p-1.5 origin-top-left"
+                  className="absolute left-0 top-full mt-2 w-60 bg-[#0F4F4B] border border-teal-700/70 rounded-2xl shadow-2xl z-50 p-1.5 origin-top-left"
                 >
                   <div className="px-3 py-1.5 border-b border-teal-800/70 mb-1 flex items-center justify-between">
                     <span className="text-[10px] font-bold text-teal-300/80 uppercase tracking-wider">
@@ -207,7 +227,7 @@ export const Header: React.FC<HeaderProps> = ({
                           className={`w-full min-h-[40px] px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
                             isActive
                               ? 'bg-[#0D9488] text-white font-bold'
-                              : 'text-[#F0FDFA] hover:bg-[#062423] hover:text-emerald-300'
+                              : 'text-[#F0FDFA] hover:bg-[#093735] hover:text-emerald-300'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
@@ -248,7 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
             <img
               src="/logo.png"
               alt="হাত খরচ Logo"
-              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-teal-700/50 bg-[#062423] p-0.5 transition-transform duration-150 group-hover:scale-105"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-teal-700/50 bg-[#093735] p-0.5 transition-transform duration-150 group-hover:scale-105"
             />
             <div className="min-w-0">
               <h1 className="text-[12.5px] sm:text-sm font-bold tracking-tight leading-tight text-white whitespace-nowrap">
@@ -264,13 +284,57 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Center Breathing Space */}
         <div className="flex-1 min-w-[16px] sm:min-w-[32px]" aria-hidden="true" />
 
-        {/* Right Zone: Month Name */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-          <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-teal-100 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-[#0B3C39] border border-teal-700/70 whitespace-nowrap tabular-nums">
+        {/* Right Zone: Month Name & 3-Dot More Menu */}
+        <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
+          <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-teal-100 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-[#0F4F4B] border border-teal-700/70 whitespace-nowrap tabular-nums">
             {activeTab === 'lifetime_details'
               ? t('Lifetime', 'লাইফটাইম')
               : (formatMonth2DigitYear(activeMonthLabel) || activeMonthLabel)}
           </span>
+
+          {onOpenPocketAudit && (
+            <div className="relative shrink-0" ref={rightMenuRef}>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsRightMenuOpen(prev => !prev);
+                }}
+                className={`p-1 sm:p-1.5 bg-transparent border-0 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+                  isRightMenuOpen ? 'text-white' : 'text-teal-200 hover:text-white'
+                }`}
+                title={t('More Options', 'আরও অপশন')}
+                aria-label={t('More Options', 'আরও অপশন')}
+              >
+                <MoreVertical className="w-5 h-5" />
+              </motion.button>
+
+              <AnimatePresence>
+                {isRightMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute right-0 top-full mt-2 w-60 bg-[#0F4F4B] border border-teal-700/70 rounded-2xl shadow-2xl z-50 p-1.5 origin-top-right"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRightMenuOpen(false);
+                        onOpenPocketAudit();
+                      }}
+                      className="w-full min-h-[40px] px-3 py-2 text-xs font-semibold text-[#F0FDFA] hover:bg-[#093735] hover:text-emerald-300 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl text-left"
+                    >
+                      <Calculator className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Manual Pocket Balance Audit</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
         </div>
       </div>
     </header>

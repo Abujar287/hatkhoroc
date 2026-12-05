@@ -28,7 +28,7 @@ interface UsersTabProps {
   t: (en: string, bn: string) => string;
 }
 
-export const UsersTab: React.FC<UsersTabProps> = ({
+export const UsersTab: React.FC<UsersTabProps> = React.memo(({
   currentUser,
   users,
   onOpenCreateUserModal,
@@ -106,7 +106,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3 pb-16 animate-fadeIn px-1 sm:px-2">
       {/* Top Card Container */}
-      <div className="bg-[#0B3C39] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
         
         {/* Header Bar */}
         <div className="p-3 sm:p-4 border-b border-teal-800/80 space-y-3">
@@ -174,7 +174,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="px-2.5 py-1 rounded-lg bg-[#062423] hover:bg-teal-900 text-teal-200 border border-teal-700/70 font-bold cursor-pointer active:scale-95"
+                  className="px-2.5 py-1 rounded-lg bg-[#093735] hover:bg-teal-900 text-teal-200 border border-teal-700/70 font-bold cursor-pointer active:scale-95"
                 >
                   {t('Settings', 'সেটিংস')}
                 </button>
@@ -196,7 +196,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
         <div className="w-full overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[760px] select-text">
             <thead>
-              <tr className="bg-[#062423] text-teal-300/90 border-b border-teal-800/80">
+              <tr className="bg-[#093735] text-teal-300/90 border-b border-teal-800/80">
                 <th scope="col" className="py-2.5 px-3 text-[10px] font-black uppercase tracking-wider">
                   Full Name
                 </th>
@@ -300,7 +300,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
 
                     {/* 4. password (Compact Box with Eye Toggle) */}
                     <td className="py-1.5 px-2.5 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 bg-[#062423] border border-teal-700/60 px-2 py-0.5 rounded-lg font-mono text-[11px]">
+                      <div className="inline-flex items-center gap-1.5 bg-[#093735] border border-teal-700/60 px-2 py-0.5 rounded-lg font-mono text-[11px]">
                         <span className={`tracking-wider ${isPassVisible ? 'text-[#F0FDFA] font-bold select-all' : 'text-teal-400 font-extrabold select-none'}`}>
                           {isPassVisible ? displayPass : '••••••'}
                         </span>
@@ -385,7 +385,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
         )}
 
         {/* Table Footer Summary */}
-        <div className="p-2.5 sm:p-3 bg-[#062423] border-t border-teal-800/80 flex items-center justify-between flex-wrap gap-2 text-[10px] text-teal-300/80">
+        <div className="p-2.5 sm:p-3 bg-[#093735] border-t border-teal-800/80 flex items-center justify-between flex-wrap gap-2 text-[10px] text-teal-300/80">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex items-center gap-1.5">
               <Layers className="w-3 h-3 text-emerald-400" />
@@ -409,4 +409,4 @@ export const UsersTab: React.FC<UsersTabProps> = ({
       </div>
     </div>
   );
-};
+});

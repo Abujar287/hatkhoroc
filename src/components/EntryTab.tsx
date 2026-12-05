@@ -334,7 +334,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 select-none pt-1 px-0.5 sm:px-3">
       {/* 1. Sleek Animated Type Selector Tabs: Expense | Income */}
-      <div className="w-full max-w-md mx-auto bg-[#0B3C39] border border-teal-800/80 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-sm relative overflow-hidden">
+      <div className="w-full max-w-md mx-auto bg-[#0F4F4B] border border-teal-800/80 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-sm relative overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -386,7 +386,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -6 }}
               onClick={() => setIsCalculatorOpen(true)}
-              className="bg-[#0B3C39] border border-teal-800/80 p-3.5 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer hover:bg-teal-900/80 transition-all active:scale-98"
+              className="bg-[#0F4F4B] border border-teal-800/80 p-3.5 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer hover:bg-teal-900/80 transition-all active:scale-98"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 ${
@@ -488,7 +488,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                     ? 'bg-teal-800 text-white border-amber-400 ring-2 ring-amber-400/80 scale-105 shadow-xl z-20 opacity-95'
                     : isSelected
                     ? 'bg-emerald-600 text-white border-emerald-400 ring-1 ring-emerald-300'
-                    : 'bg-[#0B3C39] hover:bg-teal-900/90 text-[#F0FDFA] border-teal-700/80 hover:border-emerald-500/70 active:scale-95'
+                    : 'bg-[#0F4F4B] hover:bg-teal-900/90 text-[#F0FDFA] border-teal-700/80 hover:border-emerald-500/70 active:scale-95'
                 }`}
               >
                 <CategoryIcon category={cat} size="sm" className="shrink-0 mb-1 pointer-events-none" />
@@ -531,7 +531,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 20, scale: 0.98 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="relative bg-[#0B3C39] text-[#F0FDFA] w-full max-w-md md:max-w-lg rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 border-t sm:border border-teal-800/90 shadow-2xl space-y-3 overflow-hidden z-10 max-h-[92vh] overflow-y-auto overscroll-contain"
+                className="relative bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md md:max-w-lg rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 border-t sm:border border-teal-800/90 shadow-2xl space-y-3 overflow-hidden z-10 max-h-[92vh] overflow-y-auto overscroll-contain"
                 onClick={e => e.stopPropagation()}
               >
               {/* Header: Category + Date + Close */}
@@ -584,7 +584,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   className="w-full bg-white border border-teal-700/70 rounded-xl px-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
                 />
 
-                <div className="bg-[#062423] rounded-2xl px-3.5 py-2.5 border border-teal-700/70 flex items-baseline justify-between shadow-inner">
+                <div className="bg-[#093735] rounded-2xl px-3.5 py-2.5 border border-teal-700/70 flex items-baseline justify-between shadow-inner">
                   <span className="text-[10px] font-bold text-teal-300/80 uppercase tracking-wider">
                     {t('Amount', 'পরিমাণ')}
                   </span>
@@ -604,7 +604,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               </div>
 
               {/* 4x4 Calculator Keypad with micro-interactions */}
-              <div className="grid grid-cols-4 gap-1.5 bg-[#062423] p-2 rounded-2xl border border-teal-700/70">
+              <div className="grid grid-cols-4 gap-1.5 bg-[#093735] p-2 rounded-2xl border border-teal-700/70">
                 {['7', '8', '9', 'DEL', '4', '5', '6', '+', '1', '2', '3', '-', 'C', '0', '.', '✓'].map(key => {
                   const isSave = key === '✓';
                   const isAction = key === 'C' || key === 'DEL' || key === '+' || key === '-';
@@ -626,7 +626,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                           ? 'bg-amber-950/80 text-amber-300 border border-amber-800/60 hover:bg-amber-900/80'
                           : isAction
                           ? 'bg-teal-900/80 text-teal-200 hover:bg-teal-800 border border-teal-700/60'
-                          : 'bg-[#0B3C39] hover:bg-teal-800/80 text-[#F0FDFA] border border-teal-700/60 shadow-xs'
+                          : 'bg-[#0F4F4B] hover:bg-teal-800/80 text-[#F0FDFA] border border-teal-700/60 shadow-xs'
                       }`}
                     >
                       {key === 'DEL' ? (

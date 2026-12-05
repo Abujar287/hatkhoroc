@@ -43,7 +43,7 @@ interface SummaryTabProps {
   budgetVersion?: number;
 }
 
-export const SummaryTab: React.FC<SummaryTabProps> = ({
+export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   transactions,
   selectedMonth,
   setSelectedMonth,
@@ -239,16 +239,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
   }, [displayTransactions]);
 
   const filteredDayWiseList = useMemo(() => {
-    // 1. Group transactions by date within the filtered range
-    const allDateMap: Record<string, { inc: number; exp: number; count: number }> = {};
-    displayTransactions.forEach(tx => {
-      const clean = normalizeDate(tx.date);
-      if (!allDateMap[clean]) allDateMap[clean] = { inc: 0, exp: 0, count: 0 };
-      const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
-      allDateMap[clean].count += 1;
-      if (tx.type === 'Expense') allDateMap[clean].exp += val;
-      else allDateMap[clean].inc += val;
-    });
+    // 1. Reuse already-computed dailyMap from stats
+    const allDateMap = stats.dailyMap;
 
     // 2. Sort dates chronologically ascending (Day 1 -> Day 2 -> Day 3)
     const sortedDates = Object.keys(allDateMap).sort();
@@ -287,7 +279,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
     }).sort((a, b) => {
       return b.dateStr.localeCompare(a.dateStr);
     });
-  }, [displayTransactions, dayFilterMode, lang]);
+  }, [stats.dailyMap, dayFilterMode, lang]);
 
   // 7-day Sun-Sat week aligned calendar grid
   const calendarGrid = useMemo(() => {
@@ -397,10 +389,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
         onClick={() => onSelectDate(dateStr)}
         className={`relative min-h-[58px] sm:min-h-[64px] p-1 rounded-xl border transition-colors duration-150 cursor-pointer flex flex-col items-center justify-center gap-0.5 active:scale-95 text-center ${
           isToday
-            ? 'border-2 border-emerald-400 bg-[#062423] text-[#F0FDFA] shadow-sm'
+            ? 'border-2 border-emerald-400 bg-[#093735] text-[#F0FDFA] shadow-sm'
             : isWithinRange
-            ? 'border-teal-800/80 bg-[#062423]/90 hover:bg-teal-900/90 hover:border-teal-500 text-[#F0FDFA]'
-            : 'border-teal-900/40 bg-[#042F2E]/40 text-teal-400/40'
+            ? 'border-teal-800/80 bg-[#093735]/90 hover:bg-teal-900/90 hover:border-teal-500 text-[#F0FDFA]'
+            : 'border-teal-900/40 bg-[#084542]/40 text-teal-400/40'
         }`}
       >
         {isToday && (
@@ -561,6 +553,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
 
   // Monthly History Comparison
   const monthlyHistory = useMemo(() => {
+    if (globalFilterMode !== 'all') return [];
     const map: Record<string, { inc: number; exp: number; topCat: string; topCatVal: number }> = {};
     const catByMonth: Record<string, Record<string, number>> = {};
 
@@ -616,7 +609,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           topCatVal
         };
       });
-  }, [transactions, lang]);
+  }, [transactions, lang, globalFilterMode]);
 
   return (
     <div className="space-y-3 sm:space-y-4 pb-12 animate-fadeIn">
@@ -628,7 +621,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-        className="rounded-2xl bg-[#0B3C39] text-[#F0FDFA] p-4 sm:p-5 shadow-sm border border-teal-800/80 relative overflow-hidden"
+        className="rounded-2xl bg-[#0F4F4B] text-[#F0FDFA] p-4 sm:p-5 shadow-sm border border-teal-800/80 relative overflow-hidden"
       >
         {/* Top Header of Hero Card: Month Filter, Day Count & Savings Rate */}
         <div className="flex items-center justify-between border-b border-teal-800/60 pb-3 mb-3 gap-1.5">
@@ -638,7 +631,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleShiftMonth(-1)}
-                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-[#062423] hover:bg-teal-900/80 active:scale-95 text-teal-200 transition-colors cursor-pointer shrink-0 border border-teal-700/70"
+                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-[#093735] hover:bg-teal-900/80 active:scale-95 text-teal-200 transition-colors cursor-pointer shrink-0 border border-teal-700/70"
                   title={t('Previous Month', 'পূর্ববর্তী মাস')}
                 >
                   <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -657,7 +650,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleShiftMonth(1)}
-                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-[#062423] hover:bg-teal-900/80 active:scale-95 text-teal-200 transition-colors cursor-pointer shrink-0 border border-teal-700/70"
+                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-[#093735] hover:bg-teal-900/80 active:scale-95 text-teal-200 transition-colors cursor-pointer shrink-0 border border-teal-700/70"
                   title={t('Next Month', 'পরবর্তী মাস')}
                 >
                   <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -674,7 +667,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           {/* Day Count & Savings Percentage Badges */}
           <div className="flex items-center gap-1.5 shrink-0">
             {dayCount > 0 && (
-              <span className="text-[10px] text-teal-200 font-bold px-2 py-1 rounded-lg bg-[#062423] border border-teal-700/70 tabular-nums whitespace-nowrap">
+              <span className="text-[10px] text-teal-200 font-bold px-2 py-1 rounded-lg bg-[#093735] border border-teal-700/70 tabular-nums whitespace-nowrap">
                 {dayCount} {dayCount === 1 ? t('Day', 'দিন') : t('Days', 'দিন')}
               </span>
             )}
@@ -696,7 +689,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           <motion.div
             whileHover={{ y: -2 }}
             transition={{ duration: 0.16 }}
-            className="bg-[#062423] rounded-xl p-2 sm:p-3 border border-emerald-700/50 min-w-0 flex flex-col items-center justify-center text-center"
+            className="bg-[#093735] rounded-xl p-2 sm:p-3 border border-emerald-700/50 min-w-0 flex flex-col items-center justify-center text-center"
           >
             <div className="flex items-center justify-center gap-1 mb-0.5">
               <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
@@ -712,7 +705,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           <motion.div
             whileHover={{ y: -2 }}
             transition={{ duration: 0.16 }}
-            className="bg-[#062423] rounded-xl p-2 sm:p-3 border border-[#FF7A59]/40 min-w-0 flex flex-col items-center justify-center text-center"
+            className="bg-[#093735] rounded-xl p-2 sm:p-3 border border-[#FF7A59]/40 min-w-0 flex flex-col items-center justify-center text-center"
           >
             <div className="flex items-center justify-center gap-1 mb-0.5">
               <ArrowDownLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF7A59] shrink-0" />
@@ -728,7 +721,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           <motion.div
             whileHover={{ y: -2 }}
             transition={{ duration: 0.16 }}
-            className={`bg-[#062423] rounded-xl p-2 sm:p-3 border min-w-0 flex flex-col items-center justify-center text-center ${
+            className={`bg-[#093735] rounded-xl p-2 sm:p-3 border min-w-0 flex flex-col items-center justify-center text-center ${
               stats.net >= 0 ? 'border-teal-600/60' : 'border-rose-700/60'
             }`}
           >
@@ -750,7 +743,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
       {/* ======================================================== */}
       {/* 3. CATEGORY DONUT CHART (FULL 100% CIRCLE, DYNAMIC FILTER, DEFAULT THIS MONTH TOP 5) */}
       {/* ======================================================== */}
-      <div className="bg-[#0B3C39] text-[#F0FDFA] rounded-2xl p-3.5 sm:p-5 border border-teal-800/80 shadow-sm space-y-4">
+      <div className="bg-[#0F4F4B] text-[#F0FDFA] rounded-2xl p-3.5 sm:p-5 border border-teal-800/80 shadow-sm space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-teal-800/60">
           <div className="flex items-center gap-2">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border shadow-sm ${
@@ -772,7 +765,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {/* Top 5 vs All toggle */}
-            <div className="flex items-center bg-[#062423] p-0.5 rounded-lg border border-teal-700/70">
+            <div className="flex items-center bg-[#093735] p-0.5 rounded-lg border border-teal-700/70">
               <button
                 type="button"
                 onClick={() => setChartMode('top5')}
@@ -794,7 +787,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
             </div>
 
             {/* Expense vs Income toggle */}
-            <div className="flex items-center bg-[#062423] p-0.5 rounded-lg border border-teal-700/70">
+            <div className="flex items-center bg-[#093735] p-0.5 rounded-lg border border-teal-700/70">
               <button
                 type="button"
                 onClick={() => setChartType('Expense')}
@@ -835,7 +828,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                   r="52"
                   strokeWidth="20"
                   fill="none"
-                  stroke="#062423"
+                  stroke="#093735"
                 />
                 {/* Segment Arcs */}
                 {(() => {
@@ -889,7 +882,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                     key={item.cat}
                     type="button"
                     onClick={() => item.rawCat && setSelectedCategoryModal(item.rawCat || item.cat)}
-                    className="w-full px-2 py-1.5 rounded-xl bg-[#062423] hover:bg-teal-900/80 border border-teal-700/70 transition-all flex items-center justify-between gap-1 text-[11px] cursor-pointer active:scale-98 text-left"
+                    className="w-full px-2 py-1.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 border border-teal-700/70 transition-all flex items-center justify-between gap-1 text-[11px] cursor-pointer active:scale-98 text-left"
                   >
                     {/* Category name & Dot */}
                     <div className="flex items-center gap-1.5 min-w-0 pr-1">
@@ -923,11 +916,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
 
       {/* 4. DYNAMIC CALENDAR / RANGE GRID */}
       {globalFilterMode === 'month' && (
-        <div className="bg-[#0B3C39] text-[#F0FDFA] rounded-2xl p-4 sm:p-5 border border-teal-800/80 shadow-sm space-y-3.5">
+        <div className="bg-[#0F4F4B] text-[#F0FDFA] rounded-2xl p-4 sm:p-5 border border-teal-800/80 shadow-sm space-y-3.5">
           {/* Header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#062423] border border-teal-700/70 text-teal-200 flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#093735] border border-teal-700/70 text-teal-200 flex items-center justify-center shrink-0 shadow-sm">
                 <CalendarDays className="w-5 h-5 text-teal-300" />
               </div>
               <div>
@@ -997,7 +990,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
       {/* ======================================================== */}
       {/* 8. CATEGORY BREAKDOWN REPORT (MATCHING DETAILS TAB FONT SIZE) */}
       {/* ======================================================== */}
-      <div className="bg-[#0B3C39] text-[#F0FDFA] rounded-2xl p-3.5 sm:p-5 border border-teal-800/80 shadow-sm space-y-3.5">
+      <div className="bg-[#0F4F4B] text-[#F0FDFA] rounded-2xl p-3.5 sm:p-5 border border-teal-800/80 shadow-sm space-y-3.5">
         <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-teal-800/60">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-teal-900/60 text-teal-300 border border-teal-700/70 flex items-center justify-center shrink-0">
@@ -1014,7 +1007,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           </div>
 
           {/* Toggle between Expense and Income */}
-          <div className="flex items-center bg-[#062423] p-0.5 rounded-xl border border-teal-700/70">
+          <div className="flex items-center bg-[#093735] p-0.5 rounded-xl border border-teal-700/70">
             <button
               type="button"
               onClick={() => setCategoryBreakdownType('Expense')}
@@ -1054,7 +1047,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                 className={`px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-[11px] cursor-pointer active:scale-98 transition-all text-left group ${
                   item.isOverBudget
                     ? 'bg-rose-950/75 hover:bg-rose-900/80 border-rose-500/85 ring-1 ring-rose-500/50 shadow-[0_0_12px_rgba(244,63,94,0.22)]'
-                    : 'bg-[#062423] hover:bg-teal-900/80 border-teal-700/70'
+                    : 'bg-[#093735] hover:bg-teal-900/80 border-teal-700/70'
                 }`}
                 title={t('Click to view details', 'বিস্তারিত দেখতে ক্লিক করুন')}
               >
@@ -1131,7 +1124,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
       </div>
 
       {/* 6. DAY-WISE BREAKDOWN */}
-      <div className="bg-[#0B3C39] text-[#F0FDFA] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-2">
+      <div className="bg-[#0F4F4B] text-[#F0FDFA] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-2">
         <div className="flex items-center justify-between border-b border-teal-800/60 pb-2">
           <div className="flex items-center gap-1.5">
             <BarChart2 className="w-4 h-4 text-emerald-400" />
@@ -1155,7 +1148,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
               <div
                 key={item.dateStr}
                 onClick={() => onSelectDate(item.dateStr)}
-                className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 items-center py-2 px-1.5 hover:bg-[#062423] rounded-xl transition-all cursor-pointer text-[11px] group tabular-nums"
+                className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 items-center py-2 px-1.5 hover:bg-[#093735] rounded-xl transition-all cursor-pointer text-[11px] group tabular-nums"
               >
                 <div className="flex flex-col min-w-0">
                   <span className="font-bold text-[#F0FDFA]">
@@ -1187,7 +1180,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
 
       {/* 9. MONTHLY HISTORY */}
       {globalFilterMode === 'all' && (
-        <div className="bg-[#0B3C39] text-[#F0FDFA] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-2">
+        <div className="bg-[#0F4F4B] text-[#F0FDFA] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-2">
           <div className="flex items-center gap-1.5 border-b border-teal-800/60 pb-2">
             <RotateCcw className="w-4 h-4 text-teal-300" />
             <h3 className="text-[11px] font-bold text-[#F0FDFA] uppercase tracking-tight">
@@ -1212,7 +1205,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                       setSelectedMonth(row.monthKey);
                       setGlobalFilterMode('month');
                     }}
-                    className="hover:bg-[#062423] transition-all cursor-pointer"
+                    className="hover:bg-[#093735] transition-all cursor-pointer"
                   >
                     <td className="py-1.5 px-1 font-bold text-[#F0FDFA]">{row.label}</td>
                     <td className="py-1.5 px-1 text-right text-emerald-400 font-medium">+{formatNumberLocale(row.inc, lang)}</td>
@@ -1322,4 +1315,4 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
       />
     </div>
   );
-};
+});

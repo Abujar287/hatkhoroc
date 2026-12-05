@@ -82,7 +82,7 @@ interface CategoryIconProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 
-export const CategoryIcon: React.FC<CategoryIconProps> = ({
+export const CategoryIcon: React.FC<CategoryIconProps> = React.memo(({
   category = '',
   iconId,
   className = '',
@@ -121,4 +121,4 @@ export const CategoryIcon: React.FC<CategoryIconProps> = ({
   }
 
   return <IconComp className={`${sizeClass} ${className}`} />;
-};
+});
