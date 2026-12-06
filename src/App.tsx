@@ -349,10 +349,11 @@ export default function App() {
         }
         if (!info.hasUpdate) {
           if (info.apkBuilding) {
+            const verSuffix = info.newVersion ? ` (${info.newVersion})` : '';
             showToast(
               lang === 'en'
-                ? `New update (${info.newVersion}) pushed to GitHub! APK is building, check again in 2-3 min.`
-                : `নতুন আপডেট (${info.newVersion}) GitHub-এ পুশ হয়েছে! APK তৈরি হচ্ছে, ২-৩ মিনিট পর আবার চেক করুন।`,
+                ? `New update${verSuffix} pushed to GitHub! APK is building, check again in 2-3 min.`
+                : `নতুন আপডেট${verSuffix} GitHub-এ পুশ হয়েছে! APK তৈরি হচ্ছে, ২-৩ মিনিট পর আবার চেক করুন।`,
               'info'
             );
             return;

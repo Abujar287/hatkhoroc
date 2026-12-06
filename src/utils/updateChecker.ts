@@ -617,7 +617,20 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         (Boolean(latestSha) && Boolean(installedSha) && installedSha === latestSha)
       ) {
         isAlreadyOnLatest = !isReleaseVersionNewer && !isRemoteSemverNewer;
-      } else if (latestApkBuildNumber === 0 && hasReleaseOrApiData && !isRemoteSemverNewer) {
+      } else if (
+        latestApkBuildNumber === 0 &&
+        hasReleaseOrApiData &&
+        !isRemoteSemverNewer &&
+        (!isRealBuildSha || !fallbackCommitSha || CURRENT_BUILD_SHA === fallbackCommitSha)
+      ) {
+        isAlreadyOnLatest = true;
+      } else if (
+        latestApkBuildNumber === 0 &&
+        isRealBuildSha &&
+        fallbackCommitSha &&
+        CURRENT_BUILD_SHA !== fallbackCommitSha
+      ) {
+        // Release metadata could not be read, but main branch has a newer commit
         isAlreadyOnLatest = true;
       }
     } else {
@@ -635,7 +648,31 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       }
     }
 
-    if (isAlreadyOnLatest) {
+    let hasUpdate = !isAlreadyOnLatest;
+
+    const apkBuilding = Boolean(
+      nativeInfo.isNative &&
+      !hasUpdate &&
+      (
+        (
+          nativeInfo.buildNumber > 0 &&
+          latestApkBuildNumber > 0 &&
+          nativeInfo.buildNumber >= latestApkBuildNumber &&
+          (
+            (fallbackCommitSha && bodyMeta.sha && fallbackCommitSha !== bodyMeta.sha) ||
+            (autoCommitVersion && compareSemver(autoCommitVersion, installedVersion) > 0)
+          )
+        ) ||
+        (
+          latestApkBuildNumber === 0 &&
+          isRealBuildSha &&
+          fallbackCommitSha &&
+          CURRENT_BUILD_SHA !== fallbackCommitSha
+        )
+      )
+    );
+
+    if (isAlreadyOnLatest && !apkBuilding) {
       // Sync the displayed last update timestamp & verified native metadata
       if (formattedReleaseDate) {
         setAppLastUpdateTime(formattedReleaseDate);
@@ -652,20 +689,6 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         }
       }
     }
-
-    let hasUpdate = !isAlreadyOnLatest;
-
-    const apkBuilding = Boolean(
-      nativeInfo.isNative &&
-      !hasUpdate &&
-      nativeInfo.buildNumber > 0 &&
-      latestApkBuildNumber > 0 &&
-      nativeInfo.buildNumber >= latestApkBuildNumber &&
-      (
-        (fallbackCommitSha && bodyMeta.sha && fallbackCommitSha !== bodyMeta.sha) ||
-        (autoCommitVersion && compareSemver(autoCommitVersion, installedVersion) > 0)
-      )
-    );
 
     // On automatic background checks (!force):
     // 1. Never nag again for the same release/SHA once dismissed.
@@ -684,9 +707,11 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     const currentVersionLabel =
       nativeInfo.buildNumber > 0 ? `${installedVersion} (#${nativeInfo.buildNumber})` : installedVersion;
     const newVersionLabel =
-      nativeInfo.isNative && latestApkBuildNumber > 0
-        ? `${remoteAppVersion} (#${latestApkBuildNumber})`
-        : remoteAppVersion;
+      apkBuilding
+        ? (isRemoteSemverNewer ? remoteAppVersion : '')
+        : nativeInfo.isNative && latestApkBuildNumber > 0
+          ? `${remoteAppVersion} (#${latestApkBuildNumber})`
+          : remoteAppVersion;
 
     return {
       hasUpdate,
