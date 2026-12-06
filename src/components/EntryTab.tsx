@@ -456,7 +456,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-wrap items-stretch gap-1.5 sm:gap-2.5 pt-0.5 w-full"
+          className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-x-1.5 gap-y-3 sm:gap-x-2.5 sm:gap-y-3.5 pt-1 w-full"
         >
           {orderedCategories.map((cat, idx) => {
             const isSelected = entryCategory === cat;
@@ -469,7 +469,6 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                 transition={{ duration: 0.14 }}
                 data-cat-index={idx}
                 data-no-pull-sync="true"
-                data-no-tab-swipe="true"
                 type="button"
                 style={{ touchAction: isDragging ? 'none' : 'manipulation' }}
                 onContextMenu={e => e.preventDefault()}
@@ -481,18 +480,24 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   }
                   handleSelectCategory(cat);
                 }}
-                className={`flex-auto inline-flex flex-col items-center justify-center px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl border transition-colors duration-100 cursor-grab active:cursor-grabbing shadow-xs min-h-[54px] sm:min-h-[62px] select-none ${
+                className={`flex flex-col items-center justify-start px-1 py-1.5 rounded-xl transition-colors duration-100 cursor-grab active:cursor-grabbing select-none ${
                   draggingCat ? 'touch-none' : ''
                 } ${
                   isDragging
-                    ? 'bg-teal-800 text-white border-amber-400 ring-2 ring-amber-400/80 scale-105 shadow-xl z-20 opacity-95'
+                    ? 'bg-teal-800/90 text-white ring-2 ring-amber-400/80 scale-105 shadow-xl z-20 opacity-95'
                     : isSelected
-                    ? 'bg-emerald-600 text-white border-emerald-400 ring-1 ring-emerald-300'
-                    : 'bg-[#0F4F4B] hover:bg-teal-900/90 text-[#F0FDFA] border-teal-700/80 hover:border-emerald-500/70 active:scale-95'
+                    ? 'bg-emerald-600/25 text-emerald-300'
+                    : 'bg-transparent hover:bg-teal-900/40 text-[#F0FDFA] active:scale-95'
                 }`}
               >
-                <CategoryIcon category={cat} size="sm" className="shrink-0 mb-1 pointer-events-none" />
-                <span className="text-[11px] sm:text-xs font-bold text-center leading-none tracking-tight whitespace-nowrap pointer-events-none">
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors ${
+                  isSelected
+                    ? (entryType === 'Expense' ? 'bg-[#FF7A59] text-white shadow-md' : 'bg-[#16A34A] text-white shadow-md')
+                    : 'bg-[#0F4F4B]/80 text-[#F0FDFA]'
+                }`}>
+                  <CategoryIcon category={cat} size="md" className="shrink-0 pointer-events-none" />
+                </div>
+                <span className="text-[11px] sm:text-xs font-semibold text-center leading-tight tracking-tight line-clamp-2 break-words w-full pointer-events-none">
                   {label}
                 </span>
               </motion.button>
@@ -503,10 +508,12 @@ export const EntryTab: React.FC<EntryTabProps> = ({
           <button
             type="button"
             onClick={onOpenCategoryManager}
-            className="flex-auto inline-flex flex-col items-center justify-center px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-100 border border-dashed border-amber-400/80 transition-all duration-100 active:scale-95 cursor-pointer shadow-sm min-h-[54px] sm:min-h-[62px]"
+            className="flex flex-col items-center justify-start px-1 py-1.5 rounded-xl bg-transparent hover:bg-amber-500/15 text-amber-300 hover:text-amber-100 transition-all duration-100 active:scale-95 cursor-pointer"
           >
-            <Plus className="w-4 h-4 sm:w-5 sm:h-5 mb-1 shrink-0 text-amber-300" />
-            <span className="text-[11px] sm:text-xs font-extrabold text-center leading-none tracking-tight whitespace-nowrap">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-500/20 flex items-center justify-center mb-1.5">
+              <Plus className="w-5 h-5 shrink-0 text-amber-300" />
+            </div>
+            <span className="text-[11px] sm:text-xs font-bold text-center leading-tight tracking-tight whitespace-nowrap">
               {t('Add', 'যোগ')}
             </span>
           </button>

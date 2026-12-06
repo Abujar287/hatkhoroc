@@ -93,6 +93,7 @@ export interface UpdateInfo {
   apkSizeBytes?: number;
   releaseUpdatedAt?: string;
   latestBuildNumber?: number;
+  apkBuilding?: boolean;
 }
 
 export function isNativeAndroidApp(): boolean {
@@ -461,6 +462,41 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       }
     }
 
+    // Native Android fallback: if api.github.com failed or was rate-limited, query github.com via AndroidNativeUpdater bridge
+    if (nativeInfo.isNative && (bodyMeta.buildNumber === 0 || !bodyMeta.sha || !commitSummary.sha)) {
+      try {
+        const nativeUpdater = (window as any).AndroidNativeUpdater;
+        if (nativeUpdater && typeof nativeUpdater.fetchReleaseMeta === 'function') {
+          const rawMetaJson = nativeUpdater.fetchReleaseMeta();
+          const parsedMeta = JSON.parse(rawMetaJson || '{}');
+          if (parsedMeta.releaseBody) {
+            const fallbackBodyMeta = parseReleaseMetadataFromBody(String(parsedMeta.releaseBody));
+            if (fallbackBodyMeta.buildNumber > bodyMeta.buildNumber) {
+              bodyMeta.buildNumber = fallbackBodyMeta.buildNumber;
+            }
+            if (!bodyMeta.sha && fallbackBodyMeta.sha) bodyMeta.sha = fallbackBodyMeta.sha;
+            if (!bodyMeta.version && fallbackBodyMeta.version) bodyMeta.version = fallbackBodyMeta.version;
+            if (!bodyMeta.runNumber && fallbackBodyMeta.runNumber) bodyMeta.runNumber = fallbackBodyMeta.runNumber;
+          }
+          if (!bodyMeta.version && parsedMeta.releaseName) {
+            bodyMeta.version = normalizeVersionTag(parsedMeta.releaseName);
+          }
+          if (!commitSummary.sha && parsedMeta.commitSha) {
+            commitSummary.sha = String(parsedMeta.commitSha);
+          }
+          if (!commitSummary.date && parsedMeta.commitDate) {
+            commitSummary.date = String(parsedMeta.commitDate);
+          }
+          if (!commitSummary.message && parsedMeta.commitMessage) {
+            commitSummary.message = String(parsedMeta.commitMessage);
+          }
+          if (!commitSummary.author && parsedMeta.commitAuthor) {
+            commitSummary.author = String(parsedMeta.commitAuthor);
+          }
+        }
+      } catch {}
+    }
+
     // Query latest successful Android APK workflow run when release body doesn't contain build metadata
     let actionsBuildNumber = 0;
     let actionsSha = '';
@@ -619,6 +655,18 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
 
     let hasUpdate = !isAlreadyOnLatest;
 
+    const apkBuilding = Boolean(
+      nativeInfo.isNative &&
+      !hasUpdate &&
+      nativeInfo.buildNumber > 0 &&
+      latestApkBuildNumber > 0 &&
+      nativeInfo.buildNumber >= latestApkBuildNumber &&
+      (
+        (fallbackCommitSha && bodyMeta.sha && fallbackCommitSha !== bodyMeta.sha) ||
+        (autoCommitVersion && compareSemver(autoCommitVersion, installedVersion) > 0)
+      )
+    );
+
     // On automatic background checks (!force):
     // 1. Never nag again for the same release/SHA once dismissed.
     // 2. On hosted Web/PWA where CURRENT_BUILD_SHA isn't stamped by Android CI, don't auto-popup APK installer.
@@ -657,7 +705,8 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       apkDownloadUrl,
       apkSizeBytes,
       releaseUpdatedAt,
-      latestBuildNumber: latestApkBuildNumber || undefined
+      latestBuildNumber: latestApkBuildNumber || undefined,
+      apkBuilding
     };
   } catch (err) {
     console.warn('Error checking GitHub updates:', err);

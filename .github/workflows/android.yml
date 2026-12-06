@@ -319,6 +319,70 @@ jobs:
                   }
 
                   @android.webkit.JavascriptInterface
+                  public String fetchReleaseMeta() {
+                      JSONObject result = new JSONObject();
+                      try {
+                          String relHtml = httpGetText("https://github.com/Abujar287/hatkhoroc/releases/tag/latest?_t=" + System.currentTimeMillis());
+                          if (relHtml != null && !relHtml.isEmpty()) {
+                              java.util.regex.Matcher metaM = java.util.regex.Pattern.compile("(\\[version:[^\\]]+\\][^\\n<\"]*)").matcher(relHtml);
+                              if (metaM.find()) {
+                                  result.put("releaseBody", metaM.group(1));
+                              }
+                              java.util.regex.Matcher titleM = java.util.regex.Pattern.compile("<title>[^<]*?(v\\d+\\.\\d+\\.\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(relHtml);
+                              if (titleM.find()) {
+                                  result.put("releaseName", titleM.group(1));
+                              }
+                          }
+                      } catch (Exception ignored) {}
+
+                      try {
+                          String atomXml = httpGetText("https://github.com/Abujar287/hatkhoroc/commits/main.atom?_t=" + System.currentTimeMillis());
+                          if (atomXml != null && !atomXml.isEmpty()) {
+                              java.util.regex.Matcher shaM = java.util.regex.Pattern.compile("Commit/([0-9a-fA-F]{40})").matcher(atomXml);
+                              if (shaM.find()) {
+                                  result.put("commitSha", shaM.group(1));
+                              }
+                              java.util.regex.Matcher updM = java.util.regex.Pattern.compile("<entry>[\\s\\S]*?<updated>([^<]+)</updated>").matcher(atomXml);
+                              if (updM.find()) {
+                                  result.put("commitDate", updM.group(1).trim());
+                              }
+                              java.util.regex.Matcher msgM = java.util.regex.Pattern.compile("<entry>[\\s\\S]*?<title>([^<]+)</title>").matcher(atomXml);
+                              if (msgM.find()) {
+                                  result.put("commitMessage", msgM.group(1).trim());
+                              }
+                              java.util.regex.Matcher authM = java.util.regex.Pattern.compile("<entry>[\\s\\S]*?<name>([^<]+)</name>").matcher(atomXml);
+                              if (authM.find()) {
+                                  result.put("commitAuthor", authM.group(1).trim());
+                              }
+                          }
+                      } catch (Exception ignored) {}
+
+                      return result.toString();
+                  }
+
+                  private String httpGetText(String urlStr) {
+                      HttpURLConnection conn = null;
+                      try {
+                          conn = openWithRedirects(urlStr, "HatKhorocUpdater/1.0");
+                          int code = conn.getResponseCode();
+                          if (code < 200 || code >= 300) return "";
+                          java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
+                          StringBuilder sb = new StringBuilder();
+                          String line;
+                          while ((line = reader.readLine()) != null) {
+                              sb.append(line).append('\n');
+                              if (sb.length() > 350000) break;
+                          }
+                          reader.close();
+                          return sb.toString();
+                      } catch (Exception e) {
+                          return "";
+                      } finally {
+                          try { if (conn != null) conn.disconnect(); } catch (Exception ignored) {}
+                      }
+                  }
+
+                  @android.webkit.JavascriptInterface
                   public void saveZipToDownloads(final String base64Data, final String fileName) {
                       runOnUiThread(new Runnable() {
                           @Override

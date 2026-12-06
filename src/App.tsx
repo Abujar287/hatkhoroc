@@ -348,6 +348,15 @@ export default function App() {
           return;
         }
         if (!info.hasUpdate) {
+          if (info.apkBuilding) {
+            showToast(
+              lang === 'en'
+                ? `New update (${info.newVersion}) pushed to GitHub! APK is building, check again in 2-3 min.`
+                : `নতুন আপডেট (${info.newVersion}) GitHub-এ পুশ হয়েছে! APK তৈরি হচ্ছে, ২-৩ মিনিট পর আবার চেক করুন।`,
+              'info'
+            );
+            return;
+          }
           // Versions match! Notify user cleanly that they are already on the latest version!
           const activeVer = getDisplayAppVersion();
           showToast(
@@ -1135,7 +1144,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const [globalFilterMode, setGlobalFilterMode] = useState<'month' | 'all'>('month');
 
   const handleSelectFooterTab = useCallback((nextTab: AppTab) => {
-    const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'settings'];
+    const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost'];
     const prevIdx = order.indexOf(activeTab);
     const nextIdx = order.indexOf(nextTab);
     if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
@@ -2497,15 +2506,32 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (!blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
       const dx = e.changedTouches[0].clientX - startX;
       if (Math.abs(dx) >= 40) {
-        const footerTabs: AppTab[] = (
-          ['summary', 'details', 'entry', 'upcoming_cost', 'settings'] as AppTab[]
-        ).filter(id => allowedTabs.includes(id));
-        const curIdx = footerTabs.indexOf(activeTab);
+        type FooterSwipeId = AppTab | 'pocket_audit';
+        const footerTabs: FooterSwipeId[] = (
+          ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'] as FooterSwipeId[]
+        ).filter(id => {
+          if (id === 'entry') {
+            return allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
+          }
+          if (id === 'pocket_audit') {
+            return true;
+          }
+          return allowedTabs.includes(id);
+        });
+        const curId: FooterSwipeId = showPocketAuditModal ? 'pocket_audit' : activeTab;
+        const curIdx = footerTabs.indexOf(curId);
         if (curIdx !== -1) {
-          if (dx < 0 && curIdx < footerTabs.length - 1) {
-            handleSelectFooterTab(footerTabs[curIdx + 1]);
-          } else if (dx > 0 && curIdx > 0) {
-            handleSelectFooterTab(footerTabs[curIdx - 1]);
+          const targetId =
+            dx < 0 && curIdx < footerTabs.length - 1
+              ? footerTabs[curIdx + 1]
+              : dx > 0 && curIdx > 0
+                ? footerTabs[curIdx - 1]
+                : null;
+          if (targetId === 'pocket_audit') {
+            setShowPocketAuditModal(true);
+          } else if (targetId) {
+            if (showPocketAuditModal) setShowPocketAuditModal(false);
+            handleSelectFooterTab(targetId);
           }
         }
       }
@@ -2522,7 +2548,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (shouldSync) {
       handleManualSync(currentTab);
     }
-  }, [activeTab, allowedTabs, currentTab, handleManualSync, handleSelectFooterTab, isSyncing]);
+  }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing, showPocketAuditModal]);
 
   // Offline queue listener & auto-sync when back online
   useEffect(() => {
