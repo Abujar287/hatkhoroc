@@ -12,7 +12,8 @@ export type AppTab =
   | 'monthly_summary'
   | 'upcoming_3_month'
   | 'users'
-  | 'settings';
+  | 'settings'
+  | 'pocket_audit';
 
 export interface CostTask {
   id: string;

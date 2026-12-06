@@ -107,6 +107,9 @@ const Upcoming3MonthTab = lazyWithRetry(() =>
 const UsersTab = lazyWithRetry(() =>
   import('./components/UsersTab').then(m => ({ default: m.UsersTab }))
 );
+const PocketAuditTab = lazyWithRetry(() =>
+  import('./components/PocketAuditTab').then(m => ({ default: m.PocketAuditTab }))
+);
 import {
   DayDetailsModal,
   EditTransactionModal,
@@ -120,8 +123,7 @@ import {
   ExitConfirmModal,
   SelfSignupModal,
   UserProfileModal,
-  AppUpdateModal,
-  PocketAuditModal
+  AppUpdateModal
 } from './components/Modals';
 import { usePWAInstall } from './usePWAInstall';
 import {
@@ -138,14 +140,15 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
   const defaultTabs: AppTab[] =
     role === 'super_admin_2'
-      ? ['summary', 'monthly_summary', 'details', 'lifetime_details']
+      ? ['summary', 'monthly_summary', 'details', 'lifetime_details', 'pocket_audit']
       : isSuper
-        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'settings'];
+        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
+        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
 
   let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
   if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
+  if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
   if (role !== 'super_admin_2') {
     if (!tabs.includes('budget')) tabs.push('budget');
     if (!tabs.includes('upcoming_cost')) tabs.push('upcoming_cost');
@@ -234,7 +237,6 @@ export default function App() {
   const [showSelfSignupModal, setShowSelfSignupModal] = useState<boolean>(false);
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
-  const [showPocketAuditModal, setShowPocketAuditModal] = useState<boolean>(false);
 
   const handlePerformExportZip = async (params: { month: string; startDate?: string; endDate?: string }) => {
     setShowExportModal(false);
@@ -428,6 +430,7 @@ export default function App() {
       void import('./components/UpcomingCostTab');
       void import('./components/SettingsTab');
       void import('./components/BudgetTab');
+      void import('./components/PocketAuditTab');
     };
     const ric = (window as any).requestIdleCallback;
     if (typeof ric === 'function') {
@@ -528,7 +531,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   initialUsername: 'abujar287',
   createdAt: '2026-01-01',
   role: 'super_admin',
-  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'upcoming_3_month', 'users', 'settings'],
+  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings'],
   isActive: true,
   isReadOnly: false,
   recordCount: 896
@@ -1140,12 +1143,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   // 7. VIEW & FILTER STATE
   // ----------------------------------------------------
-  const [activeTab, setActiveTab] = useState<AppTab>('summary');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    try {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'task') return 'upcoming_cost';
+    } catch {}
+    return 'summary';
+  });
   const [tabDirection, setTabDirection] = useState<number>(1);
   const [globalFilterMode, setGlobalFilterMode] = useState<'month' | 'all'>('month');
 
   const handleSelectFooterTab = useCallback((nextTab: AppTab) => {
-    const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost'];
+    const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'];
     const prevIdx = order.indexOf(activeTab);
     const nextIdx = order.indexOf(nextTab);
     if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
@@ -1206,7 +1215,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showCategoryManager,
     showCreateUserModal,
     showMobileModal,
-    showPocketAuditModal,
     showProfileModal,
     showExportModal,
     showUpdateModal,
@@ -1226,7 +1234,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       showCategoryManager,
       showCreateUserModal,
       showMobileModal,
-      showPocketAuditModal,
       showProfileModal,
       showExportModal,
       showUpdateModal,
@@ -1244,7 +1251,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showCategoryManager,
     showCreateUserModal,
     showMobileModal,
-    showPocketAuditModal,
     showProfileModal,
     showExportModal,
     showUpdateModal,
@@ -1302,10 +1308,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     if (modalStateRef.current.showMobileModal) {
       setShowMobileModal(false);
-      return;
-    }
-    if (modalStateRef.current.showPocketAuditModal) {
-      setShowPocketAuditModal(false);
       return;
     }
     if (modalStateRef.current.showProfileModal) {
@@ -2507,9 +2509,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (!blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
       const dx = e.changedTouches[0].clientX - startX;
       if (Math.abs(dx) >= 40) {
-        type FooterSwipeId = AppTab | 'pocket_audit';
-        const footerTabs: FooterSwipeId[] = (
-          ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'] as FooterSwipeId[]
+        const footerTabs: AppTab[] = (
+          ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'] as AppTab[]
         ).filter(id => {
           if (id === 'entry') {
             return allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
@@ -2519,8 +2520,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           }
           return allowedTabs.includes(id);
         });
-        const curId: FooterSwipeId = showPocketAuditModal ? 'pocket_audit' : activeTab;
-        const curIdx = footerTabs.indexOf(curId);
+        const curIdx = footerTabs.indexOf(activeTab);
         if (curIdx !== -1) {
           const targetId =
             dx < 0 && curIdx < footerTabs.length - 1
@@ -2528,10 +2528,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               : dx > 0 && curIdx > 0
                 ? footerTabs[curIdx - 1]
                 : null;
-          if (targetId === 'pocket_audit') {
-            setShowPocketAuditModal(true);
-          } else if (targetId) {
-            if (showPocketAuditModal) setShowPocketAuditModal(false);
+          if (targetId) {
             handleSelectFooterTab(targetId);
           }
         }
@@ -2549,7 +2546,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (shouldSync) {
       handleManualSync(currentTab);
     }
-  }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing, showPocketAuditModal]);
+  }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing]);
 
   // Offline queue listener & auto-sync when back online
   useEffect(() => {
@@ -3785,6 +3782,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   appLastUpdateTime={appLastUpdateTime}
                 />
               )}
+
+              {activeTab === 'pocket_audit' && (
+                <PocketAuditTab
+                  currentUser={currentUser}
+                  transactions={transactions}
+                  selectedMonth={selectedMonth}
+                  monthMappings={monthMappings}
+                  lang={lang}
+                  t={t}
+                  pocketAuditMap={pocketAuditMap}
+                  pocketAuditVersion={pocketAuditVersion}
+                  onSavePocketAudit={handleSavePocketAudit}
+                />
+              )}
               </motion.div>
             </AnimatePresence>
             </Suspense>
@@ -3809,8 +3820,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               }
               return allowedTabs.includes(x.id);
             }).map(item => {
-              const isPocketAudit = item.id === 'pocket_audit';
-              const isActive = isPocketAudit ? showPocketAuditModal : (!showPocketAuditModal && activeTab === item.id);
+              const isActive = activeTab === item.id;
               const isEntry = item.id === 'entry';
 
               return (
@@ -3820,14 +3830,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   whileTap={{ scale: 0.93 }}
                   title={item.title}
                   aria-label={item.title}
-                  onClick={() => {
-                    if (isPocketAudit) {
-                      setShowPocketAuditModal(true);
-                    } else {
-                      if (showPocketAuditModal) setShowPocketAuditModal(false);
-                      handleSelectFooterTab(item.id);
-                    }
-                  }}
+                  onClick={() => handleSelectFooterTab(item.id)}
                   className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent ${
                     !isActive ? 'hover:bg-teal-900/40' : ''
                   }`}
@@ -3929,19 +3932,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         updateInfo={updateInfoModal}
         autoStartDownload={updateAutoStart}
         t={t} 
-      />
-      <PocketAuditModal
-        isOpen={showPocketAuditModal}
-        onClose={() => setShowPocketAuditModal(false)}
-        currentUser={currentUser}
-        transactions={transactions}
-        selectedMonth={selectedMonth}
-        monthMappings={monthMappings}
-        lang={lang}
-        t={t}
-        pocketAuditMap={pocketAuditMap}
-        pocketAuditVersion={pocketAuditVersion}
-        onSavePocketAudit={handleSavePocketAudit}
       />
 
       {isAppExited && (

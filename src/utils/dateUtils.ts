@@ -222,11 +222,20 @@ export function formatCleanDateTime(rawStr: string | undefined | null, lang: 'en
   // Clean bracketed timezone annotations like (Bangladesh Standard Time) or (孟加拉標準時間)
   const cleaned = s.replace(/\s*\([^)]*\)/g, '').trim();
 
-  // Try parsing date
-  const parts = cleaned.split(/[-T:]/);
+  // Try parsing date (preserve HH:mm[:ss] on non-Z local ISO/space-separated datetimes; keep Z strings on native Date)
+  const localMatch = !/[zZ]|[+-]\d{2}:?\d{2}$/.test(cleaned)
+    ? cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/)
+    : null;
   let parsed: Date;
-  if (parts.length >= 3 && parts[0].length === 4) {
-    parsed = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+  if (localMatch) {
+    parsed = new Date(
+      parseInt(localMatch[1], 10),
+      parseInt(localMatch[2], 10) - 1,
+      parseInt(localMatch[3], 10),
+      localMatch[4] ? parseInt(localMatch[4], 10) : 0,
+      localMatch[5] ? parseInt(localMatch[5], 10) : 0,
+      localMatch[6] ? parseInt(localMatch[6], 10) : 0
+    );
   } else {
     parsed = new Date(cleaned);
   }

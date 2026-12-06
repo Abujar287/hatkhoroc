@@ -79,10 +79,22 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
   const debounceTimerRef = useRef<any>(null);
   const statusTimer1Ref = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusTimer2Ref = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestBudgetsRef = useRef<Record<string, number>>(categoryBudgets);
+  latestBudgetsRef.current = categoryBudgets;
+  const pendingSaveBudgetsRef = useRef<Record<string, number> | null>(null);
+  const latestPerformSaveRef = useRef<(b?: Record<string, number>, s?: string[], r?: string[]) => void>(() => {});
 
   useEffect(() => {
     return () => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (pendingSaveBudgetsRef.current) {
+        const pending = pendingSaveBudgetsRef.current;
+        pendingSaveBudgetsRef.current = null;
+        latestPerformSaveRef.current(pending);
+      }
       if (statusTimer1Ref.current) clearTimeout(statusTimer1Ref.current);
       if (statusTimer2Ref.current) clearTimeout(statusTimer2Ref.current);
     };
@@ -406,6 +418,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
       });
     }
 
+    pendingSaveBudgetsRef.current = null;
     setSaveStatus('saving');
     if (onSaveBudget) {
       onSaveBudget(selectedMonth, catSum, catsToUse, categoryRows, removedCats);
@@ -417,19 +430,23 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
       statusTimer2Ref.current = setTimeout(() => setSaveStatus('idle'), 2500);
     }, 400);
   };
+  latestPerformSaveRef.current = handlePerformSave;
 
   const handleBudgetChange = (category: string, value: string) => {
     const num = parseFloat(value) || 0;
     const cleanPlainName = cleanCategoryName(category, 'en') || category;
-    const updated = { ...categoryBudgets, [cleanPlainName]: num };
+    const updated = { ...latestBudgetsRef.current, [cleanPlainName]: num };
+    latestBudgetsRef.current = updated;
     setCategoryBudgets(updated);
     try {
       localStorage.setItem(`app_category_budgets_${currentTab}_${selectedMonth}`, JSON.stringify(updated));
     } catch {}
 
     // Auto store to sheet with 600ms debounce
+    pendingSaveBudgetsRef.current = updated;
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(() => {
+      pendingSaveBudgetsRef.current = null;
       handlePerformSave(updated);
     }, 600);
   };
@@ -742,8 +759,12 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                           handleBudgetChange(catClean, cleanVal);
                         }}
                         onBlur={() => {
-                          if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-                          handlePerformSave();
+                          if (debounceTimerRef.current) {
+                            clearTimeout(debounceTimerRef.current);
+                            debounceTimerRef.current = null;
+                          }
+                          pendingSaveBudgetsRef.current = null;
+                          handlePerformSave(latestBudgetsRef.current);
                         }}
                         placeholder="0"
                         className="w-full h-6 sm:h-7 bg-white border border-teal-700/70 rounded-md px-1 sm:px-1.5 text-right text-[10px] sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 tabular-nums"

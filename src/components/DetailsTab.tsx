@@ -267,7 +267,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
               />
             </div>
             {isFilterActive && (
-              <button onClick={handleClearFilters} className="min-h-[38px] px-3 rounded-xl bg-rose-950/60 text-rose-300 border border-rose-800/60 hover:bg-rose-900/60 transition-colors cursor-pointer">
+              <button type="button" onClick={handleClearFilters} className="min-h-[38px] px-3 rounded-xl bg-rose-950/60 text-rose-300 border border-rose-800/60 hover:bg-rose-900/60 transition-colors cursor-pointer">
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             )}
@@ -371,6 +371,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                       </span>
                       {!isReadOnly && (
                         <button
+                          type="button"
                           onClick={(e) => { e.stopPropagation(); onDelete(tx); }}
                           className="w-8 h-8 flex items-center justify-center text-teal-300/75 hover:text-[#FF7A59] opacity-90 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                         >

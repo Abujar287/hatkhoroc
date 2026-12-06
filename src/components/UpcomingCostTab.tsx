@@ -227,12 +227,14 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
   // Helper date distance text
   const getDaysDifferenceText = (targetDateStr: string) => {
-    const target = new Date(targetDateStr);
+    const clean = normalizeDate(targetDateStr);
+    const [y, m, d] = clean.split('-').map(Number);
+    const target = !isNaN(y) && !isNaN(m) && !isNaN(d) ? new Date(y, m - 1, d) : new Date(targetDateStr);
     const today = new Date();
     target.setHours(0, 0, 0, 0);
     today.setHours(0, 0, 0, 0);
     const diffTime = target.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) return t('Due Today', 'আজকের দিন');
     if (diffDays === 1) return t('Tomorrow', 'আগামীকাল');

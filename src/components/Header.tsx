@@ -33,7 +33,6 @@ interface HeaderProps {
   onProfileClick?: () => void;
   notifications?: AppNotification[];
   onNotificationAction?: (notification: AppNotification) => void;
-  onOpenPocketAudit?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -46,8 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   onPayTask,
   onLogout,
   activeTab,
-  setActiveTab,
-  onOpenPocketAudit
+  setActiveTab
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

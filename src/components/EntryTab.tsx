@@ -68,6 +68,9 @@ export const EntryTab: React.FC<EntryTabProps> = ({
     return () => window.removeEventListener('close-calc-modal', handleCloseEvent);
   }, []);
 
+  const handleKeyClickRef = React.useRef<(key: string) => void>(() => {});
+  const handleSaveTransactionRef = React.useRef<() => Promise<void>>(async () => {});
+
   // Keyboard navigation when calculator is open
   useEffect(() => {
     if (!isCalculatorOpen) return;
@@ -81,19 +84,19 @@ export const EntryTab: React.FC<EntryTabProps> = ({
         return;
       }
       if (['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-', '*', '/', '.'].includes(e.key)) {
-        handleKeyClick(e.key);
+        handleKeyClickRef.current(e.key);
       } else if (e.key === 'Backspace') {
-        handleKeyClick('DEL');
+        handleKeyClickRef.current('DEL');
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        handleSaveTransaction();
+        void handleSaveTransactionRef.current();
       } else if (e.key.toLowerCase() === 'c') {
-        handleKeyClick('C');
+        handleKeyClickRef.current('C');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCalculatorOpen, calcDisplay]);
+  }, [isCalculatorOpen]);
 
   const currentCategories = useMemo(() => {
     const base = entryType === 'Expense' ? expenseCategories : incomeCategories;
@@ -330,6 +333,9 @@ export const EntryTab: React.FC<EntryTabProps> = ({
     setIsCalculatorOpen(false);
     await onSubmit(evaluated > 0 ? evaluated : undefined);
   };
+
+  handleKeyClickRef.current = handleKeyClick;
+  handleSaveTransactionRef.current = handleSaveTransaction;
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 select-none pt-1 px-0.5 sm:px-3">
