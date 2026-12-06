@@ -108,10 +108,13 @@ export function isNativeAndroidApp(): boolean {
   );
 }
 
+let cachedNativeBuildNumber = 0;
+let cachedNativeVersionName = '';
+
 export async function getNativeInstalledInfo(): Promise<NativeInstalledInfo> {
   const isNative = isNativeAndroidApp();
-  let buildNumber = CURRENT_BUILD_NUMBER || 0;
-  let versionName = APP_VERSION;
+  let buildNumber = Math.max(CURRENT_BUILD_NUMBER || 0, cachedNativeBuildNumber);
+  let versionName = cachedNativeVersionName || APP_VERSION;
 
   if (!isNative) {
     return { isNative: false, buildNumber, versionName };
@@ -140,11 +143,14 @@ export async function getNativeInstalledInfo(): Promise<NativeInstalledInfo> {
       if (!isNaN(vc) && vc > 0) {
         buildNumber = Math.max(buildNumber, vc);
       }
-      if (info.version && versionName === APP_VERSION) {
+      if (info.version && (!cachedNativeVersionName || versionName === APP_VERSION)) {
         versionName = String(info.version);
       }
     }
   } catch {}
+
+  if (buildNumber > 0) cachedNativeBuildNumber = buildNumber;
+  if (versionName) cachedNativeVersionName = versionName;
 
   return { isNative, buildNumber, versionName };
 }
@@ -262,6 +268,10 @@ export function computeAutoVersionFromCommitCount(totalCommits: number): string 
 
 export function getDisplayAppVersion(): string {
   if (isNativeAndroidApp()) {
+    const nativeNorm = normalizeVersionTag(cachedNativeVersionName);
+    if (nativeNorm && compareSemver(nativeNorm, APP_VERSION) >= 0) {
+      return nativeNorm;
+    }
     return APP_VERSION;
   }
   try {
@@ -329,6 +339,43 @@ async function fetchGitHubCommitSummary(): Promise<{
   }
 }
 
+async function fetchServerCheckUpdate(): Promise<{
+  appVersion: string;
+  buildDateTime: string;
+  apkDownloadUrl: string;
+  apkSizeBytes?: number;
+  releaseUpdatedAt: string;
+  releaseHtmlUrl: string;
+  releaseBody: string;
+  releaseName: string;
+  totalCommits: number;
+  commitSha: string;
+  commitDate: string;
+  commitMessage: string;
+  commitAuthor: string;
+  commitHtmlUrl: string;
+} | null> {
+  try {
+    if (
+      typeof window === 'undefined' ||
+      window.location.protocol === 'file:' ||
+      window.location.protocol === 'capacitor:'
+    ) {
+      return null;
+    }
+    const res = await fetch(`/api/check-update?_t=${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Checks GitHub (remote APP_VERSION + GitHub Releases + successful Android APK builds)
  * to verify whether a newer version actually exists.
@@ -342,41 +389,76 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     const headers = { Accept: 'application/vnd.github.v3+json' };
     const releaseMetaUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/latest?_t=${Date.now()}`;
 
-    const [remoteMeta, releaseRes, commitSummary] = await Promise.all([
-      fetchRemoteAppMetadata(),
-      fetch(releaseMetaUrl, {
-        headers,
-        cache: 'no-store',
-        signal: AbortSignal.timeout(9000)
-      }).catch(() => null),
-      fetchGitHubCommitSummary()
-    ]);
-
+    let remoteMeta = { appVersion: '', buildDateTime: '' };
+    let commitSummary = { totalCommits: 0, sha: '', date: '', message: '', author: '', htmlUrl: '' };
     let apkDownloadUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/latest/hatkhoroc.apk`;
     let apkSizeBytes: number | undefined;
     let releaseUpdatedAt = '';
     let releaseHtmlUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/latest`;
     let bodyMeta = { runNumber: 0, buildNumber: 0, sha: '', version: '' };
 
-    if (releaseRes && releaseRes.ok) {
-      try {
-        const relJson = await releaseRes.json();
-        const apkAsset = Array.isArray(relJson?.assets)
-          ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
-            relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
-          : null;
-        if (apkAsset?.browser_download_url) {
-          apkDownloadUrl = apkAsset.browser_download_url;
-        }
-        if (typeof apkAsset?.size === 'number' && apkAsset.size > 0) {
-          apkSizeBytes = apkAsset.size;
-        }
-        releaseUpdatedAt = String(apkAsset?.updated_at || relJson?.published_at || '');
-        if (relJson?.html_url) {
-          releaseHtmlUrl = String(relJson.html_url);
-        }
-        bodyMeta = parseReleaseMetadataFromBody(String(relJson?.body || ''));
-      } catch {}
+    const serverData = !nativeInfo.isNative ? await fetchServerCheckUpdate() : null;
+
+    if (serverData && (serverData.releaseBody || serverData.commitSha || serverData.totalCommits > 0)) {
+      remoteMeta = {
+        appVersion: normalizeVersionTag(serverData.appVersion),
+        buildDateTime: String(serverData.buildDateTime || '')
+      };
+      if (serverData.apkDownloadUrl) apkDownloadUrl = serverData.apkDownloadUrl;
+      if (typeof serverData.apkSizeBytes === 'number' && serverData.apkSizeBytes > 0) {
+        apkSizeBytes = serverData.apkSizeBytes;
+      }
+      releaseUpdatedAt = String(serverData.releaseUpdatedAt || '');
+      if (serverData.releaseHtmlUrl) releaseHtmlUrl = String(serverData.releaseHtmlUrl);
+      bodyMeta = parseReleaseMetadataFromBody(String(serverData.releaseBody || ''));
+      if (!bodyMeta.version && serverData.releaseName) {
+        bodyMeta.version = normalizeVersionTag(serverData.releaseName);
+      }
+      commitSummary = {
+        totalCommits: Number(serverData.totalCommits || 0),
+        sha: String(serverData.commitSha || ''),
+        date: String(serverData.commitDate || ''),
+        message: String(serverData.commitMessage || ''),
+        author: String(serverData.commitAuthor || ''),
+        htmlUrl: String(serverData.commitHtmlUrl || '')
+      };
+    } else {
+      const [metaRes, releaseRes, commitRes] = await Promise.all([
+        fetchRemoteAppMetadata(),
+        fetch(releaseMetaUrl, {
+          headers,
+          cache: 'no-store',
+          signal: AbortSignal.timeout(9000)
+        }).catch(() => null),
+        fetchGitHubCommitSummary()
+      ]);
+
+      remoteMeta = metaRes;
+      commitSummary = commitRes;
+
+      if (releaseRes && releaseRes.ok) {
+        try {
+          const relJson = await releaseRes.json();
+          const apkAsset = Array.isArray(relJson?.assets)
+            ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
+              relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
+            : null;
+          if (apkAsset?.browser_download_url) {
+            apkDownloadUrl = apkAsset.browser_download_url;
+          }
+          if (typeof apkAsset?.size === 'number' && apkAsset.size > 0) {
+            apkSizeBytes = apkAsset.size;
+          }
+          releaseUpdatedAt = String(apkAsset?.updated_at || relJson?.published_at || '');
+          if (relJson?.html_url) {
+            releaseHtmlUrl = String(relJson.html_url);
+          }
+          bodyMeta = parseReleaseMetadataFromBody(String(relJson?.body || ''));
+          if (!bodyMeta.version && relJson?.name) {
+            bodyMeta.version = normalizeVersionTag(relJson.name);
+          }
+        } catch {}
+      }
     }
 
     // Query latest successful Android APK workflow run when release body doesn't contain build metadata
@@ -462,9 +544,18 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       : pickHighestVersion(autoCommitVersion, remoteMeta.appVersion, bodyMeta.version, APP_VERSION);
 
     const isRemoteSemverNewer = compareSemver(remoteAppVersion, installedVersion) > 0;
-    const isRemoteSemverSameOrOlder = compareSemver(remoteAppVersion, installedVersion) <= 0;
+    const isReleaseVersionNewer = Boolean(bodyMeta.version) && compareSemver(normalizeVersionTag(bodyMeta.version), installedVersion) > 0;
+    const hasReleaseOrApiData = Boolean(
+      latestSha ||
+      releaseUpdatedAt ||
+      latestApkBuildNumber > 0 ||
+      commitSummary.totalCommits > 0 ||
+      bodyMeta.version
+    );
 
-    if (!latestSha && !releaseUpdatedAt && latestApkBuildNumber === 0 && !remoteMeta.appVersion && commitSummary.totalCommits === 0) {
+    // If GitHub API / Release endpoints all failed (e.g. rate-limit 403 or offline) and static file isn't newer,
+    // return null so manual check reports the connection issue instead of falsely saying "Already on latest".
+    if (!hasReleaseOrApiData && !isRemoteSemverNewer) {
       return null;
     }
 
@@ -482,41 +573,36 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     if (nativeInfo.isNative) {
       if (nativeInfo.buildNumber > 0 && latestApkBuildNumber > 0) {
         // Authoritative check on Android: compare installed APK versionCode vs latest published APK build
-        isAlreadyOnLatest = nativeInfo.buildNumber >= latestApkBuildNumber;
+        isAlreadyOnLatest = nativeInfo.buildNumber >= latestApkBuildNumber && !isReleaseVersionNewer;
       } else if (isRealBuildSha && latestSha && CURRENT_BUILD_SHA === latestSha) {
-        isAlreadyOnLatest = true;
+        isAlreadyOnLatest = !isReleaseVersionNewer;
       } else if (
         (Boolean(releaseUpdatedAt) && Boolean(installedReleaseAt) && installedReleaseAt === releaseUpdatedAt) ||
         (Boolean(latestSha) && Boolean(installedSha) && installedSha === latestSha)
       ) {
-        isAlreadyOnLatest = true;
-      } else if (latestApkBuildNumber === 0 && isRemoteSemverSameOrOlder) {
-        // When GitHub Actions API couldn't supply a build number and app version matches GitHub, don't falsely prompt
+        isAlreadyOnLatest = !isReleaseVersionNewer && !isRemoteSemverNewer;
+      } else if (latestApkBuildNumber === 0 && hasReleaseOrApiData && !isRemoteSemverNewer) {
         isAlreadyOnLatest = true;
       }
     } else {
       if (isRealBuildSha && latestSha) {
         isAlreadyOnLatest = CURRENT_BUILD_SHA === latestSha && !isRemoteSemverNewer;
-      } else if (commitSummary.totalCommits > 0 || remoteMeta.appVersion) {
-        // On Web/PWA: compare installed/running version against auto-incremented GitHub version
+      } else if (commitSummary.totalCommits > 0 || Boolean(bodyMeta.version)) {
+        // On Web/PWA: compare installed/running version against latest GitHub/Release version
         isAlreadyOnLatest = !isRemoteSemverNewer;
-      } else {
-        isAlreadyOnLatest =
-          (installedBuildSaved > 0 && latestApkBuildNumber > 0 && installedBuildSaved >= latestApkBuildNumber) ||
-          (Boolean(releaseUpdatedAt) && Boolean(installedReleaseAt) && installedReleaseAt === releaseUpdatedAt) ||
-          (Boolean(latestSha) && Boolean(installedSha) && installedSha === latestSha);
+      } else if (latestSha && installedSha) {
+        isAlreadyOnLatest = installedSha === latestSha && !isRemoteSemverNewer;
+      } else if (installedBuildSaved > 0 && latestApkBuildNumber > 0) {
+        isAlreadyOnLatest = installedBuildSaved >= latestApkBuildNumber && !isRemoteSemverNewer;
+      } else if (releaseUpdatedAt && installedReleaseAt) {
+        isAlreadyOnLatest = installedReleaseAt === releaseUpdatedAt && !isRemoteSemverNewer;
       }
     }
 
     if (isAlreadyOnLatest) {
-      // Always sync the displayed last update timestamp & version when verified on the latest version
+      // Sync the displayed last update timestamp & verified native metadata
       if (formattedReleaseDate) {
         setAppLastUpdateTime(formattedReleaseDate);
-      }
-      if (!nativeInfo.isNative && remoteAppVersion) {
-        try {
-          localStorage.setItem('app_installed_version', remoteAppVersion);
-        } catch {}
       }
       if (nativeInfo.isNative || isRealBuildSha) {
         if (latestSha) {

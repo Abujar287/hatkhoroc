@@ -9,7 +9,7 @@ import {
   BarChart3,
   Plus,
   CalendarClock,
-  Settings,
+  Calculator,
   RefreshCw
 } from 'lucide-react';
 import {
@@ -317,6 +317,7 @@ export default function App() {
   }, []);
 
   const [appLastUpdateTime, setAppLastUpdateTime] = useState<string>(() => getAppLastUpdateTime());
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState<boolean>(false);
 
   useEffect(() => {
     void getNativeInstalledInfo().then((nativeInfo) => {
@@ -328,6 +329,7 @@ export default function App() {
   }, []);
 
   const handleCheckForUpdates = useCallback(async (isManual = false) => {
+    if (isManual) setIsCheckingUpdates(true);
     try {
       if (isManual) {
         showToast(lang === 'en' ? 'Checking for updates...' : 'আপডেট চেক করা হচ্ছে...', 'info');
@@ -375,6 +377,8 @@ export default function App() {
           'error'
         );
       }
+    } finally {
+      if (isManual) setIsCheckingUpdates(false);
     }
   }, [lang, showToast]);
 
@@ -3501,7 +3505,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           dueTodayTask={tasks.find(t => t.status === 'pending' && t.dueDate === normalizeDate(new Date())) || null}
           onPayTask={handleConvertTaskToExpense}
           onProfileClick={() => setShowProfileModal(true)}
-          onOpenPocketAudit={() => setShowPocketAuditModal(true)}
           onLogout={handleLogout}
           notifications={headerNotifications}
           onNotificationAction={handleNotificationAction}
@@ -3751,6 +3754,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onDeleteMonthMapping={id => saveMonthMappings(monthMappings.filter(x => x.id !== id))}
                   onSetDefaultMonth={handleSetDefaultMonth}
                   onCheckForUpdates={() => handleCheckForUpdates(true)}
+                  isCheckingUpdates={isCheckingUpdates}
                   appLastUpdateTime={appLastUpdateTime}
                 />
               )}
@@ -3764,25 +3768,39 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         <nav className="shrink-0 bg-[#084542]/95 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-teal-700/50">
           <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-around gap-1 sm:gap-2 relative">
             {[
-              { id: 'summary' as const, label: t('Summary', 'সারাংশ'), icon: BarChart3 },
-              { id: 'details' as const, label: t('Details', 'বিস্তারিত'), icon: ListOrdered },
-              { id: 'entry' as const, label: t('Entry', 'এন্ট্রি'), icon: Plus },
-              { id: 'upcoming_cost' as const, label: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
-              { id: 'settings' as const, label: t('Settings', 'সেটিংস'), icon: Settings }
+              { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), icon: BarChart3 },
+              { id: 'details' as const, label: t('Details', 'বিস্তারিত'), title: t('Details', 'বিস্তারিত'), icon: ListOrdered },
+              { id: 'entry' as const, label: t('Entry', 'এন্ট্রি'), title: t('Entry', 'এন্ট্রি'), icon: Plus },
+              { id: 'upcoming_cost' as const, label: t('Upcoming Cost', 'আপকামিং'), title: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
+              { id: 'pocket_audit' as const, label: t('Pocket Audit', 'পকেট অডিট'), title: t('Pocket Balance Audit', 'পকেট ব্যালেন্স অডিট'), icon: Calculator }
             ].filter(x => {
               if (x.id === 'entry') {
                 return allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
               }
+              if (x.id === 'pocket_audit') {
+                return true;
+              }
               return allowedTabs.includes(x.id);
             }).map(item => {
-              const isActive = activeTab === item.id;
+              const isPocketAudit = item.id === 'pocket_audit';
+              const isActive = isPocketAudit ? showPocketAuditModal : (!showPocketAuditModal && activeTab === item.id);
               const isEntry = item.id === 'entry';
 
               return (
                 <motion.button
                   key={item.id}
+                  type="button"
                   whileTap={{ scale: 0.93 }}
-                  onClick={() => handleSelectFooterTab(item.id)}
+                  title={item.title}
+                  aria-label={item.title}
+                  onClick={() => {
+                    if (isPocketAudit) {
+                      setShowPocketAuditModal(true);
+                    } else {
+                      if (showPocketAuditModal) setShowPocketAuditModal(false);
+                      handleSelectFooterTab(item.id);
+                    }
+                  }}
                   className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent ${
                     !isActive ? 'hover:bg-teal-900/40' : ''
                   }`}

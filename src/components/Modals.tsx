@@ -2701,21 +2701,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         console.warn('Native openUpdatedApp error:', e);
       }
     }
-    try {
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        for (const reg of registrations) {
-          await reg.update();
-        }
-      }
-      if ('caches' in window) {
-        const names = await caches.keys();
-        for (const name of names) {
-          await caches.delete(name);
-        }
-      }
-    } catch {}
-    window.location.reload();
+    await forceAppUpdateRefresh();
   }, [markUpdateShaInstalled]);
 
   const notifyBrowserDownload = React.useCallback(async (title: string, body: string) => {
@@ -2841,7 +2827,6 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
       setDownloadedBytes(received);
       setDownloadProgress(100);
       triggerBrowserApkSave(blobUrl);
-      markUpdateShaInstalled();
       const mbStr = (received / (1024 * 1024)).toFixed(2);
       void notifyBrowserDownload(
         t('হাত খরচ — Update Ready', 'হাত খরচ — আপডেট ডাউনলোড সম্পন্ন'),
@@ -3237,27 +3222,54 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 </div>
               )}
 
-              {/* Action Buttons: Update Button & Force Refresh Web App Button */}
+              {/* Action Buttons: Native APK Update vs Web/PWA Refresh */}
               <div className="space-y-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleStartDownload}
-                  className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center border border-emerald-400/50"
-                >
-                  <Download className="w-4 h-4 text-emerald-200" />
-                  <span>Update</span>
-                </button>
+                {typeof window !== 'undefined' && (window as any).AndroidNativeUpdater ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleStartDownload}
+                      className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center border border-emerald-400/50"
+                    >
+                      <Download className="w-4 h-4 text-emerald-200" />
+                      <span>Update</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    markUpdateShaInstalled();
-                    void forceAppUpdateRefresh();
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 text-xs font-bold cursor-pointer transition-all"
-                >
-                  Force Refresh Web App (Clear Cache)
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markUpdateShaInstalled();
+                        void forceAppUpdateRefresh();
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 text-xs font-bold cursor-pointer transition-all"
+                    >
+                      Force Refresh Web App (Clear Cache)
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markUpdateShaInstalled();
+                        void forceAppUpdateRefresh();
+                      }}
+                      className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center border border-emerald-400/50"
+                    >
+                      <RefreshCw className="w-4 h-4 text-emerald-200" />
+                      <span>Update App Now</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleStartDownload}
+                      className="w-full py-2.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Download Android APK</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}

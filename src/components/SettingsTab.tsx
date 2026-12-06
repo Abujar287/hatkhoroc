@@ -13,7 +13,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { AppUser, Transaction } from '../types';
-import { getAppLastUpdateTime, getDisplayAppVersion } from '../utils/updateChecker';
+import { getAppLastUpdateTime, getDisplayAppVersion, getNativeInstalledInfo } from '../utils/updateChecker';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import {
@@ -36,6 +36,7 @@ interface SettingsTabProps {
   onDeleteMonthMapping: (id: string) => void;
   onSetDefaultMonth?: (monthLabel: string) => void;
   onCheckForUpdates?: () => void;
+  isCheckingUpdates?: boolean;
   appLastUpdateTime?: string;
 }
 
@@ -61,6 +62,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onDeleteMonthMapping,
   onSetDefaultMonth,
   onCheckForUpdates,
+  isCheckingUpdates = false,
   appLastUpdateTime
 }) => {
   const [showAppsScriptModal, setShowAppsScriptModal] = useState(false);
@@ -70,6 +72,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   useEffect(() => {
     setCurrentAppUpdateTime(getAppLastUpdateTime());
     setCurrentAppVersion(getDisplayAppVersion());
+    void getNativeInstalledInfo().then(() => {
+      setCurrentAppVersion(getDisplayAppVersion());
+    });
   }, [selectedMonth, transactions.length, appLastUpdateTime]);
 
   // Custom Month Mapping State
@@ -458,11 +463,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <button
             type="button"
             onClick={onCheckForUpdates}
-            className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
+            disabled={isCheckingUpdates}
+            className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 disabled:opacity-70 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
             title={t('Check for App Updates from GitHub', 'GitHub থেকে অ্যাপ আপডেট চেক করুন')}
           >
-            <RefreshCw className="w-4 h-4 text-teal-300 shrink-0" />
-            <span className="truncate">{t('Check Update', 'আপডেট চেক')}</span>
+            <RefreshCw className={`w-4 h-4 text-teal-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+            <span className="truncate">
+              {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
+            </span>
           </button>
         </div>
       </div>
