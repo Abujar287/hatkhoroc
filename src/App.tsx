@@ -73,7 +73,7 @@ class TabErrorBoundary extends React.Component<
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold cursor-pointer transition-colors"
           >
             Reload App
           </button>
@@ -166,12 +166,19 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   return Array.from(new Set(tabs));
 }
 
-// Web Audio API feedback
+// Web Audio API feedback (shared singleton context to avoid hitting browser AudioContext limits)
+let sharedAudioCtx: AudioContext | null = null;
 function playSound(type: 'success' | 'delete' = 'success') {
   try {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioContextClass();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume().catch(() => {});
+    }
+    const ctx = sharedAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -432,6 +439,11 @@ export default function App() {
       void import('./components/SettingsTab');
       void import('./components/BudgetTab');
       void import('./components/PocketAuditTab');
+      void import('./components/MonthlySummaryTab');
+      void import('./components/UsersTab');
+      if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
+        void import('./components/Upcoming3MonthTab');
+      }
     };
     const ric = (window as any).requestIdleCallback;
     if (typeof ric === 'function') {
@@ -446,7 +458,7 @@ export default function App() {
   useEffect(() => {
     let mainEl: HTMLElement | null = null;
     const handleWheel = (e: WheelEvent) => {
-      if (!mainEl) {
+      if (!mainEl || !mainEl.isConnected) {
         mainEl = document.getElementById('main-scroll-container');
       }
       if (!mainEl) return;
@@ -783,10 +795,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 const superAdminRecordCount = typeof activeTxLen === 'number' && activeTabKey === 'abujar287' ? activeTxLen : (DEFAULT_SUPERADMIN_USER.recordCount || 0);
                 mappedUsers.unshift({ ...DEFAULT_SUPERADMIN_USER, recordCount: superAdminRecordCount });
               }
-              setUsers(mappedUsers);
-              try {
-                localStorage.setItem('app_registered_users_v2', JSON.stringify(mappedUsers));
-              } catch {}
+              const nextUsersJson = JSON.stringify(mappedUsers);
+              const prevUsersJson = JSON.stringify(prevSnapshot);
+              if (nextUsersJson !== prevUsersJson) {
+                setUsers(mappedUsers);
+                try {
+                  localStorage.setItem('app_registered_users_v2', nextUsersJson);
+                } catch {}
+              }
 
               if (isAuthenticated && mappedUsers.length > 0) {
                 window.setTimeout(() => {
@@ -810,8 +826,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     showToast(lang === 'en' ? 'This account is currently inactive' : 'এই একাউন্টটি বর্তমানে নিষ্ক্রিয় আছে', 'error');
                     return;
                   }
-                  setCurrentUser(updatedMe);
-                  localStorage.setItem('active_user_v2', JSON.stringify(updatedMe));
+                  const nextMeJson = JSON.stringify(updatedMe);
+                  if (JSON.stringify(activeUserForSync) !== nextMeJson) {
+                    setCurrentUser(updatedMe);
+                    try {
+                      localStorage.setItem('active_user_v2', nextMeJson);
+                    } catch {}
+                  }
                 }
               }
             }
@@ -1013,15 +1034,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       localStorage.setItem(`app_transactions_${currentTab}`, JSON.stringify(updated));
     } catch {}
 
-    // Auto-update record count for active user/tab in users list
-    setUsers(prevUsers =>
-      prevUsers.map(u => {
+    // Auto-update record count for active user/tab in users list only if changed
+    const targetLower = currentTab.toLowerCase();
+    setUsers(prevUsers => {
+      let changed = false;
+      const next = prevUsers.map(u => {
         const uTab = (u.sheetTab || u.username || '').toLowerCase();
-        return uTab === currentTab.toLowerCase()
-          ? { ...u, recordCount: updated.length }
-          : u;
-      })
-    );
+        if (uTab === targetLower && u.recordCount !== updated.length) {
+          changed = true;
+          return { ...u, recordCount: updated.length };
+        }
+        return u;
+      });
+      return changed ? next : prevUsers;
+    });
   }, [currentTab]);
 
   // ----------------------------------------------------
@@ -1753,13 +1779,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     // 1. Update React State
     setMonthMappings(updatedList);
 
-    // 2. Synchronous Cloud Push
+    // 2. Synchronous Cloud Push (already pings setdefaultmonth internally)
     saveMonthMappings(updatedList);
-
-    // 3. Direct GET Parameter Cloud Ping
-    fetchSheetApi(`?action=setdefaultmonth&defaultMonth=${encodeURIComponent(cleanLabel)}&sheetTab=${encodeURIComponent(currentTab)}`, {
-      
-    }).catch(() => {});
 
     showToast(lang === 'en' ? `'${cleanLabel}' set as default month` : `'${cleanLabel}' ডিফল্ট মাস করা হয়েছে`, 'success');
   }, [currentTab, monthMappings, saveMonthMappings, showToast, lang]);
@@ -3524,6 +3545,101 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
   }, [handleManualSync, currentTab, allowedTabs]);
 
+  const dueTodayTask = useMemo(() => {
+    const todayStr = normalizeDate(new Date());
+    return tasks.find(t => t.status === 'pending' && t.dueDate === todayStr) || null;
+  }, [tasks]);
+
+  const handleSyncCurrentTab = useCallback(() => {
+    handleManualSync(currentTab);
+  }, [handleManualSync, currentTab]);
+
+  const handleOpenProfileModal = useCallback(() => {
+    setShowProfileModal(true);
+  }, []);
+
+  const handleSelectMonthFromSummary = useCallback((monthLabel: string) => {
+    setSelectedMonth(monthLabel);
+    setGlobalFilterMode('month');
+    setActiveTab('summary');
+  }, []);
+
+  const handleOpenExportModal = useCallback(() => {
+    setShowExportModal(true);
+  }, []);
+
+  const handleOpenCategoryManager = useCallback(() => {
+    setShowCategoryManager(true);
+  }, []);
+
+  const handleAddMonthMapping = useCallback((m: MonthMapping) => {
+    saveMonthMappings([...monthMappings, m]);
+  }, [monthMappings, saveMonthMappings]);
+
+  const handleDeleteMonthMapping = useCallback((id: string) => {
+    saveMonthMappings(monthMappings.filter(x => x.id !== id));
+  }, [monthMappings, saveMonthMappings]);
+
+  const handleManualCheckUpdates = useCallback(() => {
+    void handleCheckForUpdates(true);
+  }, [handleCheckForUpdates]);
+
+  const handleOpenCreateUserModal = useCallback(() => {
+    setShowCreateUserModal(true);
+  }, []);
+
+  const handleOpenSettingsTab = useCallback(() => {
+    setActiveTab('settings');
+  }, []);
+
+  const handleManualSyncUsers = useCallback(() => {
+    setUserSyncStatus(prev => ({ ...prev, loading: true, error: null }));
+    fetchSheetApi(`/api/sheet-proxy?action=getusers&fast=1`, undefined, 8000)
+      .then(async res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (data && Array.isArray(data.users) && data.users.length > 0) {
+          const prevSnapshot = usersRef.current;
+          const pendingDeleteUsernames = getDeletedUsernamesSet();
+          const mapped = data.users
+            .map((rawU: any) =>
+              mapUserFromSheet(rawU, prevSnapshot, currentTab, transactions.length)
+            )
+            .filter((u: AppUser) => !pendingDeleteUsernames.has(u.username.trim().toLowerCase()));
+          if (!mapped.some((u: AppUser) => u.username.toLowerCase() === 'abujar287')) {
+            const superAdminRecordCount = currentTab === 'abujar287' ? transactions.length : (DEFAULT_SUPERADMIN_USER.recordCount || 0);
+            mapped.unshift({ ...DEFAULT_SUPERADMIN_USER, recordCount: superAdminRecordCount });
+          }
+          setUsers(mapped);
+          try {
+            localStorage.setItem('app_registered_users_v2', JSON.stringify(mapped));
+          } catch {}
+          if (mapped.length > 0) {
+            refreshMissingUserRecordCounts(mapped, currentTab, transactions.length, true);
+          }
+          setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
+          showToast(t('User list synced from Sheet AL:AQ!', 'শিট AL:AQ থেকে ইউজার সিঙ্ক সম্পন্ন!'), 'success');
+        } else if (data && data.needsDeployUpdate) {
+          setUserSyncStatus({
+            loading: false,
+            error: 'Apps Script deployment needs update (Deploy > Manage deployments > Edit > New version)',
+            lastSuccess: null
+          });
+          showToast(t('Deploy new version in Apps Script to sync users', 'ইউজার পেতে Apps Script এ New version দিয়ে Deploy করুন'), 'info');
+        } else {
+          setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
+          showToast(t('No additional users found in AL:AQ', 'AL:AQ তে অতিরিক্ত ইউজার পাওয়া যায়নি'), 'info');
+        }
+      })
+      .catch(err => {
+        console.warn('Manual sync error:', err);
+        setUserSyncStatus(prev => ({ ...prev, loading: false, error: err.message }));
+        showToast(t('Sync failed', 'সিঙ্ক ব্যর্থ হয়েছে'), 'error');
+      });
+  }, [currentTab, getDeletedUsernamesSet, mapUserFromSheet, refreshMissingUserRecordCounts, showToast, t, transactions.length]);
+
   // ----------------------------------------------------
   // RENDER: LOGIN
   // ----------------------------------------------------
@@ -3542,7 +3658,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               value={loginUsername}
               onChange={e => setLoginUsername(e.target.value)}
               placeholder="Enter your username"
-              className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 placeholder:text-zinc-500 font-medium"
+              className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-white/40 focus:ring-2 focus:ring-white/15 placeholder:text-zinc-500 font-medium"
               required
             />
             <div className="relative">
@@ -3551,7 +3667,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
                 placeholder="Password"
-                className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 placeholder:text-zinc-500 font-medium pr-10"
+                className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-white/40 focus:ring-2 focus:ring-white/15 placeholder:text-zinc-500 font-medium pr-10"
                 required
               />
               <button
@@ -3570,7 +3686,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   type="checkbox"
                   checked={rememberLogin}
                   onChange={e => setRememberLogin(e.target.checked)}
-                  className="w-4 h-4 rounded border-white/20 bg-white/5 text-teal-500 focus:ring-teal-500 accent-teal-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-white/20 bg-white/5 text-white focus:ring-white/30 accent-white cursor-pointer"
                 />
                 <span>{lang === 'en' ? 'Save Login Info (Remember Me)' : 'লগইন সেভ রাখুন (Remember Me)'}</span>
               </label>
@@ -3582,14 +3698,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               <button
                 type="button"
                 onClick={() => setShowSelfSignupModal(true)}
-                className="flex-1 py-3 bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 border border-white/10 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
+                className="flex-1 py-3 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
               >
                 {lang === 'en' ? 'Create Account' : 'একাউন্ট তৈরি করুন'}
               </button>
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="flex-1 py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold cursor-pointer transition-colors shadow-md text-sm text-center"
+                className="flex-1 py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold cursor-pointer transition-colors shadow-md text-sm text-center"
               >
                 {isLoggingIn ? (lang === 'en' ? 'Logging in...' : 'লগইন হচ্ছে...') : (lang === 'en' ? 'Sign In' : 'লগইন')}
               </button>
@@ -3627,7 +3743,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#1E222A]/95 backdrop-blur-xl rounded-xl shadow-2xl shadow-black/50 border border-white/10 text-xs font-bold text-zinc-100 flex items-center gap-2 max-w-[90vw]"
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${
-                toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-400' : 'bg-emerald-400'
+                toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-400' : 'bg-white'
               }`} />
               <span className="leading-snug text-center">{toast.message}</span>
             </motion.div>
@@ -3640,15 +3756,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           setActiveTab={setActiveTab}
           lastSyncTime={lastSyncTime}
           isSyncing={isSyncing}
-          onSync={() => handleManualSync(currentTab)}
+          onSync={handleSyncCurrentTab}
           viewMode={viewMode}
           t={t}
           lang={lang}
           selectedMonth={selectedMonth}
           monthMappings={monthMappings}
-          dueTodayTask={tasks.find(t => t.status === 'pending' && t.dueDate === normalizeDate(new Date())) || null}
+          dueTodayTask={dueTodayTask}
           onPayTask={handleConvertTaskToExpense}
-          onProfileClick={() => setShowProfileModal(true)}
+          onProfileClick={handleOpenProfileModal}
           onLogout={handleLogout}
           notifications={headerNotifications}
           onNotificationAction={handleNotificationAction}
@@ -3669,9 +3785,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 mb-2"
               style={{ height: isSyncing ? 36 : Math.max(24, Math.round(pullDistance * 0.65)) }}
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/10 text-[11px] font-semibold text-teal-300 shadow-lg">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-zinc-100 shadow-lg">
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-teal-400' : 'text-teal-400'}`}
+                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-white' : 'text-white'}`}
                   style={!isSyncing ? { transform: `rotate(${pullDistance * 4}deg)` } : undefined}
                 />
                 <span>
@@ -3696,20 +3812,17 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             <Suspense
               fallback={
                 <div className="py-16 flex items-center justify-center">
-                  <div className="w-6 h-6 border-2 border-white/15 border-t-teal-400 rounded-full animate-spin" />
+                  <div className="w-6 h-6 border-2 border-white/15 border-t-white rounded-full animate-spin" />
                 </div>
               }
             >
-            <AnimatePresence mode="wait" custom={tabDirection}>
-              <motion.div
-                key={activeTab}
-                custom={tabDirection}
-                initial={{ opacity: 0, x: tabDirection * 16, scale: 0.992 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: tabDirection * -16, scale: 0.992 }}
-                transition={{ duration: 0.11, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full"
-              >
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, x: tabDirection * 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.09, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full"
+            >
               {activeTab === 'summary' && (
                 <SummaryTab
                   transactions={transactions}
@@ -3733,12 +3846,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 <MonthlySummaryTab
                   transactions={transactions}
                   monthMappings={monthMappings}
-                  onSelectMonth={(monthLabel) => {
-                    setSelectedMonth(monthLabel);
-                    setGlobalFilterMode('month');
-                    setActiveTab('summary');
-                  }}
-                  onExportZip={() => setShowExportModal(true)}
+                  onSelectMonth={handleSelectMonthFromSummary}
+                  onExportZip={handleOpenExportModal}
                   isExportingZip={isExportingZip}
                   lang={lang}
                   t={t}
@@ -3755,7 +3864,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   expenseCategories={expenseCategories} incomeCategories={incomeCategories}
                   transactions={transactions}
                   onReorderCategories={handleUpdateCategories}
-                  onOpenCategoryManager={() => setShowCategoryManager(true)}
+                  onOpenCategoryManager={handleOpenCategoryManager}
                   onSubmit={handleSaveTransaction} isSubmitting={isSubmitting}
                   lang={lang} t={t}
                 />
@@ -3827,61 +3936,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 <UsersTab
                   currentUser={currentUser}
                   users={users}
-                  onOpenCreateUserModal={() => setShowCreateUserModal(true)}
+                  onOpenCreateUserModal={handleOpenCreateUserModal}
                   onOpenEditUserModal={setEditingUser}
                   onRequestDeleteUser={setUserToDelete}
                   onToggleActiveUser={handleToggleActiveUser}
                   syncStatus={userSyncStatus}
                   pendingSheetDeletesCount={pendingSheetDeletedUsers.length}
                   onRetrySheetDeletes={handleRetryPendingSheetUserDeletes}
-                  onOpenSettings={() => setActiveTab('settings')}
-                  onManualSync={() => {
-                    setUserSyncStatus(prev => ({ ...prev, loading: true, error: null }));
-                    fetchSheetApi(`/api/sheet-proxy?action=getusers&fast=1`, undefined, 8000)
-                      .then(async res => {
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        return res.json();
-                      })
-                      .then(data => {
-                        if (data && Array.isArray(data.users) && data.users.length > 0) {
-                          const prevSnapshot = usersRef.current;
-                          const pendingDeleteUsernames = getDeletedUsernamesSet();
-                          const mapped = data.users
-                            .map((rawU: any) =>
-                              mapUserFromSheet(rawU, prevSnapshot, currentTab, transactions.length)
-                            )
-                            .filter((u: AppUser) => !pendingDeleteUsernames.has(u.username.trim().toLowerCase()));
-                          if (!mapped.some((u: AppUser) => u.username.toLowerCase() === 'abujar287')) {
-                            const superAdminRecordCount = currentTab === 'abujar287' ? transactions.length : (DEFAULT_SUPERADMIN_USER.recordCount || 0);
-                            mapped.unshift({ ...DEFAULT_SUPERADMIN_USER, recordCount: superAdminRecordCount });
-                          }
-                          setUsers(mapped);
-                          try {
-                            localStorage.setItem('app_registered_users_v2', JSON.stringify(mapped));
-                          } catch {}
-                          if (mapped.length > 0) {
-                            refreshMissingUserRecordCounts(mapped, currentTab, transactions.length, true);
-                          }
-                          setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
-                          showToast(t('User list synced from Sheet AL:AQ!', 'শিট AL:AQ থেকে ইউজার সিঙ্ক সম্পন্ন!'), 'success');
-                        } else if (data && data.needsDeployUpdate) {
-                          setUserSyncStatus({
-                            loading: false,
-                            error: 'Apps Script deployment needs update (Deploy > Manage deployments > Edit > New version)',
-                            lastSuccess: null
-                          });
-                          showToast(t('Deploy new version in Apps Script to sync users', 'ইউজার পেতে Apps Script এ New version দিয়ে Deploy করুন'), 'info');
-                        } else {
-                          setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
-                          showToast(t('No additional users found in AL:AQ', 'AL:AQ তে অতিরিক্ত ইউজার পাওয়া যায়নি'), 'info');
-                        }
-                      })
-                      .catch(err => {
-                        console.warn('Manual sync error:', err);
-                        setUserSyncStatus(prev => ({ ...prev, loading: false, error: err.message }));
-                        showToast(t('Sync failed', 'সিঙ্ক ব্যর্থ হয়েছে'), 'error');
-                      });
-                  }}
+                  onOpenSettings={handleOpenSettingsTab}
+                  onManualSync={handleManualSyncUsers}
                   t={t}
                 />
               )}
@@ -3894,10 +3957,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   t={t}
                   selectedMonth={selectedMonth}
                   monthMappings={monthMappings}
-                  onAddMonthMapping={m => saveMonthMappings([...monthMappings, m])}
-                  onDeleteMonthMapping={id => saveMonthMappings(monthMappings.filter(x => x.id !== id))}
+                  onAddMonthMapping={handleAddMonthMapping}
+                  onDeleteMonthMapping={handleDeleteMonthMapping}
                   onSetDefaultMonth={handleSetDefaultMonth}
-                  onCheckForUpdates={() => handleCheckForUpdates(true)}
+                  onCheckForUpdates={handleManualCheckUpdates}
                   isCheckingUpdates={isCheckingUpdates}
                   appLastUpdateTime={appLastUpdateTime}
                 />
@@ -3916,8 +3979,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onSavePocketAudit={handleSavePocketAudit}
                 />
               )}
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
             </Suspense>
             </TabErrorBoundary>
           </div>
@@ -3958,7 +4020,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   {isActive && !isEntry && (
                     <motion.div
                       layoutId="activeTabPill"
-                      className="absolute inset-0 rounded-xl bg-teal-500/15 border border-teal-400/25"
+                      className="absolute inset-0 rounded-xl bg-white/[0.12] border border-white/25"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     />
                   )}
@@ -3975,7 +4037,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                       <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
                         isActive
                           ? 'bg-[#E04F33] text-white shadow-md shadow-black/40 ring-2 ring-[#E04F33]/35 scale-105'
-                          : 'bg-gradient-to-r from-[#0D9488] to-emerald-600 text-white shadow-md shadow-black/40 ring-2 ring-teal-500/25'
+                          : 'bg-white text-zinc-950 shadow-md shadow-black/40 ring-2 ring-white/25'
                       }`}>
                         <item.icon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[3] shrink-0" />
                       </div>
@@ -3983,7 +4045,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                       <item.icon
                         className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-colors ${
                           isActive
-                            ? 'text-teal-300'
+                            ? 'text-white'
                             : 'text-zinc-400'
                         }`}
                       />
@@ -3996,7 +4058,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                         aria-hidden="true"
                         className="tab-loading-ring pointer-events-none"
                         style={{
-                          background: 'conic-gradient(from 0deg, transparent 0deg 200deg, #0D9488 260deg, #14B8A6 320deg, #99F6E4 360deg)'
+                          background: 'conic-gradient(from 0deg, transparent 0deg 190deg, rgba(255,255,255,0.2) 245deg, rgba(255,255,255,0.75) 315deg, #FFFFFF 360deg)'
                         }}
                       />
                       <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#181B21]" />
@@ -4004,14 +4066,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                         initial={{ scale: 0.94 }}
                         animate={{ scale: 1.02 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        className="relative z-10 text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-none truncate max-w-full tab-name-highlight bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-teal-200 to-emerald-300"
+                        className="relative z-10 text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-none truncate max-w-full tab-name-highlight bg-clip-text text-transparent bg-gradient-to-r from-zinc-200 via-white to-zinc-200"
                       >
                         {item.label}
                       </motion.span>
                     </span>
                   ) : (
                     <span className={`text-[10px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 truncate max-w-full font-bold ${
-                      isEntry ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-teal-300') : 'text-zinc-400'
+                      isEntry ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-white') : 'text-zinc-400'
                     }`}>
                       {item.label}
                     </span>
@@ -4070,7 +4132,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setIsAppExited(false);
               window.location.reload();
             }}
-            className="px-6 py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white font-bold rounded-xl shadow-md cursor-pointer transition-all active:scale-95 text-xs"
+            className="px-6 py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 font-bold rounded-xl shadow-md cursor-pointer transition-all active:scale-95 text-xs"
           >
             {t('Reopen হাত খরচ', 'পুনরায় অ্যাপে প্রবেশ করুন')}
           </button>

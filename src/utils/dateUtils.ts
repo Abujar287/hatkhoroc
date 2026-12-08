@@ -1,3 +1,31 @@
+const MAX_DATE_CACHE_SIZE = 2000;
+const normalizeDateCache = new Map<string, string>();
+const cleanMappingCache = new Map<string, string>();
+const monthKeyCache = new Map<string, string>();
+const dayHeaderCache = new Map<string, string>();
+const dateShortDemoCache = new Map<string, string>();
+
+function setBoundedCache(cache: Map<string, string>, key: string, val: string) {
+  if (cache.size >= MAX_DATE_CACHE_SIZE) {
+    const firstKey = cache.keys().next().value;
+    if (firstKey !== undefined) cache.delete(firstKey);
+  }
+  cache.set(key, val);
+}
+
+function isSimpleIsoDate(str: string): boolean {
+  if (str.length !== 10) return false;
+  for (let i = 0; i < 10; i++) {
+    const c = str.charCodeAt(i);
+    if (i === 4 || i === 7) {
+      if (c !== 45) return false;
+    } else if (c < 48 || c > 57) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function normalizeDate(rawDate: any): string {
   if (!rawDate) {
     const today = new Date();
@@ -7,13 +35,21 @@ export function normalizeDate(rawDate: any): string {
     return `${y}-${m}-${d}`;
   }
 
-  if (typeof rawDate === 'string' && rawDate.length === 10 && rawDate.charCodeAt(4) === 45 && rawDate.charCodeAt(7) === 45) {
-    if (!rawDate.startsWith('1899') && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+  if (typeof rawDate === 'string') {
+    if (isSimpleIsoDate(rawDate) && !rawDate.startsWith('1899')) {
       return rawDate;
     }
+    const cached = normalizeDateCache.get(rawDate);
+    if (cached !== undefined) return cached;
   }
 
   const s = String(rawDate).trim();
+  const finish = (val: string) => {
+    if (typeof rawDate === 'string' && s) {
+      setBoundedCache(normalizeDateCache, rawDate, val);
+    }
+    return val;
+  };
 
   // Ignore 1899 (Google Sheets default epoch for time-only cells)
   if (s.includes('1899')) {
@@ -39,7 +75,7 @@ export function normalizeDate(rawDate: any): string {
     const y = isoMatch[1];
     const m = String(Number(isoMatch[2])).padStart(2, '0');
     const d = String(Number(isoMatch[3])).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return finish(`${y}-${m}-${d}`);
   }
 
   // 2. Full Date / ISO string like "2026-10-09T14:30:00.000Z"
@@ -47,7 +83,7 @@ export function normalizeDate(rawDate: any): string {
     const datePart = s.split('T')[0];
     const parts = datePart.split(/[-/]/);
     if (parts.length === 3 && parts[0].length === 4) {
-      return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      return finish(`${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`);
     }
   }
 
@@ -60,16 +96,14 @@ export function normalizeDate(rawDate: any): string {
 
     // Heuristic: If p1 > 12, it must be DD/MM/YYYY
     if (p1 > 12) {
-      return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+      return finish(`${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`);
     }
     // Heuristic: If p2 > 12, it must be MM/DD/YYYY
     if (p2 > 12) {
-      return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+      return finish(`${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`);
     }
     // If ambiguous (both <= 12), we default to DD/MM/YYYY as it's common in many locales
-    // But let's check if the raw string looks like it was meant to be MM/DD (US style)
-    // Actually, most non-US users use DD/MM. 
-    return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+    return finish(`${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`);
   }
 
   // 3.5. GMT or full date string like "Tue Oct 27 2026 00:00:00 GMT+0600..." or "Thu Oct 01 2026..."
@@ -81,7 +115,7 @@ export function normalizeDate(rawDate: any): string {
     const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
     const mIdx = months.findIndex(m => mStr.startsWith(m));
     if (mIdx !== -1) {
-      return `${y}-${String(mIdx + 1).padStart(2, '0')}-${d}`;
+      return finish(`${y}-${String(mIdx + 1).padStart(2, '0')}-${d}`);
     }
   }
 
@@ -96,7 +130,7 @@ export function normalizeDate(rawDate: any): string {
     const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
     const mIdx = months.findIndex(m => mStr.startsWith(m));
     if (mIdx !== -1) {
-      return `${y}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      return finish(`${y}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
     }
   }
 
@@ -110,7 +144,7 @@ export function normalizeDate(rawDate: any): string {
     const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
     const mIdx = months.findIndex(m => mStr.startsWith(m)) + 1 || Number(mStr);
     if (!isNaN(mIdx) && mIdx >= 1 && mIdx <= 12) {
-      return `${y}-${String(mIdx).padStart(2, '0')}`;
+      return finish(`${y}-${String(mIdx).padStart(2, '0')}`);
     }
   }
 
@@ -121,7 +155,7 @@ export function normalizeDate(rawDate: any): string {
     const y = parsed.getFullYear();
     const m = String(parsed.getMonth() + 1).padStart(2, '0');
     const d = String(parsed.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return finish(`${y}-${m}-${d}`);
   }
 
 
@@ -312,20 +346,27 @@ export function formatDateFull(dateStr: string, lang: 'en' | 'bn'): string {
 export function formatDateShortDemo(dateStr: string, lang: 'en' | 'bn'): string {
   try {
     const clean = normalizeDate(dateStr);
+    const cacheKey = `${clean}|${lang}`;
+    const cached = dateShortDemoCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
     const [y, m, d] = clean.split('-').map(Number);
     const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const dayStr = String(d).padStart(2, '0');
     const yr2 = String(y).slice(-2);
     const monStr = monthsEn[m - 1] || 'Oct';
 
+    let out: string;
     if (lang === 'bn') {
       const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
       const toBn = (n: number | string) => String(n).replace(/\d/g, digit => bnDigits[Number(digit)]);
       const bnMonths = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-      return `${toBn(dayStr)}-${bnMonths[m - 1] || 'অক্টো'}-${toBn(yr2)}`;
+      out = `${toBn(dayStr)}-${bnMonths[m - 1] || 'অক্টো'}-${toBn(yr2)}`;
+    } else {
+      out = `${dayStr}-${monStr}-${yr2}`;
     }
-
-    return `${dayStr}-${monStr}-${yr2}`;
+    setBoundedCache(dateShortDemoCache, cacheKey, out);
+    return out;
   } catch {
     return dateStr;
   }
@@ -334,6 +375,10 @@ export function formatDateShortDemo(dateStr: string, lang: 'en' | 'bn'): string 
 export function formatDayHeader(dateStr: string, lang: 'en' | 'bn'): string {
   try {
     const clean = normalizeDate(dateStr);
+    const cacheKey = `${clean}|${lang}`;
+    const cached = dayHeaderCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
     const [y, m, d] = clean.split('-').map(Number);
     const date = new Date(y, m - 1, d);
     if (isNaN(date.getTime())) return dateStr;
@@ -345,15 +390,18 @@ export function formatDayHeader(dateStr: string, lang: 'en' | 'bn'): string {
     const dayStr = String(d).padStart(2, '0');
     const yrStr = String(y).slice(-2);
 
+    let out: string;
     if (lang === 'bn') {
       const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
       const toBn = (n: number | string) => String(n).replace(/\d/g, digit => bnDigits[Number(digit)]);
       const bnDays = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
       const bnMonths = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-      return `${bnDays[date.getDay()]}, ${toBn(dayStr)}-${bnMonths[m - 1]}-${toBn(yrStr)}`;
+      out = `${bnDays[date.getDay()]}, ${toBn(dayStr)}-${bnMonths[m - 1]}-${toBn(yrStr)}`;
+    } else {
+      out = `${wday}, ${dayStr}-${mon}-${yrStr}`;
     }
-
-    return `${wday}, ${dayStr}-${mon}-${yrStr}`;
+    setBoundedCache(dayHeaderCache, cacheKey, out);
+    return out;
   } catch {
     return dateStr;
   }
@@ -368,6 +416,9 @@ export function cleanMappingLabel(rawLabel: any): string {
   const s = String(rawLabel).trim();
   if (!s) return '';
 
+  const cached = cleanMappingCache.get(s);
+  if (cached !== undefined) return cached;
+
   const monthsProper = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const monthsLower = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -378,7 +429,9 @@ export function cleanMappingLabel(rawLabel: any): string {
     const y = gmtTextMatch[3];
     const idx = monthsLower.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${monthsProper[idx]}-${y}`;
+      const out = `${monthsProper[idx]}-${y}`;
+      setBoundedCache(cleanMappingCache, s, out);
+      return out;
     }
   }
 
@@ -388,7 +441,9 @@ export function cleanMappingLabel(rawLabel: any): string {
     const y = ymMatch[1];
     const m = parseInt(ymMatch[2], 10);
     if (m >= 1 && m <= 12) {
-      return `${monthsProper[m - 1]}-${y}`;
+      const out = `${monthsProper[m - 1]}-${y}`;
+      setBoundedCache(cleanMappingCache, s, out);
+      return out;
     }
   }
 
@@ -400,10 +455,13 @@ export function cleanMappingLabel(rawLabel: any): string {
     if (y.length === 2) y = '20' + y;
     const idx = monthsLower.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${monthsProper[idx]}-${y}`;
+      const out = `${monthsProper[idx]}-${y}`;
+      setBoundedCache(cleanMappingCache, s, out);
+      return out;
     }
   }
 
+  setBoundedCache(cleanMappingCache, s, s);
   return s;
 }
 
@@ -414,6 +472,11 @@ export function cleanMappingLabel(rawLabel: any): string {
 export function getMonthKeyFromLabel(labelOrDate: any): string {
   if (!labelOrDate) return '';
   const s = String(labelOrDate).trim();
+  if (!s) return '';
+
+  const cached = monthKeyCache.get(s);
+  if (cached !== undefined) return cached;
+
   const monthsLower = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
   // GMT or Full Date string
@@ -423,14 +486,18 @@ export function getMonthKeyFromLabel(labelOrDate: any): string {
     const y = gmtTextMatch[3];
     const idx = monthsLower.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${y}-${String(idx + 1).padStart(2, '0')}`;
+      const out = `${y}-${String(idx + 1).padStart(2, '0')}`;
+      setBoundedCache(monthKeyCache, s, out);
+      return out;
     }
   }
 
   // YYYY-MM
   const ymMatch = s.match(/^(\d{4})[-/](\d{1,2})/);
   if (ymMatch) {
-    return `${ymMatch[1]}-${String(Number(ymMatch[2])).padStart(2, '0')}`;
+    const out = `${ymMatch[1]}-${String(Number(ymMatch[2])).padStart(2, '0')}`;
+    setBoundedCache(monthKeyCache, s, out);
+    return out;
   }
 
   // Month-Year alphabetic e.g. "Oct-2026" or "oct 2026"
@@ -441,10 +508,13 @@ export function getMonthKeyFromLabel(labelOrDate: any): string {
     if (y.length === 2) y = '20' + y;
     const idx = monthsLower.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${y}-${String(idx + 1).padStart(2, '0')}`;
+      const out = `${y}-${String(idx + 1).padStart(2, '0')}`;
+      setBoundedCache(monthKeyCache, s, out);
+      return out;
     }
   }
 
+  setBoundedCache(monthKeyCache, s, s);
   return s;
 }
 

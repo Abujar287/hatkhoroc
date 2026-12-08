@@ -363,6 +363,16 @@ async function startServer() {
         if (isTimeToRing) {
           const triggerKey = `${task.id}_${clientDateStr}`;
           if (!notifiedKeysSet.has(triggerKey)) {
+            if (notifiedKeysSet.size > 1000) {
+              for (const k of notifiedKeysSet) {
+                if (!k.endsWith(`_${clientDateStr}`)) {
+                  notifiedKeysSet.delete(k);
+                }
+              }
+              if (notifiedKeysSet.size > 1500) {
+                notifiedKeysSet.clear();
+              }
+            }
             notifiedKeysSet.add(triggerKey);
             console.log(`[ALARM SCHEDULER] Triggering scheduled alarm for task: "${task.title}" (Due: ${task.dueDate} ${task.dueTime})`);
 
@@ -447,7 +457,7 @@ async function startServer() {
   });
 
   // Proxy APK download endpoint to stream binary with Content-Length for in-app percentage tracking
-  app.get('/api/proxy-apk', async (_req, res) => {
+  app.get('/api/proxy-apk', async (req, res) => {
     try {
       const candidateUrls = [
         'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk',
@@ -483,19 +493,28 @@ async function startServer() {
 
       if (response.body) {
         const reader = response.body.getReader();
-        while (true) {
+        let closed = false;
+        req.on('close', () => {
+          closed = true;
+          reader.cancel().catch(() => {});
+        });
+        while (!closed) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done || closed) break;
           res.write(value);
         }
-        res.end();
+        if (!closed) res.end();
       } else {
         const buffer = await response.arrayBuffer();
         res.send(Buffer.from(buffer));
       }
     } catch (err: any) {
       console.error('Proxy APK error:', err);
-      res.status(500).json({ error: err.message });
+      if (!res.headersSent) {
+        res.status(500).json({ error: err.message });
+      } else {
+        res.end();
+      }
     }
   });
 

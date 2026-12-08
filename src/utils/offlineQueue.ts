@@ -51,55 +51,68 @@ export function removeFromOfflineQueue(id: string): void {
   } catch {}
 }
 
+let inFlightQueuePromise: Promise<number> | null = null;
+
 /**
  * Process and flush all pending offline items to Google Sheets
  */
 export async function processOfflineQueue(onSuccessToast?: (count: number) => void): Promise<number> {
-  const queue = getOfflineQueue();
-  if (queue.length === 0) return 0;
+  if (inFlightQueuePromise) {
+    return inFlightQueuePromise;
+  }
 
-  console.log(`[OFFLINE QUEUE] Processing ${queue.length} pending items...`);
-  let syncedCount = 0;
+  const run = async (): Promise<number> => {
+    const queue = getOfflineQueue();
+    if (queue.length === 0) return 0;
 
-  for (const item of queue) {
-    try {
-      let isSynced = false;
+    console.log(`[OFFLINE QUEUE] Processing ${queue.length} pending items...`);
+    let syncedCount = 0;
+
+    for (const item of queue) {
       try {
-        const res = await fetchSheetApi('/api/sheet-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(item.payload)
-        });
-        if (res.ok) {
-          isSynced = true;
+        let isSynced = false;
+        try {
+          const res = await fetchSheetApi('/api/sheet-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.payload)
+          });
+          if (res.ok) {
+            isSynced = true;
+          }
+        } catch (proxyErr) {
+          console.warn(`[OFFLINE QUEUE] Proxy sync failed for ${item.action}, trying direct:`, proxyErr);
         }
-      } catch (proxyErr) {
-        console.warn(`[OFFLINE QUEUE] Proxy sync failed for ${item.action}, trying direct:`, proxyErr);
-      }
 
-      if (!isSynced) {
-        const directRes = await fetch(DIRECT_GOOGLE_SCRIPT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(item.payload)
-        });
-        if (directRes.ok) {
-          isSynced = true;
+        if (!isSynced) {
+          const directRes = await fetch(DIRECT_GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(item.payload)
+          });
+          if (directRes.ok) {
+            isSynced = true;
+          }
         }
-      }
 
-      if (isSynced) {
-        removeFromOfflineQueue(item.id);
-        syncedCount++;
+        if (isSynced) {
+          removeFromOfflineQueue(item.id);
+          syncedCount++;
+        }
+      } catch (err) {
+        console.warn(`[OFFLINE QUEUE] Failed item ${item.action}, will retry later:`, err);
       }
-    } catch (err) {
-      console.warn(`[OFFLINE QUEUE] Failed item ${item.action}, will retry later:`, err);
     }
-  }
 
-  if (syncedCount > 0 && onSuccessToast) {
-    onSuccessToast(syncedCount);
-  }
+    if (syncedCount > 0 && onSuccessToast) {
+      onSuccessToast(syncedCount);
+    }
 
-  return syncedCount;
+    return syncedCount;
+  };
+
+  inFlightQueuePromise = run().finally(() => {
+    inFlightQueuePromise = null;
+  });
+  return inFlightQueuePromise;
 }

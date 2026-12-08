@@ -204,7 +204,7 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
               Manual Pocket Balance Audit
             </h2>
             {selectedMonth && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25 shrink-0">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/10 text-zinc-200 border border-white/20 shrink-0">
                 {selectedMonth}
               </span>
             )}
@@ -258,7 +258,7 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
                     value={metrics[row.key]}
                     onChange={e => updateMetric(row.key, e.target.value)}
                     placeholder="0"
-                    className="w-full h-9 text-right font-mono font-bold px-2.5 bg-black/30 border border-white/10 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 text-xs sm:text-sm tabular-nums"
+                    className="w-full h-9 text-right font-mono font-bold px-2.5 bg-black/30 border border-white/10 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 text-xs sm:text-sm tabular-nums"
                   />
                 </td>
               </tr>
@@ -287,7 +287,7 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
               </td>
               <td
                 className={`py-3 px-3.5 sm:px-4 text-right font-mono tabular-nums ${
-                  difference < 0 ? 'text-rose-400' : 'text-emerald-400'
+                  difference < 0 ? 'text-rose-400' : 'text-white'
                 }`}
               >
                 {difference >= 0 ? '+' : ''}

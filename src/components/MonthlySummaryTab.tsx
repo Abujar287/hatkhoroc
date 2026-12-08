@@ -61,6 +61,13 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
     const rows: RowData[] = [];
     const mappedTxIds = new Set<string>();
 
+    const precomputed = transactions.map((tx, txIdx) => ({
+      tx,
+      key: tx.id || `idx_${txIdx}`,
+      normDate: normalizeDate(tx.date),
+      val: Math.abs(typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value))
+    }));
+
     // 1. Compute rows for all configured custom monthMappings
     monthMappings.forEach((m, idx) => {
       const start = normalizeDate(m.startDate);
@@ -72,16 +79,15 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       let expense = 0;
       let txCount = 0;
 
-      transactions.forEach((tx, txIdx) => {
-        const d = normalizeDate(tx.date);
-        if (d >= sDate && d <= eDate) {
-          const val = Math.abs(evaluateExpression(tx.value));
-          if (tx.type === 'Income') income += val;
-          else expense += val;
+      for (let i = 0; i < precomputed.length; i++) {
+        const item = precomputed[i];
+        if (item.normDate >= sDate && item.normDate <= eDate) {
+          if (item.tx.type === 'Income') income += item.val;
+          else expense += item.val;
           txCount += 1;
-          mappedTxIds.add(tx.id || `idx_${txIdx}`);
+          mappedTxIds.add(item.key);
         }
-      });
+      }
 
       const rawLabel = cleanMappingLabel(m.label) || m.label;
       const label = formatMonth2DigitYear(rawLabel) || rawLabel;
@@ -103,19 +109,18 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
 
     // 2. Group any remaining transactions not covered by a mapping into standard calendar months
     const unmappedBuckets: Record<string, { income: number; expense: number; count: number }> = {};
-    transactions.forEach((tx, txIdx) => {
-      if (mappedTxIds.has(tx.id || `idx_${txIdx}`)) return;
-      const d = normalizeDate(tx.date);
-      const ym = d.slice(0, 7);
-      if (!ym || !ym.includes('-')) return;
+    for (let i = 0; i < precomputed.length; i++) {
+      const item = precomputed[i];
+      if (mappedTxIds.has(item.key)) continue;
+      const ym = item.normDate.slice(0, 7);
+      if (!ym || !ym.includes('-')) continue;
       if (!unmappedBuckets[ym]) {
         unmappedBuckets[ym] = { income: 0, expense: 0, count: 0 };
       }
-      const val = Math.abs(evaluateExpression(tx.value));
-      if (tx.type === 'Income') unmappedBuckets[ym].income += val;
-      else unmappedBuckets[ym].expense += val;
+      if (item.tx.type === 'Income') unmappedBuckets[ym].income += item.val;
+      else unmappedBuckets[ym].expense += item.val;
       unmappedBuckets[ym].count += 1;
-    });
+    }
 
     Object.entries(unmappedBuckets).forEach(([ym, bucket]) => {
       const [y, m] = ym.split('-').map(Number);
@@ -160,7 +165,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-500/15 border border-teal-500/25 text-teal-300 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center shrink-0">
               <CalendarRange className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
@@ -178,11 +183,11 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
               type="button"
               onClick={onExportZip}
               disabled={isExportingZip}
-              className="min-h-[36px] py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
+              className="min-h-[36px] py-1.5 px-3 bg-white hover:bg-zinc-200 disabled:opacity-60 text-zinc-950 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
               title={t('Download Monthly Report (ZIP: PDF + Excel)', 'মাসিক রিপোর্ট ডাউনলোড (ZIP: PDF + Excel)')}
             >
               {isExportingZip ? (
-                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                <div className="w-3.5 h-3.5 border-2 border-zinc-900/30 border-t-zinc-900 rounded-full animate-spin shrink-0" />
               ) : (
                 <Archive className="w-4 h-4 shrink-0" />
               )}
@@ -193,12 +198,12 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
 
         {/* 2 Summary Cards (Income & Expense) */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="bg-emerald-500/10 rounded-xl p-2.5 sm:p-3 border border-emerald-500/25 min-w-0 flex flex-col items-center justify-center text-center">
+          <div className="bg-white/[0.06] rounded-xl p-2.5 sm:p-3 border border-white/15 min-w-0 flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
-              <ArrowUpRight className="w-3 h-3 text-emerald-400 shrink-0" />
+              <ArrowUpRight className="w-3 h-3 text-white shrink-0" />
               <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
             </div>
-            <span className="text-sm sm:text-base font-black text-emerald-400 tabular-nums mt-0.5 block truncate w-full">
+            <span className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5 block truncate w-full">
               {formatNumberLocale(grandTotals.income, lang)}
             </span>
           </div>
@@ -267,7 +272,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                     <td className="hidden sm:table-cell py-2.5 px-3 text-[11px] text-zinc-400 font-medium whitespace-nowrap">
                       {row.dateRangeText}
                     </td>
-                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-emerald-400 tabular-nums align-middle truncate">
+                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-white tabular-nums align-middle truncate">
                       {formatNumberLocale(row.income, lang)}
                     </td>
                     <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-[#FF6B4A] tabular-nums align-middle truncate">
@@ -275,7 +280,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                     </td>
                     <td
                       className={`py-2.5 px-2 sm:px-4 text-right font-black tabular-nums align-middle truncate ${
-                        row.balance >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                        row.balance >= 0 ? 'text-white' : 'text-rose-400'
                       }`}
                     >
                       {formatNumberLocale(row.balance, lang)}

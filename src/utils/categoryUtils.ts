@@ -94,9 +94,9 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'grocery',
     label: 'Grocery / Bajar',
     emoji: '🛒',
-    colorClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
-    textClass: 'text-emerald-300',
-    bgClass: 'bg-emerald-500/15 border-emerald-500/25',
+    colorClass: 'bg-orange-500/15 text-orange-300 border-orange-500/25',
+    textClass: 'text-orange-300',
+    bgClass: 'bg-orange-500/15 border-orange-500/25',
     keywords: ['grocery', 'bajar', 'bazar', 'market', 'vegetable', 'rice', 'fish', 'meat', 'super', 'বাজার', 'মুদি']
   },
   {
@@ -166,9 +166,9 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'mobile',
     label: 'Mobile / Recharge',
     emoji: '📱',
-    colorClass: 'bg-teal-500/15 text-teal-300 border-teal-500/25',
-    textClass: 'text-teal-300',
-    bgClass: 'bg-teal-500/15 border-teal-500/25',
+    colorClass: 'bg-sky-500/15 text-sky-300 border-sky-500/25',
+    textClass: 'text-sky-300',
+    bgClass: 'bg-sky-500/15 border-sky-500/25',
     keywords: ['mobile', 'phone', 'recharge', 'sim', 'flexiload', 'bkash', 'call', 'মোবাইল', 'রিচার্জ']
   },
   {
@@ -193,9 +193,9 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'personal',
     label: 'Personal',
     emoji: '👤',
-    colorClass: 'bg-teal-500/15 text-teal-300 border-teal-500/25',
-    textClass: 'text-teal-300',
-    bgClass: 'bg-teal-500/15 border-teal-500/25',
+    colorClass: 'bg-white/10 text-zinc-200 border-white/20',
+    textClass: 'text-zinc-200',
+    bgClass: 'bg-white/10 border-white/20',
     keywords: ['personal', 'self', 'own', 'pocket', 'ব্যক্তিগত', 'নিজের']
   },
   {
@@ -220,18 +220,18 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'salary',
     label: 'Salary / Income',
     emoji: '💵',
-    colorClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
-    textClass: 'text-emerald-300',
-    bgClass: 'bg-emerald-500/15 border-emerald-500/25',
+    colorClass: 'bg-white/10 text-white border-white/20',
+    textClass: 'text-white',
+    bgClass: 'bg-white/10 border-white/20',
     keywords: ['salary', 'wage', 'pay', 'income', 'bonus', 'freelance', 'earning', 'বেতন', 'আয়', 'বোনাস']
   },
   {
     id: 'bank_savings',
     label: 'Bank / Savings',
     emoji: '🏦',
-    colorClass: 'bg-green-500/15 text-green-300 border-green-500/25',
-    textClass: 'text-green-300',
-    bgClass: 'bg-green-500/15 border-green-500/25',
+    colorClass: 'bg-blue-500/15 text-blue-300 border-blue-500/25',
+    textClass: 'text-blue-300',
+    bgClass: 'bg-blue-500/15 border-blue-500/25',
     keywords: ['bank', 'saving', 'savings', 'dps', 'deposit', 'profit', 'ব্যাংক', 'সঞ্চয়', 'জমা']
   },
   {
@@ -292,9 +292,9 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'fitness',
     label: 'Gym / Sports',
     emoji: '🏋️',
-    colorClass: 'bg-lime-500/15 text-lime-300 border-lime-500/25',
-    textClass: 'text-lime-300',
-    bgClass: 'bg-lime-500/15 border-lime-500/25',
+    colorClass: 'bg-white/10 text-zinc-200 border-white/20',
+    textClass: 'text-zinc-200',
+    bgClass: 'bg-white/10 border-white/20',
     keywords: ['gym', 'fitness', 'workout', 'sport', 'cricket', 'football', 'জিম', 'খেলা']
   },
   {
@@ -319,18 +319,18 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     id: 'wallet_cash',
     label: 'Cash / Expenses',
     emoji: '👛',
-    colorClass: 'bg-emerald-500/15 text-teal-300 border-teal-500/25',
-    textClass: 'text-teal-300',
-    bgClass: 'bg-emerald-500/15 border-teal-500/25',
+    colorClass: 'bg-white/10 text-zinc-200 border-white/20',
+    textClass: 'text-zinc-200',
+    bgClass: 'bg-white/10 border-white/20',
     keywords: ['cash', 'wallet', 'pocket', 'hand', 'spend', 'খরচ', 'নগদ']
   },
   {
     id: 'other',
     label: 'Other / General',
     emoji: '🏷️',
-    colorClass: 'bg-teal-500/15 text-teal-300 border-teal-500/25',
-    textClass: 'text-teal-300',
-    bgClass: 'bg-teal-500/15 border-teal-500/25',
+    colorClass: 'bg-white/10 text-zinc-300 border-white/20',
+    textClass: 'text-zinc-300',
+    bgClass: 'bg-white/10 border-white/20',
     keywords: ['other', 'others', 'misc', 'general', 'extra', 'অন্যান্য']
   }
 ];
@@ -475,7 +475,7 @@ export function getCategoryEmoji(catName: string): string {
 }
 
 export function getCategoryColor(catName: string): string {
-  if (!catName) return 'bg-teal-500/15 text-teal-300 border-teal-500/25';
+  if (!catName) return 'bg-white/10 text-zinc-200 border-white/20';
   return resolveCategoryIconMeta(catName).colorClass;
 }
 

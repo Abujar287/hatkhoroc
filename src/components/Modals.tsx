@@ -145,7 +145,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-emerald-400'}`}>
+                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-white'}`}>
                       {isExpense ? '-' : ''}{formatNumberLocale(tx.value, lang)}
                     </span>
                     {!isReadOnly && (
@@ -156,7 +156,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                             onClose();
                             onEdit(tx);
                           }}
-                          className="text-zinc-400 hover:text-teal-400 cursor-pointer active:scale-90 transition-colors"
+                          className="text-zinc-400 hover:text-white cursor-pointer active:scale-90 transition-colors"
                           title="Edit"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -318,7 +318,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center border border-teal-500/25">
+              <div className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/20">
                 <Edit3 className="w-4 h-4" />
               </div>
               <div>
@@ -368,7 +368,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                 }}
                 className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
                   type === 'Income'
-                    ? 'bg-[#16A34A] text-white shadow-sm'
+                    ? 'bg-white text-zinc-950 shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -384,7 +384,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                   <span className="text-[9px] text-zinc-500 font-normal">({t('Click to open calculator', 'ক্যালকুলেটর ওপেন করতে ট্যাপ করুন')})</span>
                 </label>
                 {hasMathExpression && evaluatedAmount > 0 && (
-                  <span className="text-[11px] font-extrabold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-500/25 animate-fadeIn">
+                  <span className="text-[11px] font-extrabold text-white bg-white/10 px-2 py-0.5 rounded-md border border-white/20 animate-fadeIn">
                     = {formatNumberLocale(evaluatedAmount, lang)}
                   </span>
                 )}
@@ -394,14 +394,14 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                 <button
                   type="button"
                   onClick={() => setIsCalcOpen(true)}
-                  className="w-full text-left bg-black/30 border border-white/10 hover:border-teal-400 rounded-xl px-3 py-2 text-lg font-black text-amber-300 tracking-tight cursor-pointer truncate tabular-nums transition-colors"
+                  className="w-full text-left bg-black/30 border border-white/10 hover:border-white/40 rounded-xl px-3 py-2 text-lg font-black text-amber-300 tracking-tight cursor-pointer truncate tabular-nums transition-colors"
                 >
                   {amountInput || '0'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsCalcOpen(true)}
-                  className="px-3 py-2 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-xs font-bold shrink-0 flex items-center gap-1 shadow-sm cursor-pointer active:scale-95 transition-colors"
+                  className="px-3 py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1 shadow-sm cursor-pointer active:scale-95 transition-colors"
                   title={t('Open Calculator', 'ক্যালকুলেটর খুলুন')}
                 >
                   <CalculatorIcon className="w-4 h-4" />
@@ -418,7 +418,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                     key={val}
                     type="button"
                     onClick={() => handleQuickAdd(val)}
-                    className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 hover:border-teal-400 text-[10px] font-bold text-zinc-200 active:scale-95 transition-all shrink-0 cursor-pointer"
+                    className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 hover:border-white/40 text-[10px] font-bold text-zinc-200 active:scale-95 transition-all shrink-0 cursor-pointer"
                   >
                     +{val}
                   </button>
@@ -467,13 +467,13 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                           onClick={() => handleKeyClick(k)}
                           className={`h-11 rounded-xl text-sm font-extrabold transition-all active:scale-95 flex items-center justify-center cursor-pointer select-none ${
                             isSave
-                              ? 'bg-[#0D9488] hover:bg-[#14B8A6] text-white shadow-sm'
+                              ? 'bg-white hover:bg-zinc-200 text-zinc-950 shadow-sm'
                               : k === 'C'
                               ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25 hover:bg-rose-500/25'
                               : k === 'DEL'
                               ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25 hover:bg-amber-500/25'
                               : isAction
-                              ? 'bg-teal-500/15 text-teal-300 border border-teal-500/25 hover:bg-teal-500/25'
+                              ? 'bg-white/10 text-white border border-white/20 hover:bg-white/20'
                               : 'bg-white/[0.07] hover:bg-white/[0.14] text-zinc-100 border border-white/10'
                           }`}
                         >
@@ -494,7 +494,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value)}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
               >
                 {categories.map(c => (
                   <option key={c} value={c}>
@@ -513,7 +513,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                 type="date"
                 value={date}
                 onChange={e => setDate(e.target.value)}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
                 required
               />
             </div>
@@ -528,7 +528,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                 value={note}
                 onChange={e => setNote(e.target.value)}
                 placeholder={t('Add description...', 'বিবরণ লিখুন...')}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 placeholder:text-zinc-500"
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 placeholder:text-zinc-500"
               />
             </div>
 
@@ -544,7 +544,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex-2 py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold text-xs transition-all shadow-sm cursor-pointer active:scale-98 flex items-center justify-center gap-1.5"
+                className="flex-2 py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold text-xs transition-all shadow-sm cursor-pointer active:scale-98 flex items-center justify-center gap-1.5"
               >
                 {isSaving ? (
                   <span>{t('Saving...', 'সেভ হচ্ছে...')}</span>
@@ -731,7 +731,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
           <div className="flex items-center gap-1.5">
-            <UserPlus className="w-3.5 h-3.5 text-teal-400" />
+            <UserPlus className="w-3.5 h-3.5 text-white" />
             <h3 className="text-xs font-bold text-zinc-100">{t('Create New User', 'নতুন ব্যবহারকারী')}</h3>
           </div>
           <button
@@ -752,7 +752,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
               required
             />
           </div>
@@ -763,7 +763,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
               type="text"
               value={username}
               onChange={e => setUsername(e.target.value)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
               required
             />
           </div>
@@ -774,7 +774,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
               required
             />
           </div>
@@ -784,7 +784,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
             <select
               value={role}
               onChange={e => handleRoleChange(e.target.value as any)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
             >
               <option value="super_admin">{t('Super Admin', 'সুপার অ্যাডমিন')}</option>
               <option value="super_admin_2">{t('Super Admin 2 (Viewer @abujar287)', 'সুপার অ্যাডমিন ২ (আবুজারের হিসাব দর্শক)')}</option>
@@ -821,7 +821,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleTab(tabItem.id)}
-                      className="rounded border-white/20 bg-black/40 accent-teal-500 text-teal-500 focus:ring-0 cursor-pointer w-3 h-3"
+                      className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3"
                     />
                     <span className="text-zinc-200 font-medium">{tabItem.label}</span>
                   </label>
@@ -837,7 +837,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
                 type="checkbox"
                 checked={isReadOnly}
                 onChange={e => setIsReadOnly(e.target.checked)}
-                className="rounded border-white/20 bg-black/40 accent-teal-500 text-teal-500 focus:ring-0 cursor-pointer w-3.5 h-3.5"
+                className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3.5 h-3.5"
               />
               <span className="text-[10px] font-medium text-zinc-200">
                 {t('Read-Only Access', 'শুধুমাত্র পড়তে পারবে')}
@@ -847,7 +847,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
 
           <button
             type="submit"
-            className="w-full py-2 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg font-bold shadow-sm cursor-pointer mt-2 active:scale-98 text-xs transition-colors"
+            className="w-full py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg font-bold shadow-sm cursor-pointer mt-2 active:scale-98 text-xs transition-colors"
           >
             {t('Create User Account', 'অ্যাকাউন্ট তৈরি করুন')}
           </button>
@@ -979,7 +979,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2.5 mb-3">
           <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-teal-400" />
+            <Tag className="w-4 h-4 text-white" />
             <h3 className="text-xs font-bold text-zinc-100">
               {t('Add New Category', 'নতুন ক্যাটাগরি যোগ')} ({type === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')})
             </h3>
@@ -1005,7 +1005,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
                 value={name}
                 onChange={e => handleNameChange(e.target.value)}
                 placeholder={t('e.g., Room Rent, Bajar, Electricity', 'যেমন: রুম ভাড়া, বাজার, বিদ্যুৎ')}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
                 required
                 autoFocus
               />
@@ -1017,7 +1017,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
               <label className="text-[10.5px] font-bold text-zinc-300 uppercase tracking-wider">
                 {t('Select Realistic Daily Icon', 'বাস্তবসম্মত আইকন বাছুন')}
               </label>
-              <span className="text-[10px] font-semibold text-teal-400">
+              <span className="text-[10px] font-semibold text-white">
                 {DAILY_LIFE_ICON_PACK.find(i => i.id === selectedIconId)?.label}
               </span>
             </div>
@@ -1035,11 +1035,11 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
                     }}
                     className={`flex flex-col items-center justify-center p-1.5 rounded-xl border transition-all cursor-pointer active:scale-95 ${
                       isSelected
-                        ? 'bg-teal-500/20 border-teal-400 text-teal-200 ring-1 ring-teal-400/60'
-                        : 'bg-white/[0.04] border-white/10 hover:border-teal-400/60 text-zinc-200 hover:bg-white/[0.08]'
+                        ? 'bg-white/15 border-white text-white ring-1 ring-white/50'
+                        : 'bg-white/[0.04] border-white/10 hover:border-white/40 text-zinc-200 hover:bg-white/[0.08]'
                     }`}
                   >
-                    <CategoryIcon iconId={item.id} size="sm" className={isSelected ? 'text-teal-300' : item.textClass} />
+                    <CategoryIcon iconId={item.id} size="sm" className={isSelected ? 'text-white' : item.textClass} />
                     <span className="text-[8px] font-semibold truncate max-w-full mt-1 text-zinc-400">
                       {item.label.split('/')[0].trim()}
                     </span>
@@ -1051,7 +1051,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
 
           <button
             type="submit"
-            className="w-full py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold shadow-sm cursor-pointer active:scale-98 text-xs transition-all"
+            className="w-full py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold shadow-sm cursor-pointer active:scale-98 text-xs transition-all"
           >
             {t('Add Category', 'ক্যাটাগরি যোগ করুন')}
           </button>
@@ -1159,7 +1159,7 @@ const MobileInstallModalInner: React.FC<MobileInstallModalProps> = ({
             }
             setShowManualGuide(true);
           }}
-          className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-95 text-sm transition-all"
+          className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-95 text-sm transition-all"
         >
           <Smartphone className="w-4 h-4" />
           <span>{t('Install হাত খরচ Now', 'হাত খরচ ইন্সটল করুন')}</span>
@@ -1170,12 +1170,12 @@ const MobileInstallModalInner: React.FC<MobileInstallModalProps> = ({
           onClick={handleCopy}
           className="w-full py-2.5 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 text-xs transition-all border border-white/10"
         >
-          {copied ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
+          {copied ? <CheckCheck className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
           <span>{copied ? t('Copied Link!', 'লিংক কপি হয়েছে!') : t('Copy হাত খরচ Link', ' হাত খরচ লিংক কপি করুন')}</span>
         </button>
 
         <div className={`p-2.5 rounded-xl border text-[10px] space-y-0.5 ${
-          showManualGuide ? 'bg-emerald-500/15 border-emerald-500/25 text-emerald-200' : 'bg-white/[0.04] border-white/[0.08] text-zinc-400'
+          showManualGuide ? 'bg-white/10 border-white/25 text-zinc-100' : 'bg-white/[0.04] border-white/[0.08] text-zinc-400'
         }`}>
           <b className="text-zinc-100 block">{t('Instructions:', 'ইন্সটল পদ্ধতি:')}</b>
           <p>
@@ -1279,7 +1279,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
           <div className="flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-teal-400" />
+            <User className="w-3.5 h-3.5 text-white" />
             <h3 className="text-xs font-bold text-zinc-100">{t('Edit Profile', 'প্রোফাইল এডিট')}</h3>
           </div>
           <button
@@ -1300,7 +1300,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
               type="text"
               value={displayName}
               onChange={e => setDisplayName(e.target.value)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
               required
             />
           </div>
@@ -1325,7 +1325,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
               required
             />
           </div>
@@ -1340,7 +1340,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                 <select
                   value={role}
                   onChange={e => handleRoleChange(e.target.value as UserRole)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
                 >
                   <option value="super_admin">{t('Super Admin', 'সুপার অ্যাডমিন')}</option>
                   <option value="super_admin_2">{t('Super Admin 2 (Viewer @abujar287)', 'সুপার অ্যাডমিন ২ (আবুজারের হিসাব দর্শক)')}</option>
@@ -1377,7 +1377,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleTab(tabItem.id)}
-                          className="rounded border-white/20 bg-black/40 accent-teal-500 text-teal-500 focus:ring-0 cursor-pointer w-3 h-3"
+                          className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3"
                         />
                         <span className="text-zinc-200 font-medium">{tabItem.label}</span>
                       </label>
@@ -1390,7 +1390,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
 
           <button
             type="submit"
-            className="w-full py-2 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg font-bold shadow-sm cursor-pointer mt-2 active:scale-98 text-xs transition-colors"
+            className="w-full py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg font-bold shadow-sm cursor-pointer mt-2 active:scale-98 text-xs transition-colors"
           >
             {t('Save Changes', 'সেভ করুন')}
           </button>
@@ -1452,7 +1452,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Tag className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+            <Tag className="w-3.5 h-3.5 text-white shrink-0" />
             <h3 className="text-xs font-bold text-zinc-100 truncate max-w-[220px]">
               {cleanCategoryName(categoryName, lang)} {t('Details', 'এর হিসাব')}
             </h3>
@@ -1482,7 +1482,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
             </span>
             <span
               className={`text-xs font-extrabold tabular-nums ${
-                isExpense ? 'text-[#FF6B4A]' : 'text-emerald-400'
+                isExpense ? 'text-[#FF6B4A]' : 'text-white'
               }`}
             >
               {isExpense ? '-' : '+'}
@@ -1527,7 +1527,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`font-extrabold text-[11px] tabular-nums ${
-                        isExpense ? 'text-[#FF6B4A]' : 'text-emerald-400'
+                        isExpense ? 'text-[#FF6B4A]' : 'text-white'
                       }`}
                     >
                       {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
@@ -1541,7 +1541,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                             onClose();
                             onEdit(tx);
                           }}
-                          className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-teal-400 rounded hover:bg-white/[0.08] cursor-pointer transition-colors"
+                          className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-white rounded hover:bg-white/[0.08] cursor-pointer transition-colors"
                           title={t('Edit', 'এডিট')}
                         >
                           <Edit3 className="w-3 h-3" />
@@ -1612,7 +1612,7 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2">
           <div className="flex items-center gap-1.5">
-            <FileSpreadsheet className="w-4 h-4 text-teal-400" />
+            <FileSpreadsheet className="w-4 h-4 text-white" />
             <h3 className="text-xs font-bold text-zinc-100">
               {t('Apps Script Backend Code', 'অ্যাপস স্ক্রিপ্ট কোড')}
             </h3>
@@ -1640,7 +1640,7 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
         </div>
 
         <div className="relative">
-          <pre className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono text-emerald-300 overflow-x-auto max-h-48 no-scrollbar">
+          <pre className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 overflow-x-auto max-h-48 no-scrollbar">
             {appsScriptCode}
           </pre>
         </div>
@@ -1648,9 +1648,9 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
         <button
           type="button"
           onClick={handleCopy}
-          className="w-full py-2 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 text-xs transition-colors"
+          className="w-full py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 text-xs transition-colors"
         >
-          {copied ? <CheckCheck className="w-3.5 h-3.5 text-emerald-200" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? <CheckCheck className="w-3.5 h-3.5 text-zinc-950" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copied ? t('Copied!', 'কপি হয়েছে!') : t('Copy Code', 'কোড কপি করুন')}</span>
         </button>
       </div>
@@ -1889,7 +1889,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3 shrink-0">
             <div className="flex items-center gap-2">
-              <Tag className="w-4 h-4 text-teal-400" />
+              <Tag className="w-4 h-4 text-white" />
               <h3 className="text-xs font-bold text-zinc-100 uppercase">
                 {t('Manage Categories', 'ক্যাটাগরি ম্যানেজমেন্ট')}
               </h3>
@@ -1926,7 +1926,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                 setWarningMsg('');
               }}
               className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeType === 'Income' ? 'bg-[#16A34A] text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+                activeType === 'Income' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {t('Income Categories', 'আয়ের ক্যাটাগরি')} ({incomeCategories.length})
@@ -1970,7 +1970,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                   className={`p-2 rounded-xl border text-xs space-y-2 transition-all select-none ${
                     isDragging
                       ? 'bg-amber-500/15 border-amber-400 ring-2 ring-amber-400/40 scale-[1.02] shadow-lg z-20 relative'
-                      : 'bg-white/[0.04] border-white/[0.08] hover:border-teal-400/60 cursor-grab active:cursor-grabbing'
+                      : 'bg-white/[0.04] border-white/[0.08] hover:border-white/30 cursor-grab active:cursor-grabbing'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1991,7 +1991,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                           type="text"
                           value={editValue}
                           onChange={e => setEditValue(e.target.value)}
-                          className="flex-1 min-w-0 bg-black/35 border border-teal-400 rounded-lg px-2 py-1 text-xs font-bold text-zinc-100 focus:outline-none"
+                          className="flex-1 min-w-0 bg-black/35 border border-white/40 rounded-lg px-2 py-1 text-xs font-bold text-zinc-100 focus:outline-none"
                           autoFocus
                         />
                       ) : (
@@ -2007,7 +2007,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSaveEdit(idx)}
-                            className="p-1.5 rounded border border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer shadow-xs transition-colors"
+                            className="p-1.5 rounded border border-white bg-white text-zinc-950 hover:bg-zinc-200 cursor-pointer shadow-xs transition-colors"
                             title={t('Save', 'সেভ')}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -2026,7 +2026,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStartEdit(cat, idx)}
-                            className="p-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-zinc-300 hover:text-teal-300 hover:bg-teal-500/15 cursor-pointer transition-colors"
+                            className="p-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-zinc-300 hover:text-white hover:bg-white/15 cursor-pointer transition-colors"
                             title={t('Edit', 'এডিট')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -2054,8 +2054,8 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                           onClick={() => setEditIconId(item.id)}
                           className={`p-1 rounded-lg border flex items-center justify-center cursor-pointer transition-all ${
                             editIconId === item.id
-                              ? 'bg-teal-500/20 border-teal-400 text-teal-300'
-                              : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:border-teal-400/60'
+                              ? 'bg-white/15 border-white text-white'
+                              : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:border-white/40'
                           }`}
                         >
                           <CategoryIcon iconId={item.id} size="xs" />
@@ -2075,7 +2075,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
               onClose();
               onOpenAddModal(activeType);
             }}
-            className="w-full py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 shrink-0 text-xs transition-colors"
+            className="w-full py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 shrink-0 text-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>{t('+ Add New Category', '+ নতুন ক্যাটাগরি যোগ করুন')}</span>
@@ -2182,7 +2182,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
             <div className="flex items-center gap-2">
-              <Download className="w-5 h-5 text-teal-400" />
+              <Download className="w-5 h-5 text-white" />
               <h3 className="text-sm font-bold text-zinc-100">{t('Export Report', 'রিপোর্ট এক্সপোর্ট')}</h3>
             </div>
             <button
@@ -2203,7 +2203,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
               <select
                 value={exportScope}
                 onChange={e => setExportScope(e.target.value as any)}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2.5 text-[13px] font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2.5 text-[13px] font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
               >
                 <option value="month">{t('Specific Month', 'নির্দিষ্ট মাস অনুযায়ী')}</option>
                 <option value="custom">{t('Custom Date Range', 'কাস্টম তারিখ অনুযায়ী')}</option>
@@ -2221,7 +2221,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
                   <select
                     value={selectedMonth}
                     onChange={e => setSelectedMonth(e.target.value)}
-                    className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2.5 text-[13px] font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer"
+                    className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2.5 text-[13px] font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
                   >
                     {monthOptions.map(m => (
                       <option key={m.val} value={m.val}>{m.label}</option>
@@ -2242,7 +2242,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
                         type="date"
                         value={startDate}
                         onChange={e => setStartDate(e.target.value)}
-                        className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
                       />
                     </div>
                     <div className="space-y-1">
@@ -2251,7 +2251,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
                         type="date"
                         value={endDate}
                         onChange={e => setEndDate(e.target.value)}
-                        className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
                       />
                     </div>
                   </div>
@@ -2278,7 +2278,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
                   });
                   onClose();
                 }}
-                className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-98 transition-all text-sm"
+                className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-98 transition-all text-sm"
               >
                 <Download className="w-5 h-5" />
                 <span>{t('Download ZIP Report', 'ZIP রিপোর্ট ডাউনলোড করুন')}</span>
@@ -2411,7 +2411,7 @@ const SelfSignupModalInner: React.FC<SelfSignupModalProps> = ({
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-teal-400" />
+              <UserPlus className="w-5 h-5 text-white" />
               <h3 className="text-sm font-bold text-zinc-100">
                 {t('Create Account', 'নতুন একাউন্ট তৈরি করুন')}
               </h3>
@@ -2435,7 +2435,7 @@ const SelfSignupModalInner: React.FC<SelfSignupModalProps> = ({
                 value={fullName}
                 onChange={e => setFullName(e.target.value)}
                 placeholder="Enter Your Full Name"
-                className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-teal-400 text-xs font-medium placeholder:text-zinc-500"
+                className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-white/40 text-xs font-medium placeholder:text-zinc-500"
                 required
               />
             </div>
@@ -2449,7 +2449,7 @@ const SelfSignupModalInner: React.FC<SelfSignupModalProps> = ({
                 value={username}
                 onChange={e => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
                 placeholder="Enter Your Username"
-                className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-teal-400 text-xs font-medium placeholder:text-zinc-500"
+                className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-white/40 text-xs font-medium placeholder:text-zinc-500"
                 required
               />
             </div>
@@ -2464,7 +2464,7 @@ const SelfSignupModalInner: React.FC<SelfSignupModalProps> = ({
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="Enter your Password"
-                  className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-teal-400 text-xs font-medium placeholder:text-zinc-500 pr-9"
+                  className="w-full p-2.5 bg-black/30 border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-black/45 focus:border-white/40 text-xs font-medium placeholder:text-zinc-500 pr-9"
                   required
                 />
                 <button
@@ -2489,7 +2489,7 @@ const SelfSignupModalInner: React.FC<SelfSignupModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold text-xs cursor-pointer shadow-sm transition-colors"
+                className="flex-1 py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold text-xs cursor-pointer shadow-sm transition-colors"
               >
                 {t('Create Account', 'একাউন্ট তৈরি করুন')}
               </button>
@@ -2539,7 +2539,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center border border-teal-500/25">
+              <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/20">
                 <User className="w-5 h-5" />
               </div>
               <div>
@@ -2566,7 +2566,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
               <span className="text-[11px] font-medium text-zinc-400">{t('Sheet Tab', 'শিট ট্যাব')}</span>
-              <span className="text-[11px] font-bold text-teal-400">{user.sheetTab}</span>
+              <span className="text-[11px] font-bold text-white">{user.sheetTab}</span>
             </div>
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
               <span className="text-[11px] font-medium text-zinc-400">{t('Member Since', 'অ্যাকাউন্ট তৈরি')}</span>
@@ -2582,13 +2582,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   // We need to trigger setActiveTab('users') in App.tsx
                   window.dispatchEvent(new CustomEvent('app-set-tab', { detail: 'users' }));
                 }}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-teal-500/15 border border-teal-500/25 hover:bg-teal-500/25 transition-all cursor-pointer group"
+                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/10 border border-white/20 hover:bg-white/15 transition-all cursor-pointer group"
               >
                 <div className="flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-teal-400" />
-                  <span className="text-[11px] font-bold text-teal-300">{t('Manage Team', 'টিম ম্যানেজমেন্ট')}</span>
+                  <UserPlus className="w-4 h-4 text-white" />
+                  <span className="text-[11px] font-bold text-white">{t('Manage Team', 'টিম ম্যানেজমেন্ট')}</span>
                 </div>
-                <ArrowUpRight className="w-3 h-3 text-teal-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                <ArrowUpRight className="w-3 h-3 text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </button>
             )}
           </div>
@@ -3033,8 +3033,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
             /* 2. DOWNLOADING APK TO FILE MANAGER                       */
             /* ======================================================== */
             <div className="space-y-4 pt-1 animate-fadeIn">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
-                <Download className="w-6 h-6 text-emerald-400 animate-bounce" />
+              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mx-auto">
+                <Download className="w-6 h-6 text-white animate-bounce" />
               </div>
 
               <div className="space-y-1">
@@ -3050,7 +3050,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               </div>
 
               <div className="py-1 space-y-1">
-                <div className="flex items-center justify-center gap-2 text-emerald-400 font-black tabular-nums">
+                <div className="flex items-center justify-center gap-2 text-white font-black tabular-nums">
                   <span className="text-3xl">{downloadProgress}%</span>
                   <span className="text-xs text-zinc-300 font-bold">
                     {currentMbDownloaded}MB / {totalApkMbStr}MB
@@ -3060,7 +3060,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
               <div className="w-full bg-black/40 rounded-full h-3 p-0.5 border border-white/10 overflow-hidden shadow-inner">
                 <div
-                  className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-250 ease-out"
+                  className="bg-gradient-to-r from-zinc-300 to-white h-full rounded-full transition-all duration-250 ease-out"
                   style={{ width: `${downloadProgress}%` }}
                 />
               </div>
@@ -3070,8 +3070,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
             /* 3. APK DOWNLOADED -> INSTALL / UPDATE OPTION             */
             /* ======================================================== */
             <div className="space-y-4 pt-1 animate-fadeIn">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
-                <PackageCheck className="w-7 h-7 text-emerald-400" />
+              <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mx-auto">
+                <PackageCheck className="w-7 h-7 text-white" />
               </div>
 
               <div className="space-y-1">
@@ -3086,7 +3086,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 </p>
               </div>
 
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-2 text-[11px] font-mono text-emerald-300 truncate">
+              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-2 text-[11px] font-mono text-zinc-200 truncate">
                 📁 {savedFilePath} ({totalApkMbStr} MB)
               </div>
 
@@ -3106,9 +3106,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 <button
                   type="button"
                   onClick={handleInstallNow}
-                  className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
+                  className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
                 >
-                  <PackageCheck className="w-4 h-4 text-emerald-100" />
+                  <PackageCheck className="w-4 h-4 text-zinc-950" />
                   <span>
                     {signatureMismatch
                       ? t('Replace Old & Install', 'পুরনো ভার্সন রিপ্লেস ও ইনস্টল')
@@ -3131,8 +3131,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
             /* 4. INSTALLING STATE                                      */
             /* ======================================================== */
             <div className="space-y-4 py-2 animate-fadeIn">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
-                <PackageCheck className="w-7 h-7 text-emerald-400 animate-pulse" />
+              <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mx-auto">
+                <PackageCheck className="w-7 h-7 text-white animate-pulse" />
               </div>
 
               <div className="space-y-1">
@@ -3145,7 +3145,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               </div>
 
               <div className="w-full bg-black/40 rounded-full h-3 p-0.5 border border-white/10 overflow-hidden shadow-inner">
-                <div className="bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 h-full rounded-full w-full animate-pulse" />
+                <div className="bg-gradient-to-r from-zinc-400 via-white to-zinc-400 h-full rounded-full w-full animate-pulse" />
               </div>
             </div>
           ) : updatePhase === 'installed' ? (
@@ -3153,8 +3153,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
             /* 5. INSTALL COMPLETE STATE (Shows Open button)            */
             /* ======================================================== */
             <div className="space-y-4 pt-1 animate-fadeIn">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+              <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-8 h-8 text-white" />
               </div>
 
               <div className="space-y-1">
@@ -3169,9 +3169,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <button
                 type="button"
                 onClick={handleOpenUpdatedApp}
-                className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
+                className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
               >
-                <ArrowUpRight className="w-4 h-4 text-emerald-100" />
+                <ArrowUpRight className="w-4 h-4 text-zinc-950" />
                 <span>{t('Open', 'Open')}</span>
               </button>
             </div>
@@ -3203,12 +3203,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
                 {/* New Version */}
                 <div className="flex items-start gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 mt-1 shrink-0 animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-white mt-1 shrink-0 animate-ping" />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-emerald-300 truncate">
+                    <p className="text-xs font-bold text-white truncate">
                       হাত খরচ - {newVersionStr} {newDateTimeStr}
                     </p>
-                    <span className="text-[10px] text-emerald-400 font-medium uppercase tracking-wider block">
+                    <span className="text-[10px] text-zinc-300 font-medium uppercase tracking-wider block">
                       New Version
                     </span>
                   </div>
@@ -3228,9 +3228,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                     <button
                       type="button"
                       onClick={handleStartDownload}
-                      className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
+                      className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
                     >
-                      <Download className="w-4 h-4 text-emerald-100" />
+                      <Download className="w-4 h-4 text-zinc-950" />
                       <span>Update</span>
                     </button>
 
@@ -3253,9 +3253,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                         markUpdateShaInstalled();
                         void forceAppUpdateRefresh();
                       }}
-                      className="w-full py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
+                      className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
                     >
-                      <RefreshCw className="w-4 h-4 text-emerald-100" />
+                      <RefreshCw className="w-4 h-4 text-zinc-950" />
                       <span>Update App Now</span>
                     </button>
 
@@ -3264,7 +3264,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                       onClick={handleStartDownload}
                       className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                     >
-                      <Download className="w-3.5 h-3.5 text-teal-400" />
+                      <Download className="w-3.5 h-3.5 text-white" />
                       <span>Download Android APK</span>
                     </button>
                   </>

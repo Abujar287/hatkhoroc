@@ -36,7 +36,7 @@ interface EntryTabProps {
   t: (en: string, bn: string) => string;
 }
 
-export const EntryTab: React.FC<EntryTabProps> = ({
+export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   entryType,
   setEntryType,
   entryCategory,
@@ -169,13 +169,40 @@ export const EntryTab: React.FC<EntryTabProps> = ({
     };
   }, [draggingCat]);
 
+  const cleanupDragListenersRef = React.useRef<(() => void) | null>(null);
+
   useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
+    return () => {
+      cleanupDragListenersRef.current?.();
+      if (dragHoldTimerRef.current) {
+        window.clearTimeout(dragHoldTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handlePillPointerDown = (e: React.PointerEvent, cat: string, index: number) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cleanupDragListenersRef.current?.();
+    if (dragHoldTimerRef.current) {
+      window.clearTimeout(dragHoldTimerRef.current);
+      dragHoldTimerRef.current = null;
+    }
+    suppressClickRef.current = false;
+    dragMetaRef.current = {
+      active: false,
+      cat,
+      index,
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerType: e.pointerType
+    };
+
+    const handlePointerMove = (ev: PointerEvent) => {
       const meta = dragMetaRef.current;
       if (!meta) return;
 
       if (!meta.active) {
-        const dist = Math.hypot(e.clientX - meta.startX, e.clientY - meta.startY);
+        const dist = Math.hypot(ev.clientX - meta.startX, ev.clientY - meta.startY);
         if (meta.pointerType === 'mouse' && dist > 6) {
           if (dragHoldTimerRef.current) {
             window.clearTimeout(dragHoldTimerRef.current);
@@ -191,13 +218,14 @@ export const EntryTab: React.FC<EntryTabProps> = ({
             dragHoldTimerRef.current = null;
           }
           dragMetaRef.current = null;
+          cleanupDragListenersRef.current?.();
           return;
         } else {
           return;
         }
       }
 
-      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-cat-index]') as HTMLElement | null;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-cat-index]') as HTMLElement | null;
       if (!el) return;
       const targetIdx = Number(el.dataset.catIndex);
       const fromIdx = meta.index;
@@ -226,33 +254,19 @@ export const EntryTab: React.FC<EntryTabProps> = ({
       dragMetaRef.current = null;
       draggingCatRef.current = null;
       setDraggingCat(null);
+      cleanupDragListenersRef.current?.();
     };
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
-    return () => {
+    cleanupDragListenersRef.current = () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      cleanupDragListenersRef.current = null;
     };
-  }, []);
 
-  const handlePillPointerDown = (e: React.PointerEvent, cat: string, index: number) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (dragHoldTimerRef.current) {
-      window.clearTimeout(dragHoldTimerRef.current);
-      dragHoldTimerRef.current = null;
-    }
-    suppressClickRef.current = false;
-    dragMetaRef.current = {
-      active: false,
-      cat,
-      index,
-      startX: e.clientX,
-      startY: e.clientY,
-      pointerType: e.pointerType
-    };
     dragHoldTimerRef.current = window.setTimeout(() => {
       const meta = dragMetaRef.current;
       if (meta && !meta.active && meta.cat === cat) {
@@ -368,13 +382,13 @@ export const EntryTab: React.FC<EntryTabProps> = ({
             setEntryCategory('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
-            entryType === 'Income' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+            entryType === 'Income' ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
           {entryType === 'Income' && (
             <motion.div
               layoutId="entryTypeBg"
-              className="absolute inset-0 bg-[#16A34A] rounded-xl shadow-md z-[-1]"
+              className="absolute inset-0 bg-white rounded-xl shadow-md z-[-1]"
               transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
             />
           )}
@@ -395,8 +409,8 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               className="bg-[#1B1F26]/85 backdrop-blur-md border border-white/10 p-3.5 rounded-2xl shadow-lg shadow-black/25 flex items-center justify-between cursor-pointer hover:bg-[#222730]/90 transition-all active:scale-98"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 ${
-                  entryType === 'Expense' ? 'bg-[#E04F33]' : 'bg-[#16A34A]'
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-white text-zinc-950'
                 }`}>
                   <CategoryIcon category={entryCategory} size="md" />
                 </div>
@@ -416,7 +430,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                     {t('Amount', 'পরিমাণ')}
                   </span>
                   <span className={`text-lg sm:text-xl font-black tabular-nums ${
-                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
+                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
                   }`}>
                     {calcDisplay}
                   </span>
@@ -492,13 +506,13 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   isDragging
                     ? 'bg-[#252A34] text-zinc-100 ring-2 ring-amber-400 scale-105 shadow-xl z-20 opacity-95'
                     : isSelected
-                    ? 'bg-teal-500/15 text-teal-300'
+                    ? 'bg-white/15 text-white'
                     : 'bg-transparent hover:bg-white/[0.06] text-zinc-200 active:scale-95'
                 }`}
               >
                 <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors ${
                   isSelected
-                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-[#16A34A] text-white shadow-md')
+                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-white text-zinc-950 shadow-md')
                     : 'bg-[#1D2129]/85 border border-white/10 text-zinc-200 shadow-sm'
                 }`}>
                   <CategoryIcon category={cat} size="md" className="shrink-0 pointer-events-none" />
@@ -550,8 +564,8 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               {/* Header: Category + Date + Close */}
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 ${
-                    entryType === 'Expense' ? 'bg-[#E04F33]' : 'bg-[#16A34A]'
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                    entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-white text-zinc-950'
                   }`}>
                     <CategoryIcon category={entryCategory} size="md" />
                   </div>
@@ -560,7 +574,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                       {cleanCategoryName(entryCategory, lang)}
                     </span>
                     <span className={`text-[9.5px] font-black uppercase leading-none block ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
                     }`}>
                       {entryType === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')}
                     </span>
@@ -594,7 +608,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   value={entryNote}
                   onChange={e => setEntryNote(e.target.value)}
                   placeholder={t('Add note (optional)...', 'নোট লিখুন (ঐচ্ছিক)...')}
-                  className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 font-semibold focus:outline-none focus:border-teal-500 placeholder:text-zinc-500"
+                  className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 font-semibold focus:outline-none focus:border-white/40 placeholder:text-zinc-500"
                 />
 
                 <div className="bg-white/[0.04] rounded-2xl px-3.5 py-2.5 border border-white/10 flex items-baseline justify-between">
@@ -603,12 +617,12 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   </span>
                   <div className="flex items-baseline gap-2">
                     {/[+\-*/]/.test(calcDisplay) && (
-                      <span className="text-xs font-bold text-teal-400 animate-fadeIn">
+                      <span className="text-xs font-bold text-zinc-200 animate-fadeIn">
                         = {formatNumberLocale(evaluateExpression(calcDisplay), lang)}
                       </span>
                     )}
                     <span className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
                     }`}>
                       {calcDisplay}
                     </span>
@@ -632,7 +646,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                         isSave
                           ? entryType === 'Expense'
                             ? 'bg-[#E04F33] hover:bg-[#c93e24] text-white shadow-sm'
-                            : 'bg-[#16A34A] hover:bg-green-700 text-white shadow-sm'
+                            : 'bg-white hover:bg-zinc-200 text-zinc-950 shadow-sm'
                           : key === 'C'
                           ? 'bg-rose-500/15 text-[#FF8066] border border-rose-500/25 hover:bg-rose-500/25'
                           : key === 'DEL'
@@ -660,5 +674,5 @@ export const EntryTab: React.FC<EntryTabProps> = ({
       </AnimatePresence>
     </div>
   );
-};
+});
 

@@ -157,41 +157,35 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
     });
   }, [transactions, typeFilter, categoryFilter, deferredSearchTerm]);
 
-  // Overall Filtered Totals
-  const filteredTotals = useMemo(() => {
+  // Overall Filtered Totals & Date-wise Grouping (computed in single pass without redundant parsing)
+  const { filteredTotals, dateGroups } = useMemo(() => {
     let inc = 0;
     let exp = 0;
-    filteredTransactions.forEach(tx => {
-      const val = evaluateExpression(tx.value);
-      if (tx.type === 'Expense') exp += val;
-      else inc += val;
-    });
-    return { inc, exp, net: inc - exp, count: filteredTransactions.length };
-  }, [filteredTransactions]);
+    const map: Record<string, { txs: Transaction[]; totalIncome: number; totalExpense: number }> = {};
 
-  // Date-wise Grouping
-  const dateGroups = useMemo(() => {
-    const map: Record<string, Transaction[]> = {};
-    filteredTransactions.forEach(tx => {
+    for (let i = 0; i < filteredTransactions.length; i++) {
+      const tx = filteredTransactions[i];
+      const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
       const d = normalizeDate(tx.date);
-      if (!map[d]) map[d] = [];
-      map[d].push(tx);
-    });
 
-    const sortedDates = Object.keys(map).sort((a, b) => {
-      return b.localeCompare(a);
-    });
+      if (!map[d]) {
+        map[d] = { txs: [], totalIncome: 0, totalExpense: 0 };
+      }
+      map[d].txs.push(tx);
 
-    return sortedDates.map(dateStr => {
-      const txs = map[dateStr];
-      let totalIncome = 0;
-      let totalExpense = 0;
-      txs.forEach(t => {
-        const val = evaluateExpression(t.value);
-        if (t.type === 'Expense') totalExpense += val;
-        else totalIncome += val;
-      });
+      if (tx.type === 'Expense') {
+        exp += val;
+        map[d].totalExpense += val;
+      } else {
+        inc += val;
+        map[d].totalIncome += val;
+      }
+    }
 
+    const sortedDates = Object.keys(map).sort((a, b) => b.localeCompare(a));
+
+    const groups = sortedDates.map(dateStr => {
+      const bucket = map[dateStr];
       const [y, m, d] = dateStr.split('-').map(Number);
       const dateObj = (!isNaN(y) && !isNaN(m) && !isNaN(d)) ? new Date(y, m - 1, d) : new Date(dateStr);
       const monStr = dateObj.toLocaleDateString('en-US', { month: 'short' });
@@ -202,11 +196,16 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         dateStr,
         displayDate: `${monStr} ${dayNum}`,
         displayWeekDay: weekDay,
-        transactions: txs,
-        totalIncome,
-        totalExpense
+        transactions: bucket.txs,
+        totalIncome: bucket.totalIncome,
+        totalExpense: bucket.totalExpense
       };
     });
+
+    return {
+      filteredTotals: { inc, exp, net: inc - exp, count: filteredTransactions.length },
+      dateGroups: groups
+    };
   }, [filteredTransactions, lang]);
 
 
@@ -263,7 +262,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 placeholder={isLifetime ? t('Search all lifetime records...', 'লাইফটাইমের সব হিসাব খুঁজুন...') : t('Search...', 'খুঁজুন...')}
-                className="w-full min-h-[38px] bg-white/[0.04] border border-white/10 rounded-xl pl-8.5 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-teal-500 transition-colors font-medium"
+                className="w-full min-h-[38px] bg-white/[0.04] border border-white/10 rounded-xl pl-8.5 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-white/40 transition-colors font-medium"
               />
             </div>
             {isFilterActive && (
@@ -276,7 +275,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
             <select
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value as any)}
-              className="min-h-[36px] bg-white/[0.04] border border-white/10 rounded-xl px-2.5 text-xs font-semibold text-zinc-100 focus:outline-none focus:border-teal-500 cursor-pointer"
+              className="min-h-[36px] bg-white/[0.04] border border-white/10 rounded-xl px-2.5 text-xs font-semibold text-zinc-100 focus:outline-none focus:border-white/40 cursor-pointer"
             >
               <option value="All">{t('All Types', 'সব ধরন')}</option>
               <option value="Expense">{t('Expense', 'খরচ')}</option>
@@ -285,7 +284,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
             <select
               value={categoryFilter}
               onChange={e => setCategoryFilter(e.target.value)}
-              className="min-h-[36px] bg-white/[0.04] border border-white/10 rounded-xl px-2.5 text-xs font-semibold text-zinc-100 focus:outline-none focus:border-teal-500 cursor-pointer"
+              className="min-h-[36px] bg-white/[0.04] border border-white/10 rounded-xl px-2.5 text-xs font-semibold text-zinc-100 focus:outline-none focus:border-white/40 cursor-pointer"
             >
               <option value="All">{t('All Categories', 'সব ক্যাটাগরি')}</option>
               {uniqueCategories.map(cat => (
@@ -300,12 +299,12 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         {/* Global Summary Row */}
         <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
           <div className="flex items-center gap-3 text-xs text-zinc-400 font-bold tracking-tight tabular-nums flex-wrap">
-            <span>{t('Inc:', 'আয়:')} <span className="text-emerald-400 font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
+            <span>{t('Inc:', 'আয়:')} <span className="text-white font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
             <span>{t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(filteredTotals.exp, lang)}</span></span>
             {isLifetime && (
               <span>
                 {t('Net:', 'নিট:')}{' '}
-                <span className={`font-black ${filteredTotals.net >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`}>
+                <span className={`font-black ${filteredTotals.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
                   {filteredTotals.net >= 0 ? '+' : '-'}{formatNumberLocale(Math.abs(filteredTotals.net), lang)}
                 </span>
               </span>
@@ -317,7 +316,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       {/* Main Ledger List */}
       <div className="space-y-4">
         {visibleDateGroups.map(group => (
-          <div key={group.dateStr} className="space-y-1 animate-fadeIn">
+          <div key={group.dateStr} className="space-y-1">
             {/* Header: Date and Daily Summary */}
             <div className="flex items-center justify-between px-1 text-[11px] font-bold text-zinc-400 tracking-tight border-b border-white/[0.08] pb-1.5 mb-1 mt-2 uppercase">
               <div className="flex items-center gap-1.5">
@@ -336,7 +335,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                 )}
                 {group.totalIncome > 0 && (
                   <span className="text-zinc-400">
-                    {t('Inc:', 'আয়:')} <span className="text-emerald-400 font-bold">+{formatNumberLocale(group.totalIncome, lang)}</span>
+                    {t('Inc:', 'আয়:')} <span className="text-white font-bold">+{formatNumberLocale(group.totalIncome, lang)}</span>
                   </span>
                 )}
               </div>
@@ -350,7 +349,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                   <div
                     key={tx.id ? `dt_tx_${tx.id}_${group.dateStr}_${idx}` : `dt_tx_idx_${group.dateStr}_${idx}`}
                     onClick={() => !isReadOnly && onEdit(tx)}
-                    className="flex items-center justify-between py-2.5 px-3 bg-[#1B1F26]/80 backdrop-blur-md border border-white/[0.08] hover:border-teal-400/35 hover:bg-[#222730]/90 rounded-xl transition-all duration-150 active:scale-[0.99] cursor-pointer group shadow-sm"
+                    className="flex items-center justify-between py-2.5 px-3 bg-[#1B1F26]/95 border border-white/[0.08] hover:border-white/25 hover:bg-[#222730] rounded-xl transition-colors duration-150 active:scale-[0.99] cursor-pointer group shadow-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <CategoryIcon category={tx.category} withBadge size="md" className="group-hover:scale-105 transition-transform" />
@@ -366,7 +365,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className={`font-black text-xs sm:text-sm tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-emerald-400'}`}>
+                      <span className={`font-black text-xs sm:text-sm tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-white'}`}>
                         {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
                       </span>
                       {!isReadOnly && (

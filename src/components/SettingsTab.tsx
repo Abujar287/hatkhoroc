@@ -51,7 +51,7 @@ const getRoleLabel = (role?: string) => {
   }
 };
 
-export const SettingsTab: React.FC<SettingsTabProps> = ({
+export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
   currentUser,
   transactions,
   lang,
@@ -160,11 +160,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, [monthMappings]);
 
   // Full month stats for printing
-  const currentMonthPrefix = normalizeDate(new Date()).slice(0, 7);
-  const monthTransactions = transactions.filter(tx => normalizeDate(tx.date).startsWith(currentMonthPrefix));
-  const monthInc = monthTransactions.reduce((acc, tx) => tx.type === 'Income' ? acc + evaluateExpression(tx.value) : acc, 0);
-  const monthExp = monthTransactions.reduce((acc, tx) => tx.type === 'Expense' ? acc + evaluateExpression(tx.value) : acc, 0);
-  const monthNet = monthInc - monthExp;
+  const { currentMonthPrefix, monthTransactions, monthInc, monthExp, monthNet } = useMemo(() => {
+    const prefix = normalizeDate(new Date()).slice(0, 7);
+    const list = transactions.filter(tx => normalizeDate(tx.date).startsWith(prefix));
+    let inc = 0;
+    let exp = 0;
+    for (let i = 0; i < list.length; i++) {
+      const tx = list[i];
+      const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
+      if (tx.type === 'Income') inc += val;
+      else if (tx.type === 'Expense') exp += val;
+    }
+    return {
+      currentMonthPrefix: prefix,
+      monthTransactions: list,
+      monthInc: inc,
+      monthExp: exp,
+      monthNet: inc - exp
+    };
+  }, [transactions]);
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 animate-fadeIn px-1 sm:px-3">
@@ -176,7 +190,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-white/[0.04] transition-colors select-none"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-300 flex items-center justify-center border border-teal-500/25 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/20 shrink-0">
               <Calendar className="w-4 h-4" />
             </div>
             <div>
@@ -185,7 +199,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   Month Mapping
                 </h3>
                 {selectedMonth && (
-                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25">
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-white/10 text-white border border-white/20">
                     {selectedMonth}
                   </span>
                 )}
@@ -209,7 +223,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               title={isMonthMappingExpanded ? t('Collapse', 'হাইড করুন') : t('Expand', 'দেখুন')}
             >
               {isMonthMappingExpanded ? (
-                <ChevronUp className="w-4 h-4 text-teal-400" />
+                <ChevronUp className="w-4 h-4 text-white" />
               ) : (
                 <ChevronDown className="w-4 h-4 text-zinc-400" />
               )}
@@ -251,7 +265,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm ${
                   isAddingMapping
                     ? 'bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10'
-                    : 'bg-[#0D9488] hover:bg-[#14B8A6] text-white'
+                    : 'bg-white hover:bg-zinc-200 text-zinc-950'
                 }`}
               >
                 {isAddingMapping ? (
@@ -279,7 +293,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 className="p-3.5 bg-white/[0.04] rounded-xl border border-white/[0.08] space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                  <span className="text-xs font-black text-teal-300 uppercase tracking-wide">
+                  <span className="text-xs font-black text-white uppercase tracking-wide">
                     {editingMappingId ? t('Edit Range Mapping', 'রেঞ্জ ম্যপিং এডিট') : t('New Range Mapping', 'নতুন রেঞ্জ ম্যাপিং')}
                   </span>
                   <button
@@ -299,7 +313,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       value={newMappingLabel}
                       onChange={e => setNewMappingLabel(e.target.value)}
                       placeholder="e.g. Oct-2026"
-                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
                     />
                   </div>
                   <div>
@@ -308,7 +322,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       type="date"
                       value={newMappingStart}
                       onChange={e => setNewMappingStart(e.target.value)}
-                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
                     />
                   </div>
                   <div>
@@ -317,7 +331,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       type="date"
                       value={newMappingEnd}
                       onChange={e => setNewMappingEnd(e.target.value)}
-                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40"
                     />
                   </div>
                   <div>
@@ -327,7 +341,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       value={newMappingBudget}
                       onChange={e => setNewMappingBudget(e.target.value)}
                       placeholder="e.g. 50000"
-                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
                     />
                   </div>
                 </div>
@@ -344,7 +358,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       type="checkbox"
                       checked={newMappingIsDefault}
                       onChange={e => setNewMappingIsDefault(e.target.checked)}
-                      className="rounded border-white/20 bg-black/30 text-teal-500 focus:ring-teal-500"
+                      className="rounded border-white/20 bg-black/30 accent-white text-white focus:ring-white/20"
                     />
                     <span>{t('Make Default Month', 'ডিফল্ট মাস করুন')}</span>
                   </label>
@@ -352,7 +366,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveOrUpdateMapping}
-                    className="px-4 py-1.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-sm"
+                    className="px-4 py-1.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-sm"
                   >
                     {t('Save Range', 'সংরক্ষণ করুন')}
                   </button>
@@ -387,7 +401,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                             </span>
                           )}
                           {m.budget !== undefined && Number(m.budget) > 0 && (
-                            <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-mono">
+                            <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md bg-white/10 text-white border border-white/20 font-mono">
                               {formatNumberLocale(Number(m.budget), lang)}
                             </span>
                           )}
@@ -467,7 +481,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             className="min-h-[44px] py-2.5 px-2.5 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-70 text-zinc-200 rounded-xl text-xs font-bold border border-white/10 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
             title={t('Check for App Updates from GitHub', 'GitHub থেকে অ্যাপ আপডেট চেক করুন')}
           >
-            <RefreshCw className={`w-4 h-4 text-teal-400 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-white shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
             <span className="truncate">
               {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
             </span>
@@ -482,7 +496,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {/* Active Profile Info Header */}
         <div className="p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#0D9488] to-teal-700 border border-teal-400/30 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white text-zinc-950 border border-white/20 flex items-center justify-center font-black text-lg shadow-sm shrink-0">
               {currentUser?.displayName ? currentUser.displayName.slice(0, 2).toUpperCase() : <User className="w-6 h-6" />}
             </div>
             <div>
@@ -490,7 +504,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <h3 className="text-sm sm:text-base font-extrabold text-zinc-100 leading-tight">
                   {currentUser?.displayName || 'User'}
                 </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25 whitespace-nowrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/10 text-white border border-white/20 whitespace-nowrap">
                   {getRoleLabel(currentUser?.role)}
                 </span>
               </div>
@@ -593,4 +607,4 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
     </div>
   );
-};
+});

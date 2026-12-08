@@ -177,8 +177,8 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               className={`p-1 sm:p-1.5 bg-transparent border-0 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
                 isMenuOpen
-                  ? 'text-teal-400'
-                  : 'text-zinc-300 hover:text-teal-400'
+                  ? 'text-white'
+                  : 'text-zinc-300 hover:text-white'
               }`}
               title={t('Menu', 'মেনু')}
               aria-label={t('Menu', 'মেনু')}
@@ -217,15 +217,15 @@ export const Header: React.FC<HeaderProps> = ({
                           }}
                           className={`w-full min-h-[40px] px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
                             isActive
-                              ? 'bg-[#0D9488] text-white font-bold'
-                              : 'text-zinc-200 hover:bg-white/[0.06] hover:text-teal-300'
+                              ? 'bg-white text-zinc-950 font-bold shadow-sm'
+                              : 'text-zinc-200 hover:bg-white/[0.06] hover:text-white'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-teal-400'}`} />
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
                             <span>{item.label}</span>
                           </div>
-                          {isActive && <Check className="w-3.5 h-3.5 text-white" />}
+                          {isActive && <Check className="w-3.5 h-3.5 text-zinc-950" />}
                         </button>
                       );
                     })}

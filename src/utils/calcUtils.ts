@@ -1,3 +1,14 @@
+const MAX_EXPR_CACHE = 1500;
+const exprEvalCache = new Map<string, number>();
+
+function setExprCache(key: string, val: number) {
+  if (exprEvalCache.size >= MAX_EXPR_CACHE) {
+    const firstKey = exprEvalCache.keys().next().value;
+    if (firstKey !== undefined) exprEvalCache.delete(firstKey);
+  }
+  exprEvalCache.set(key, val);
+}
+
 /**
  * Evaluates mathematical expressions safely (e.g. "500+250", "100*2+50", "৫০০+২০০", "1,000")
  * Supports standard arithmetic +, -, *, / and Bengali numerals
@@ -5,6 +16,9 @@
 export function evaluateExpression(expr: string | number): number {
   if (typeof expr === 'number') return isNaN(expr) ? 0 : expr;
   if (!expr) return 0;
+
+  const cached = exprEvalCache.get(expr);
+  if (cached !== undefined) return cached;
 
   // Convert Bengali numerals to ASCII numerals
   const bnDigits = '০১২৩৪৫৬৭৮৯';
@@ -15,12 +29,17 @@ export function evaluateExpression(expr: string | number): number {
 
   // Clean expression: allow only numbers, +, -, *, /, .
   const sanitized = str.replace(/[^0-9+\-*/.]/g, '');
-  if (!sanitized) return 0;
+  if (!sanitized) {
+    setExprCache(expr, 0);
+    return 0;
+  }
 
   try {
     // If it's a simple number (even negative)
     if (/^-?\d+(?:\.\d+)?$/.test(sanitized)) {
-      return parseFloat(sanitized) || 0;
+      const n = parseFloat(sanitized) || 0;
+      setExprCache(expr, n);
+      return n;
     }
 
     // Split into tokens: numbers and operators, keeping leading negative sign if present
@@ -91,7 +110,9 @@ export function evaluateExpression(expr: string | number): number {
       }
     }
 
-    return isNaN(result) ? 0 : Math.round(result * 100) / 100;
+    const finalRes = isNaN(result) ? 0 : Math.round(result * 100) / 100;
+    setExprCache(expr, finalRes);
+    return finalRes;
   } catch {
     return parseFloat(sanitized) || 0;
   }

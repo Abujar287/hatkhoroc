@@ -112,7 +112,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
         <div className="p-3 sm:p-4 border-b border-white/[0.08] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-300 flex items-center justify-center border border-teal-500/25 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center border border-white/20 shrink-0">
                 <Users className="w-4 h-4" />
               </div>
               <div>
@@ -137,7 +137,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 placeholder={t('Search by name, username, or sheet tab...', 'নাম, ইউজারনেম বা শিট ট্যাব দিয়ে খুঁজুন...')}
-                className="w-full min-h-[38px] pl-9 pr-12 py-1.5 bg-black/30 border border-white/10 rounded-xl text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
+                className="w-full min-h-[38px] pl-9 pr-12 py-1.5 bg-black/30 border border-white/10 rounded-xl text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 font-medium"
               />
               {searchTerm && (
                 <button 
@@ -153,7 +153,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenCreateUserModal}
-              className="px-3 py-1.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0"
+              className="px-3 py-1.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-bold shadow-sm flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="text-[11px] hidden sm:inline">{t('Add User', 'নতুন ইউজার')}</span>
@@ -244,13 +244,13 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                   <tr 
                     key={u.username}
                     className={`transition-colors hover:bg-white/[0.04] ${
-                      isCurrent ? 'bg-teal-500/10' : ''
+                      isCurrent ? 'bg-white/[0.06]' : ''
                     }`}
                   >
                     {/* 1. Full Name (Compact Font & Spacing) */}
                     <td className="py-1.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-teal-500/15 border border-teal-500/25 flex items-center justify-center font-bold text-xs text-teal-300 shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center font-bold text-xs text-white shrink-0">
                           {u.displayName ? u.displayName.charAt(0).toUpperCase() : u.username.charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -259,7 +259,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                               {u.displayName || u.username}
                             </span>
                             {isCurrent && (
-                              <span className="px-1 py-0.2 rounded text-[8px] font-black uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                              <span className="px-1 py-0.2 rounded text-[8px] font-black uppercase bg-white/15 text-white border border-white/25">
                                 {t('YOU', 'আপনি')}
                               </span>
                             )}
@@ -273,12 +273,12 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                               disabled={isMainAdmin}
                               className={`inline-flex items-center gap-1 text-[9px] font-semibold ${
                                 u.isActive !== false 
-                                  ? 'text-emerald-400 hover:text-emerald-300' 
+                                  ? 'text-white hover:text-zinc-200' 
                                   : 'text-rose-400 hover:text-rose-300'
                               } ${isMainAdmin ? 'cursor-default' : 'cursor-pointer hover:underline'}`}
                               title={isMainAdmin ? 'Super Admin cannot be deactivated' : 'Click to toggle Active / Inactive'}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${u.isActive !== false ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                              <span className={`w-1.5 h-1.5 rounded-full ${u.isActive !== false ? 'bg-white' : 'bg-rose-400'}`} />
                               <span>{u.isActive !== false ? t('Active', 'সক্রিয়') : t('Inactive', 'নিষ্ক্রিয়')}</span>
                             </button>
                           </div>
@@ -287,13 +287,13 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                     </td>
 
                     {/* 2. username */}
-                    <td className="py-1.5 px-2.5 font-mono font-bold text-[11px] sm:text-xs text-teal-300 whitespace-nowrap">
+                    <td className="py-1.5 px-2.5 font-mono font-bold text-[11px] sm:text-xs text-zinc-200 whitespace-nowrap">
                       <span>@{u.username}</span>
                     </td>
 
                     {/* 3. records count column */}
                     <td className="py-1.5 px-2.5 whitespace-nowrap">
-                      <span className="text-emerald-400 font-mono text-[11px] font-bold tabular-nums">
+                      <span className="text-white font-mono text-[11px] font-bold tabular-nums">
                         {recordVal}
                       </span>
                     </td>
@@ -339,7 +339,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onOpenEditUserModal(u)}
-                        className="w-7 h-7 mx-auto rounded-lg bg-teal-500/15 hover:bg-[#0D9488] text-teal-300 hover:text-white border border-teal-500/25 flex items-center justify-center transition-all active:scale-95 cursor-pointer group"
+                        className="w-7 h-7 mx-auto rounded-lg bg-white/10 hover:bg-white text-zinc-200 hover:text-zinc-950 border border-white/20 flex items-center justify-center transition-all active:scale-95 cursor-pointer group"
                         title={t('Edit user details', 'ইউজার তথ্য এডিট')}
                         aria-label="Edit"
                       >
@@ -388,16 +388,16 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
         <div className="p-2.5 sm:p-3 bg-white/[0.04] border-t border-white/[0.08] flex items-center justify-between flex-wrap gap-2 text-[10px] text-zinc-400">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <Layers className="w-3 h-3 text-teal-400" />
+              <Layers className="w-3 h-3 text-white" />
               <span>
                 {t('Total Accounts:', 'মোট অ্যাকাউন্ট:')} <strong className="text-zinc-100">{filteredUsers.length}</strong>
               </span>
             </div>
             <span>•</span>
             <div className="flex items-center gap-1">
-              <FileText className="w-3 h-3 text-emerald-400" />
+              <FileText className="w-3 h-3 text-white" />
               <span>
-                {t('Total Synced Records:', 'মোট সিঙ্ক হওয়া এন্ট্রি রেকর্ড:')} <strong className="text-emerald-300 font-mono font-bold">{totalRecords}</strong>
+                {t('Total Synced Records:', 'মোট সিঙ্ক হওয়া এন্ট্রি রেকর্ড:')} <strong className="text-white font-mono font-bold">{totalRecords}</strong>
               </span>
             </div>
           </div>
