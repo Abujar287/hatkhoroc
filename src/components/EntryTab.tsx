@@ -526,7 +526,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
         </motion.div>
       </div>
 
-      {/* 4. Compact Calculator Bottom Sheet Modal via ModalPortal */}
+      {/* 4. Centered Calculator Modal via ModalPortal */}
       <AnimatePresence>
         {isCalculatorOpen && (
           <ModalPortal>
@@ -536,15 +536,15 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
-              className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center z-[999999] p-0 sm:p-4 select-none"
+              className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-[999999] p-3 sm:p-4 select-none"
               onClick={() => setIsCalculatorOpen(false)}
             >
               <motion.div
-                initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                initial={{ opacity: 0, y: 8, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 20, scale: 0.98 }}
+                exit={{ opacity: 0, y: 8, scale: 0.95 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="relative bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md md:max-w-lg rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 border-t sm:border border-teal-800/90 shadow-2xl space-y-3 overflow-hidden z-10 max-h-[92vh] overflow-y-auto overscroll-contain"
+                className="relative bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md md:max-w-lg rounded-2xl p-4 sm:p-5 border border-teal-800/90 shadow-2xl space-y-3 overflow-hidden z-10 max-h-[90vh] overflow-y-auto overscroll-contain"
                 onClick={e => e.stopPropagation()}
               >
               {/* Header: Category + Date + Close */}
