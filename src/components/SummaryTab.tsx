@@ -392,7 +392,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         key={dateStr}
         type="button"
         onClick={() => onSelectDate(dateStr)}
-        className={`relative min-h-[58px] sm:min-h-[64px] p-0.5 sm:p-1 rounded-xl border transition-colors duration-150 cursor-pointer flex flex-col items-center justify-center gap-0.5 active:scale-95 text-center overflow-hidden min-w-0 ${
+        className={`relative min-h-[58px] sm:min-h-[64px] px-0.5 py-1 sm:p-1.5 rounded-xl border transition-colors duration-150 cursor-pointer flex flex-col items-center justify-center gap-0.5 active:scale-95 text-center min-w-0 ${
           isToday
             ? 'border-2 border-white bg-white/15 text-white shadow-sm'
             : isWithinRange
@@ -404,19 +404,19 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-white" />
         )}
 
-        <span className={`text-[8.5px] min-[380px]:text-[9.5px] sm:text-[11px] font-bold leading-none mb-1 shrink-0 whitespace-nowrap max-w-full tracking-tight ${
+        <span className={`text-[8px] min-[380px]:text-[9px] sm:text-[11px] font-bold leading-none mb-0.5 shrink-0 whitespace-nowrap tracking-tighter sm:tracking-tight ${
           isToday ? 'text-zinc-950 bg-white px-1 sm:px-1.5 py-0.5 rounded-md' : isWithinRange ? 'text-zinc-300' : 'text-zinc-600'
         }`}>
           {customLabel || dateStr.split('-')[2]}
         </span>
 
         {hasExp && (
-          <span className="text-[8.5px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-[#FF6B4A] tabular-nums leading-none whitespace-nowrap max-w-full truncate">
+          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-[#FF6B4A] tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
             -{formatNumberLocale(dayData!.exp, lang)}
           </span>
         )}
         {hasInc && (
-          <span className="text-[8.5px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-white tabular-nums leading-none whitespace-nowrap max-w-full truncate">
+          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-white tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
             +{formatNumberLocale(dayData!.inc, lang)}
           </span>
         )}
@@ -930,9 +930,9 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
       {/* 4. DYNAMIC CALENDAR / RANGE GRID */}
       {globalFilterMode === 'month' && (
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-4 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-2.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
           {/* Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between px-1 sm:px-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <CalendarDays className="w-5 h-5 text-white" />
@@ -967,13 +967,13 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                 className="space-y-3 overflow-hidden"
               >
                 {/* Standard 7-Column (Sun - Sat) Calendar Grid */}
-                <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-[10px] font-bold text-zinc-400 py-0.5">
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-2 text-center text-[10px] font-bold text-zinc-400 py-0.5">
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
                     <span key={d} className="tracking-tight">{d}</span>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                <div className="grid grid-cols-7 gap-0.5 sm:gap-2">
                   {calendarGrid.emptySlots.map((_, idx) => (
                     <div key={`empty-${idx}`} className="min-h-[58px] sm:min-h-[64px]" />
                   ))}
