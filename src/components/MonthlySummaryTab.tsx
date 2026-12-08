@@ -157,17 +157,17 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3.5 sm:space-y-4 pb-16 animate-fadeIn px-0.5 sm:px-2">
       {/* Header & Totals Strip */}
-      <div className="bg-gradient-to-b from-[#135C57] to-[#0F4F4B] rounded-2xl p-3 sm:p-5 border border-teal-700/50 shadow-md space-y-3">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#093735] border border-teal-700/70 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-500/15 border border-teal-500/25 text-teal-300 flex items-center justify-center shrink-0">
               <CalendarRange className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-[#F0FDFA] tracking-tight truncate">
+              <h2 className="text-sm sm:text-base font-black text-zinc-100 tracking-tight truncate">
                 {t('Monthly Summary', 'মাসিক সারসংক্ষেপ')}
               </h2>
-              <p className="text-[10.5px] sm:text-xs text-teal-300/80 font-medium">
+              <p className="text-[10.5px] sm:text-xs text-zinc-400 font-medium">
                 {monthlyRows.length} {t('months overview', 'টি মাসের হিসাব')}
               </p>
             </div>
@@ -178,7 +178,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
               type="button"
               onClick={onExportZip}
               disabled={isExportingZip}
-              className="min-h-[36px] py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-xs shrink-0"
+              className="min-h-[36px] py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
               title={t('Download Monthly Report (ZIP: PDF + Excel)', 'মাসিক রিপোর্ট ডাউনলোড (ZIP: PDF + Excel)')}
             >
               {isExportingZip ? (
@@ -193,8 +193,8 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
 
         {/* 2 Summary Cards (Income & Expense) */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="bg-[#093735] rounded-xl p-2.5 sm:p-3 border border-emerald-700/50 min-w-0 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase">
+          <div className="bg-emerald-500/10 rounded-xl p-2.5 sm:p-3 border border-emerald-500/25 min-w-0 flex flex-col items-center justify-center text-center">
+            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
               <ArrowUpRight className="w-3 h-3 text-emerald-400 shrink-0" />
               <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
             </div>
@@ -203,12 +203,12 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
             </span>
           </div>
 
-          <div className="bg-[#093735] rounded-xl p-2.5 sm:p-3 border border-[#FF7A59]/40 min-w-0 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase">
-              <ArrowDownLeft className="w-3 h-3 text-[#FF7A59] shrink-0" />
+          <div className="bg-rose-500/10 rounded-xl p-2.5 sm:p-3 border border-rose-500/25 min-w-0 flex flex-col items-center justify-center text-center">
+            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
+              <ArrowDownLeft className="w-3 h-3 text-[#FF6B4A] shrink-0" />
               <span className="truncate">{t('Total Expense', 'মোট খরচ')}</span>
             </div>
-            <span className="text-sm sm:text-base font-black text-[#FF7A59] tabular-nums mt-0.5 block truncate w-full">
+            <span className="text-sm sm:text-base font-black text-[#FF6B4A] tabular-nums mt-0.5 block truncate w-full">
               {formatNumberLocale(grandTotals.expense, lang)}
             </span>
           </div>
@@ -216,14 +216,14 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       </div>
 
       {/* Monthly Summary Table (Auto-fits mobile screen without horizontal scroll) */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
         {monthlyRows.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2">
-            <CalendarRange className="w-8 h-8 text-teal-500/60 mx-auto" />
-            <p className="text-xs font-bold text-teal-200/80">
+            <CalendarRange className="w-8 h-8 text-zinc-500 mx-auto" />
+            <p className="text-xs font-bold text-zinc-300">
               {t('No monthly summary records yet.', 'এখনও কোনো মাসিক হিসাব পাওয়া যায়নি।')}
             </p>
-            <p className="text-[11px] text-teal-300/60">
+            <p className="text-[11px] text-zinc-500">
               {t('Add transactions or configure Month Mappings to view your monthly breakdown.', 'মাসিক হিসাব দেখতে এন্ট্রি যোগ করুন অথবা মাস ম্যাপিং সেট করুন।')}
             </p>
           </div>
@@ -231,7 +231,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
           <div className="w-full overflow-hidden">
             <table className="w-full text-left border-collapse table-fixed sm:table-auto">
               <thead>
-                <tr className="bg-[#093735] text-teal-300/90 border-b border-teal-800/80">
+                <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
                   <th scope="col" className="py-2.5 px-2 sm:px-4 text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider w-[34%] sm:w-auto">
                     {t('Month', 'মাস')}
                   </th>
@@ -249,28 +249,28 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-teal-800/50 text-[10.5px] sm:text-xs text-[#F0FDFA]">
+              <tbody className="divide-y divide-white/[0.07] text-[10.5px] sm:text-xs text-zinc-100">
                 {monthlyRows.map(row => (
                   <tr
                     key={row.key}
                     onClick={() => onSelectMonth?.(row.monthLabel)}
-                    className={`transition-colors hover:bg-teal-900/40 active:bg-teal-900/60 ${onSelectMonth ? 'cursor-pointer' : ''}`}
+                    className={`transition-colors hover:bg-white/[0.04] active:bg-white/[0.08] ${onSelectMonth ? 'cursor-pointer' : ''}`}
                   >
                     <td className="py-2.5 px-2 sm:px-4 align-middle min-w-0">
-                      <span className="font-extrabold text-[#F0FDFA] block truncate leading-tight">
+                      <span className="font-extrabold text-zinc-100 block truncate leading-tight">
                         {row.monthLabel}
                       </span>
-                      <span className="block sm:hidden text-[8.5px] text-teal-300/75 font-medium truncate leading-tight mt-0.5">
+                      <span className="block sm:hidden text-[8.5px] text-zinc-400 font-medium truncate leading-tight mt-0.5">
                         {row.dateRangeText}
                       </span>
                     </td>
-                    <td className="hidden sm:table-cell py-2.5 px-3 text-[11px] text-teal-200/90 font-medium whitespace-nowrap">
+                    <td className="hidden sm:table-cell py-2.5 px-3 text-[11px] text-zinc-400 font-medium whitespace-nowrap">
                       {row.dateRangeText}
                     </td>
                     <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-emerald-400 tabular-nums align-middle truncate">
                       {formatNumberLocale(row.income, lang)}
                     </td>
-                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-[#FF7A59] tabular-nums align-middle truncate">
+                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-[#FF6B4A] tabular-nums align-middle truncate">
                       {formatNumberLocale(row.expense, lang)}
                     </td>
                     <td

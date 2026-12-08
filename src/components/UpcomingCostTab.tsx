@@ -248,24 +248,24 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
       {/* Summary Statistics Card: Total Due, Due Today, Due Count in 1 Row */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
-          <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+          <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Total Due
           </span>
           <span className="text-xs sm:text-base font-black text-amber-300 tabular-nums truncate w-full mt-0.5">
             {formatNumberLocale(stats.totalPendingAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
-          <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-rose-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+          <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Due Today
           </span>
-          <span className="text-xs sm:text-base font-black text-[#FF7A59] tabular-nums truncate w-full mt-0.5">
+          <span className="text-xs sm:text-base font-black text-[#FF6B4A] tabular-nums truncate w-full mt-0.5">
             {formatNumberLocale(stats.dueTodayOrOverdueAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#0F4F4B] p-2.5 sm:p-3 rounded-2xl border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center">
-          <span className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/80 uppercase tracking-tight truncate w-full">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-emerald-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+          <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Due Count
           </span>
           <span className="text-xs sm:text-base font-black text-emerald-400 tabular-nums truncate w-full mt-0.5">
@@ -275,21 +275,21 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
       </div>
 
       {/* Single Row: Search Task | All Category | Add Task */}
-      <div className="bg-[#0F4F4B] p-2 rounded-xl border border-teal-800/80 flex items-center gap-1.5 sm:gap-2 shadow-xs">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2 rounded-xl border border-white/[0.09] flex items-center gap-1.5 sm:gap-2 shadow-lg shadow-black/25">
         <div className="relative flex-1 min-w-0">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search task..."
-            className="w-full min-h-[36px] pl-8 pr-6 py-1 text-[11px] sm:text-xs bg-white text-slate-900 rounded-xl border border-teal-700/60 focus:outline-none placeholder:text-slate-400 font-medium"
+            className="w-full min-h-[36px] pl-8 pr-6 py-1 text-[11px] sm:text-xs bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 placeholder:text-zinc-500 font-medium"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -299,7 +299,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
         <select
           value={selectedCategory}
           onChange={e => setSelectedCategory(e.target.value)}
-          className="w-[100px] sm:w-[140px] min-h-[36px] px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs bg-white text-slate-900 rounded-xl border border-teal-700/60 font-semibold focus:outline-none shrink-0 cursor-pointer truncate"
+          className="w-[100px] sm:w-[140px] min-h-[36px] px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs bg-black/30 text-zinc-100 rounded-xl border border-white/10 font-semibold focus:outline-none focus:bg-black/45 focus:border-teal-400 shrink-0 cursor-pointer truncate"
         >
           <option value="all">All Category</option>
           {categories.map(cat => (
@@ -310,7 +310,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
         <button
           type="button"
           onClick={() => openFormModal()}
-          className="min-h-[36px] flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-teal-950 font-black text-[11px] sm:text-xs transition-all shadow-sm active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-h-[36px] flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white font-black text-[11px] sm:text-xs transition-all shadow-sm active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Plus className="w-3.5 h-3.5 stroke-[3]" />
           <span>Add Task</span>
@@ -319,23 +319,23 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
       {/* MOBILE-FIT TASK TABLE (Task name | Category | Target Date time | Amount) */}
       {filteredTasks.length === 0 ? (
-        <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 p-6 text-center flex flex-col items-center justify-center my-2">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] p-6 text-center flex flex-col items-center justify-center my-2 shadow-lg shadow-black/25">
           <Clock className="w-6 h-6 text-teal-400 mb-2" />
-          <p className="text-xs font-bold text-teal-100">No task reminders found</p>
+          <p className="text-xs font-bold text-zinc-300">No task reminders found</p>
           <button
             type="button"
             onClick={() => openFormModal()}
-            className="mt-3 px-3 py-1.5 bg-teal-500 text-teal-950 font-bold text-xs rounded-lg shadow-sm cursor-pointer"
+            className="mt-3 px-3 py-1.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white font-bold text-xs rounded-lg shadow-sm cursor-pointer"
           >
             + Add Task
           </button>
         </div>
       ) : (
-        <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 overflow-hidden shadow-md">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] overflow-hidden shadow-lg shadow-black/25">
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#093735] text-teal-300/90 border-b border-teal-800/80">
-                <th scope="col" className="w-[32%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
+              <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
+                <th scope="col" className="w-[32%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]">
                   Task name
                 </th>
                 <th scope="col" className="w-[22%] py-2 px-1.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider">
@@ -349,7 +349,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
+            <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
               {filteredTasks.map(task => {
                 const isDone = task.status === 'completed' || task.status === 'paid';
                 const isOverdue = !isDone && task.dueDate < todayStr;
@@ -362,16 +362,16 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     onClick={() => setSelectedTaskForAction(task)}
                     className={`cursor-pointer transition-colors ${
                       isDone
-                        ? 'bg-[#093735]/70 opacity-75 hover:bg-teal-950/60'
+                        ? 'bg-white/[0.02] opacity-60 hover:bg-white/[0.05]'
                         : isDueNow
-                        ? 'bg-[#361A17] hover:bg-[#44211D]'
-                        : 'hover:bg-teal-900/30'
+                        ? 'bg-rose-500/10 hover:bg-rose-500/15'
+                        : 'hover:bg-white/[0.04]'
                     }`}
                   >
                     {/* 1. Task name */}
-                    <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60">
+                    <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08]">
                       <span className={`font-bold text-[10px] sm:text-xs leading-tight break-words block ${
-                        isDone ? 'line-through text-slate-400' : 'text-[#F0FDFA]'
+                        isDone ? 'line-through text-zinc-500' : 'text-zinc-100'
                       }`}>
                         {task.title}
                       </span>
@@ -380,7 +380,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     {/* 2. Category */}
                     <td className="py-2 px-1.5 sm:px-2.5">
                       <span className={`text-[9.5px] sm:text-[11px] font-medium leading-tight break-words block ${
-                        isDueNow ? 'text-orange-200' : 'text-teal-200'
+                        isDueNow ? 'text-rose-300' : 'text-zinc-400'
                       }`}>
                         {task.category}
                       </span>
@@ -390,7 +390,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     <td className="py-2 px-1.5 sm:px-2.5 tabular-nums">
                       <div className="leading-tight">
                         <span className={`block text-[9.5px] sm:text-[11px] font-semibold ${
-                          isDueNow ? 'text-orange-100' : 'text-teal-100'
+                          isDueNow ? 'text-rose-300' : 'text-zinc-200'
                         }`}>
                           {task.dueDate}
                         </span>
@@ -406,9 +406,9 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     <td className="py-2 px-1.5 sm:px-3 text-right">
                       <span className={`text-[10px] sm:text-xs font-extrabold tabular-nums ${
                         isDone
-                          ? 'text-slate-400'
+                          ? 'text-zinc-500'
                           : isDueNow
-                          ? 'text-[#FF7A59]'
+                          ? 'text-[#FF6B4A]'
                           : 'text-amber-300'
                       }`}>
                         {task.amount.toLocaleString()}
@@ -431,7 +431,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
             onClick={() => setSelectedTaskForAction(null)}
           >
             <motion.div
@@ -439,54 +439,54 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-xs sm:max-w-sm rounded-2xl shadow-2xl border border-teal-700/80 overflow-hidden"
+              className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-xs sm:max-w-sm rounded-2xl shadow-2xl shadow-black/60 border border-white/10 overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
-              <div className="px-4 py-3 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <BellRing className="w-4 h-4 text-teal-300 shrink-0" />
-                  <h3 className="text-xs sm:text-sm font-bold text-[#F0FDFA] truncate">
+                  <BellRing className="w-4 h-4 text-teal-400 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-bold text-zinc-100 truncate">
                     {selectedTaskForAction.title}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedTaskForAction(null)}
-                  className="w-7 h-7 rounded-full bg-[#0F4F4B] text-teal-300 hover:text-white flex items-center justify-center cursor-pointer border border-teal-700/60 shrink-0"
+                  className="w-7 h-7 rounded-full bg-white/[0.06] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.12] flex items-center justify-center cursor-pointer border border-white/10 shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="p-4 space-y-3 text-xs">
-                <div className="bg-[#093735] rounded-xl p-3 border border-teal-800/70 space-y-1.5">
+                <div className="bg-white/[0.04] rounded-xl p-3 border border-white/[0.08] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-teal-300/80">Category</span>
-                    <span className="font-bold text-teal-100">{selectedTaskForAction.category}</span>
+                    <span className="text-zinc-400">Category</span>
+                    <span className="font-bold text-zinc-100">{selectedTaskForAction.category}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-teal-300/80">Target Date & Time</span>
+                    <span className="text-zinc-400">Target Date & Time</span>
                     <span className="font-semibold text-amber-300 tabular-nums">
                       {selectedTaskForAction.dueDate}
                       {selectedTaskForAction.dueTime ? ` (${formatTime12h(selectedTaskForAction.dueTime)})` : ''}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-teal-300/80">Amount</span>
-                    <span className="font-black text-sm text-[#FF7A59] tabular-nums">
+                    <span className="text-zinc-400">Amount</span>
+                    <span className="font-black text-sm text-[#FF6B4A] tabular-nums">
                       {selectedTaskForAction.amount.toLocaleString()}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-teal-300/80">Status</span>
-                    <span className="font-bold text-emerald-300">
+                    <span className="text-zinc-400">Status</span>
+                    <span className="font-bold text-emerald-400">
                       {selectedTaskForAction.status === 'completed' || selectedTaskForAction.status === 'paid'
                         ? 'Paid'
                         : getDaysDifferenceText(selectedTaskForAction.dueDate)}
                     </span>
                   </div>
                   {selectedTaskForAction.notes && (
-                    <div className="pt-1.5 border-t border-teal-800/60 text-teal-200/90 text-[11px]">
+                    <div className="pt-1.5 border-t border-white/[0.08] text-zinc-400 text-[11px]">
                       {selectedTaskForAction.notes}
                     </div>
                   )}
@@ -501,7 +501,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                         setSelectedTaskForAction(null);
                         onConvertTaskToExpense(tObj);
                       }}
-                      className="py-2 px-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-teal-950 font-black text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                      className="py-2 px-2 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white font-black text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                     >
                       <Zap className="w-3.5 h-3.5" />
                       <span>Pay Now</span>
@@ -514,7 +514,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                         setSelectedTaskForAction(null);
                         onUpdateTask({ ...tObj, status: 'pending' });
                       }}
-                      className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-200 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                      className="py-2 px-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Unpaid</span>
@@ -528,7 +528,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                       setSelectedTaskForAction(null);
                       openFormModal(tObj);
                     }}
-                    className="py-2 px-2 rounded-xl bg-[#093735] hover:bg-teal-900 text-teal-100 border border-teal-700/80 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                    className="py-2 px-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 border border-white/10 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -541,7 +541,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                       setSelectedTaskForAction(null);
                       setTaskToDelete(tObj);
                     }}
-                    className="py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                    className="py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>
@@ -564,7 +564,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={() => setShowAddModal(false)}
-            className="fixed inset-0 z-[999999] flex items-center justify-center p-3 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 z-[999999] flex items-center justify-center p-3 bg-black/65 backdrop-blur-sm"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -572,21 +572,21 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               onClick={e => e.stopPropagation()}
-              className="bg-[#0F4F4B] border border-teal-700/80 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 border border-white/10 rounded-2xl shadow-2xl shadow-black/60 w-full max-w-md overflow-hidden"
             >
             
             {/* Modal Header */}
-            <div className="px-5 py-4 bg-teal-900/90 border-b border-teal-800 flex items-center justify-between text-white">
+            <div className="px-5 py-4 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between text-zinc-100">
               <div className="flex items-center gap-2">
-                <BellRing className="w-5 h-5 text-teal-300" />
-                <h2 className="text-base font-bold text-[#F0FDFA]">
+                <BellRing className="w-5 h-5 text-teal-400" />
+                <h2 className="text-base font-bold text-zinc-100">
                   {editingTask ? t('Edit Task Reminder', 'টাস্ক এডিট করুন') : t('Add Cost Task', 'নতুন খরচের টাস্ক')}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="p-1 rounded-lg hover:bg-teal-800 text-teal-200 transition-all"
+                className="p-1 rounded-lg hover:bg-white/[0.1] text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -595,7 +595,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             {/* Modal Body */}
             <form onSubmit={handleFormSubmit} className="p-4 space-y-3.5 max-h-[80vh] overflow-y-auto">
               <div>
-                <label className="block text-xs font-bold text-teal-200 mb-1">
+                <label className="block text-xs font-bold text-zinc-300 mb-1">
                   Task Name *
                 </label>
                 <input
@@ -604,13 +604,13 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                   value={title}
                   onChange={e => setTitle(e.target.value)}
                   placeholder="e.g., Electricity Bill, Rent"
-                  className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                  className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 placeholder:text-zinc-500 font-medium"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Amount *
                   </label>
                   <input
@@ -620,18 +620,18 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     value={amount}
                     onChange={e => setAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-bold"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 placeholder:text-zinc-500 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Category
                   </label>
                   <select
                     value={category}
                     onChange={e => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
                   >
                     {categories.map(cat => (
                       <option key={cat} value={cat}>{cat}</option>
@@ -642,7 +642,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Target Date *
                   </label>
                   <input
@@ -650,32 +650,32 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     required
                     value={dueDate}
                     onChange={e => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Alarm Time
                   </label>
                   <input
                     type="time"
                     value={dueTime}
                     onChange={e => setDueTime(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Priority
                   </label>
                   <select
                     value={priority}
                     onChange={e => setPriority(e.target.value as any)}
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
                   >
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
@@ -684,13 +684,13 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-teal-200 mb-1">
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">
                     Remind Before
                   </label>
                   <select
                     value={reminderDaysBefore}
                     onChange={e => setReminderDaysBefore(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 font-medium"
                   >
                     <option value={0}>Same day</option>
                     <option value={1}>1 Day Before</option>
@@ -704,7 +704,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
 
               <div>
-                <label className="block text-xs font-bold text-teal-200 mb-1">
+                <label className="block text-xs font-bold text-zinc-300 mb-1">
                   Notes (Optional)
                 </label>
                 <input
@@ -712,21 +712,21 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
                   placeholder="Optional details..."
-                  className="w-full px-3 py-2 text-sm bg-white text-slate-900 rounded-xl border border-teal-600 focus:outline-none font-medium"
+                  className="w-full px-3 py-2 text-sm bg-black/30 text-zinc-100 rounded-xl border border-white/10 focus:outline-none focus:bg-black/45 focus:border-teal-400 placeholder:text-zinc-500 font-medium"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-teal-800">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-3 py-2 rounded-xl bg-teal-950 text-teal-200 text-xs font-semibold border border-teal-800"
+                  className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 text-xs font-semibold border border-white/10 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-teal-500 text-teal-950 text-xs font-bold shadow-md"
+                  className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white text-xs font-bold shadow-md cursor-pointer"
                 >
                   {editingTask ? 'Update Task' : 'Save Task'}
                 </button>
@@ -748,7 +748,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
             onClick={() => setTaskToDelete(null)}
           >
             <motion.div
@@ -756,15 +756,15 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-[320px] rounded-2xl p-4 shadow-2xl relative border border-teal-800 text-center space-y-3 my-auto"
+              className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-[320px] rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 text-center space-y-3 my-auto"
               onClick={e => e.stopPropagation()}
             >
-              <div className="w-10 h-10 rounded-2xl bg-rose-950/80 text-rose-300 border border-rose-800 flex items-center justify-center mx-auto shadow-md">
+              <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-500/25 flex items-center justify-center mx-auto">
                 <Trash2 className="w-5 h-5" />
               </div>
 
               <div>
-                <h3 className="text-sm font-bold text-[#F0FDFA]">
+                <h3 className="text-sm font-bold text-zinc-100">
                   Delete Task Reminder?
                 </h3>
                 <p className="text-xs text-amber-300 mt-1 font-semibold truncate">
@@ -776,7 +776,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setTaskToDelete(null)}
-                  className="py-2 bg-[#093735] text-teal-200 border border-teal-700 rounded-xl text-xs font-bold"
+                  className="py-2 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -787,7 +787,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     setTaskToDelete(null);
                     showToast('Task deleted', 'info');
                   }}
-                  className="py-2 bg-rose-600 text-white rounded-xl text-xs font-bold shadow-md"
+                  className="py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
                 >
                   Delete
                 </button>

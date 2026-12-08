@@ -169,28 +169,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 animate-fadeIn px-1 sm:px-3">
       {/* 1. MONTH MAPPING (DROPDOWN ACCORDION) */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden transition-all">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden transition-all">
         {/* Accordion Header - Click to expand/collapse */}
         <div
           onClick={() => setIsMonthMappingExpanded(!isMonthMappingExpanded)}
-          className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-teal-900/30 transition-colors select-none"
+          className="p-4 sm:p-5 flex items-center justify-between cursor-pointer hover:bg-white/[0.04] transition-colors select-none"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-teal-900/80 text-emerald-400 flex items-center justify-center border border-teal-700/60 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-300 flex items-center justify-center border border-teal-500/25 shrink-0">
               <Calendar className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-extrabold text-[#F0FDFA] tracking-tight">
+                <h3 className="text-sm font-extrabold text-zinc-100 tracking-tight">
                   Month Mapping
                 </h3>
                 {selectedMonth && (
-                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-teal-900/80 text-emerald-400 border border-teal-700/60">
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25">
                     {selectedMonth}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-teal-300/80 font-medium mt-0.5">
+              <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
                 {isMonthMappingExpanded
                   ? t('Click to collapse options', 'অপশন হাইড করতে ক্লিক করুন')
                   : t('Click to view month ranges & options', 'মাস রেঞ্জ ও অপশন দেখতে ক্লিক করুন')}
@@ -205,13 +205,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 e.stopPropagation();
                 setIsMonthMappingExpanded(!isMonthMappingExpanded);
               }}
-              className="p-2 text-teal-300 hover:text-white bg-teal-900/80 hover:bg-teal-800 rounded-xl transition-all cursor-pointer border border-teal-700/60"
+              className="p-2 text-zinc-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] rounded-xl transition-all cursor-pointer border border-white/10"
               title={isMonthMappingExpanded ? t('Collapse', 'হাইড করুন') : t('Expand', 'দেখুন')}
             >
               {isMonthMappingExpanded ? (
-                <ChevronUp className="w-4 h-4 text-emerald-400" />
+                <ChevronUp className="w-4 h-4 text-teal-400" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-teal-300" />
+                <ChevronDown className="w-4 h-4 text-zinc-400" />
               )}
             </button>
           </div>
@@ -225,12 +225,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="overflow-hidden border-t border-teal-800/80"
+            className="overflow-hidden border-t border-white/[0.08]"
           >
           <div className="p-4 sm:p-5 pt-0 space-y-3.5">
             {/* Top Action Bar inside Accordion: Add Range Button */}
             <div className="flex items-center justify-between pt-3 pb-1">
-              <span className="text-xs font-bold text-teal-300/80 uppercase tracking-wider">
+              <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
                 {t('Month Mappings List', 'মাস ম্যাপিং তালিকা')}
               </span>
               <button
@@ -248,15 +248,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     setIsAddingMapping(true);
                   }
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm ${
                   isAddingMapping
-                    ? 'bg-teal-900/80 hover:bg-teal-800 text-teal-200 border border-teal-700/60'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    ? 'bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10'
+                    : 'bg-[#0D9488] hover:bg-[#14B8A6] text-white'
                 }`}
               >
                 {isAddingMapping ? (
                   <>
-                    <EyeOff className="w-3.5 h-3.5 text-teal-300" />
+                    <EyeOff className="w-3.5 h-3.5 text-zinc-300" />
                     <span>{t('Hide Form', 'হাইড ফর্ম')}</span>
                   </>
                 ) : (
@@ -276,16 +276,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.16 }}
-                className="p-3.5 bg-[#093735] rounded-xl border border-teal-700/70 space-y-3"
+                className="p-3.5 bg-white/[0.04] rounded-xl border border-white/[0.08] space-y-3"
               >
-                <div className="flex items-center justify-between border-b border-teal-800/80 pb-2">
-                  <span className="text-xs font-black text-emerald-400 uppercase tracking-wide">
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                  <span className="text-xs font-black text-teal-300 uppercase tracking-wide">
                     {editingMappingId ? t('Edit Range Mapping', 'রেঞ্জ ম্যপিং এডিট') : t('New Range Mapping', 'নতুন রেঞ্জ ম্যাপিং')}
                   </span>
                   <button
                     type="button"
                     onClick={() => { setIsAddingMapping(false); setEditingMappingId(null); }}
-                    className="text-xs text-teal-400/80 hover:text-white font-bold cursor-pointer"
+                    className="text-xs text-zinc-400 hover:text-zinc-100 font-bold cursor-pointer"
                   >
                     {t('Cancel', 'বাতিল')}
                   </button>
@@ -293,58 +293,58 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div>
-                    <label className="text-[10px] font-bold text-teal-300/80 uppercase block mb-1">Month Label</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">Month Label</label>
                     <input
                       type="text"
                       value={newMappingLabel}
                       onChange={e => setNewMappingLabel(e.target.value)}
                       placeholder="e.g. Oct-2026"
-                      className="w-full bg-white border border-teal-700/70 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-teal-300/80 uppercase block mb-1">Start Date</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">Start Date</label>
                     <input
                       type="date"
                       value={newMappingStart}
                       onChange={e => setNewMappingStart(e.target.value)}
-                      className="w-full bg-white border border-teal-700/70 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-teal-300/80 uppercase block mb-1">End Date</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">End Date</label>
                     <input
                       type="date"
                       value={newMappingEnd}
                       onChange={e => setNewMappingEnd(e.target.value)}
-                      className="w-full bg-white border border-teal-700/70 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-teal-400"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-teal-300/80 uppercase block mb-1">{t('Budget', 'বাজেট')}</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">{t('Budget', 'বাজেট')}</label>
                     <input
                       type="number"
                       value={newMappingBudget}
                       onChange={e => setNewMappingBudget(e.target.value)}
                       placeholder="e.g. 50000"
-                      className="w-full bg-white border border-teal-700/70 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                      className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
                     />
                   </div>
                 </div>
 
                 {mappingError && (
-                  <p className="text-[11px] font-semibold text-rose-300 bg-rose-950/60 border border-rose-800/60 rounded-lg px-2.5 py-1.5">
+                  <p className="text-[11px] font-semibold text-rose-300 bg-rose-500/15 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
                     {mappingError}
                   </p>
                 )}
 
                 <div className="flex items-center justify-between pt-1">
-                  <label className="flex items-center gap-1.5 text-xs font-bold text-teal-200 cursor-pointer select-none">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-300 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={newMappingIsDefault}
                       onChange={e => setNewMappingIsDefault(e.target.checked)}
-                      className="rounded border-teal-700 text-emerald-500 focus:ring-emerald-400"
+                      className="rounded border-white/20 bg-black/30 text-teal-500 focus:ring-teal-500"
                     />
                     <span>{t('Make Default Month', 'ডিফল্ট মাস করুন')}</span>
                   </label>
@@ -352,7 +352,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveOrUpdateMapping}
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs"
+                    className="px-4 py-1.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-sm"
                   >
                     {t('Save Range', 'সংরক্ষণ করুন')}
                   </button>
@@ -364,7 +364,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {/* List of Mappings (Filtered to previous 1 + current + next 2 months) */}
             <div className="space-y-2">
               {visibleMonthMappings.length === 0 ? (
-                <div className="py-4 text-center text-xs text-teal-300/60 italic">
+                <div className="py-4 text-center text-xs text-zinc-500 italic">
                   {t('No recent or upcoming month mappings found.', 'সাম্প্রতিক বা আসন্ন কোনো মাস রেঞ্জ যোগ করা হয়নি।')}
                 </div>
               ) : (
@@ -373,26 +373,26 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <div
                       key={m.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
-                        m.isDefault ? 'bg-amber-950/40 border-amber-800/60 shadow-2xs' : 'bg-[#093735] hover:bg-teal-900/40 border-teal-700/70'
+                        m.isDefault ? 'bg-amber-500/10 border-amber-500/25' : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08]'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-black text-[#F0FDFA]">
+                          <span className="text-xs font-black text-zinc-100">
                             {m.label}
                           </span>
                           {m.isDefault && (
-                            <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-amber-900/80 text-amber-300 border border-amber-700/80 flex items-center gap-1">
+                            <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                               ⭐ Default
                             </span>
                           )}
                           {m.budget !== undefined && Number(m.budget) > 0 && (
-                            <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 font-mono">
+                            <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-mono">
                               {formatNumberLocale(Number(m.budget), lang)}
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-teal-300/80 font-mono font-medium block mt-0.5">
+                        <span className="text-[11px] text-zinc-400 font-mono font-medium block mt-0.5">
                           {m.startDate} ~ {m.endDate}
                         </span>
                       </div>
@@ -402,7 +402,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onSetDefaultMonth(m.label)}
-                            className="px-2.5 py-1 text-[11px] font-bold text-amber-300 bg-amber-950/80 hover:bg-amber-900/80 rounded-lg border border-amber-800/60 cursor-pointer transition-all active:scale-95 shadow-2xs"
+                            className="px-2.5 py-1 text-[11px] font-bold text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 rounded-lg border border-amber-500/25 cursor-pointer transition-all active:scale-95"
                           >
                             {t('Make Default', 'ডিফল্ট করুন')}
                           </button>
@@ -410,7 +410,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleStartEditMapping(m)}
-                          className="p-1.5 text-teal-200 hover:text-white bg-teal-900/80 border border-teal-700/60 rounded-lg cursor-pointer hover:bg-teal-800 transition-colors shadow-2xs"
+                          className="p-1.5 text-zinc-300 hover:text-white bg-white/[0.06] border border-white/10 rounded-lg cursor-pointer hover:bg-white/[0.12] transition-colors"
                           title={t('Edit', 'এডিট')}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -418,7 +418,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onDeleteMonthMapping(m.id)}
-                          className="p-1.5 text-rose-300 hover:text-white bg-rose-950/60 border border-rose-800/60 rounded-lg cursor-pointer hover:bg-rose-900/60 transition-colors shadow-2xs"
+                          className="p-1.5 text-rose-400 hover:text-white bg-rose-500/15 border border-rose-500/25 rounded-lg cursor-pointer hover:bg-rose-600 transition-colors"
                           title={t('Remove', 'মুছুন')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -429,7 +429,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 })
               )}
               {hiddenMappingsCount > 0 && (
-                <p className="text-[10.5px] text-teal-300/60 text-center pt-1 font-medium">
+                <p className="text-[10.5px] text-zinc-400 text-center pt-1 font-medium">
                   {t(
                     `${hiddenMappingsCount} older/other month mapping(s) safely stored in Sheet`,
                     `অন্যান্য ${formatNumberLocale(hiddenMappingsCount, lang)}টি মাস শিটে সংরক্ষিত আছে`
@@ -444,17 +444,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       {/* 2. ACTIONS & TOOLS (SCRIPT, UPDATE) */}
-      <div className="bg-[#0F4F4B] rounded-2xl p-3 sm:p-4 border border-teal-800/80 shadow-sm space-y-0">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-white/[0.09] shadow-lg shadow-black/25 space-y-0">
         <div className={`grid ${(currentUser?.username === 'abujar287' || currentUser?.role === 'super_admin') ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
           {/* 1. Google Apps Script */}
           {(currentUser?.username === 'abujar287' || currentUser?.role === 'super_admin') && (
             <button
               type="button"
               onClick={() => setShowAppsScriptModal(true)}
-              className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
+              className="min-h-[44px] py-2.5 px-2.5 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 rounded-xl text-xs font-bold border border-white/10 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
               title={t('Apps Script Code', 'গুগল স্ক্রিপ্ট কোড')}
             >
-              <FileSpreadsheet className="w-4 h-4 text-amber-300 shrink-0" />
+              <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="truncate">{t('Script', 'Script')}</span>
             </button>
           )}
@@ -464,10 +464,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             type="button"
             onClick={onCheckForUpdates}
             disabled={isCheckingUpdates}
-            className="min-h-[44px] py-2.5 px-2.5 bg-[#093735] hover:bg-teal-900/80 disabled:opacity-70 text-[#F0FDFA] rounded-xl text-xs font-bold border border-teal-700/70 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
+            className="min-h-[44px] py-2.5 px-2.5 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-70 text-zinc-200 rounded-xl text-xs font-bold border border-white/10 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-colors"
             title={t('Check for App Updates from GitHub', 'GitHub থেকে অ্যাপ আপডেট চেক করুন')}
           >
-            <RefreshCw className={`w-4 h-4 text-teal-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-teal-400 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
             <span className="truncate">
               {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
             </span>
@@ -478,28 +478,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
 
       {/* 3. ACTIVE PROFILE OVERVIEW */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-sm overflow-hidden">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
         {/* Active Profile Info Header */}
         <div className="p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 border border-emerald-400/60 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#0D9488] to-teal-700 border border-teal-400/30 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
               {currentUser?.displayName ? currentUser.displayName.slice(0, 2).toUpperCase() : <User className="w-6 h-6" />}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-extrabold text-[#F0FDFA] leading-tight">
+                <h3 className="text-sm sm:text-base font-extrabold text-zinc-100 leading-tight">
                   {currentUser?.displayName || 'User'}
                 </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-900/80 text-emerald-400 border border-teal-700/60 whitespace-nowrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25 whitespace-nowrap">
                   {getRoleLabel(currentUser?.role)}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-teal-300/80 mt-0.5">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400 mt-0.5">
                 <span>@{currentUser?.username || 'user'}</span>
                 {currentUser?.sheetTab && (
                   <>
                     <span>·</span>
-                    <span className="text-teal-200 font-mono text-[11px]">Tab: {currentUser.sheetTab}</span>
+                    <span className="text-zinc-300 font-mono text-[11px]">Tab: {currentUser.sheetTab}</span>
                   </>
                 )}
               </div>
@@ -510,10 +510,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
       {/* Small Clean Version Footer */}
       <div className="pt-3 pb-6 text-center select-none space-y-0.5">
-        <p className="text-xs font-bold text-teal-300/80 tracking-wide font-mono">
+        <p className="text-xs font-bold text-zinc-400 tracking-wide font-mono">
           হাত খরচ - {currentAppVersion} {appLastUpdateTime || currentAppUpdateTime}
         </p>
-        <p className="text-[10px] text-teal-400/50">
+        <p className="text-[10px] text-zinc-500">
           Smart Personal Expense, Task Reminder & Budget Tracker
         </p>
       </div>

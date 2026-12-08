@@ -197,14 +197,14 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
 
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4 pb-16 animate-fadeIn px-1 sm:px-3">
-      <div className="bg-[#0F4F4B] text-[#F0FDFA] w-full rounded-2xl border border-teal-700/80 shadow-md overflow-hidden">
-        <div className="px-4 py-3 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 w-full rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-4 py-3 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-xs sm:text-sm font-black text-[#F0FDFA] truncate">
+            <h2 className="text-xs sm:text-sm font-black text-zinc-100 truncate">
               Manual Pocket Balance Audit
             </h2>
             {selectedMonth && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-900/80 text-emerald-300 border border-teal-700/60 shrink-0">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/25 shrink-0">
                 {selectedMonth}
               </span>
             )}
@@ -213,7 +213,7 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
           <button
             type="button"
             onClick={handleResetMetrics}
-            className="text-[10px] sm:text-xs font-bold text-teal-200 hover:text-white flex items-center gap-1 cursor-pointer px-2.5 py-1.5 rounded-lg bg-[#0F4F4B] hover:bg-teal-800/80 border border-teal-700/60 transition-colors active:scale-95 shrink-0"
+            className="text-[10px] sm:text-xs font-bold text-zinc-200 hover:text-white flex items-center gap-1 cursor-pointer px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition-colors active:scale-95 shrink-0"
             title={t('Reset', 'রিসেট')}
           >
             <RotateCcw className="w-3 h-3" />
@@ -223,10 +223,10 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
+            <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
               <th
                 scope="col"
-                className="w-[52%] py-2 px-3.5 sm:px-4 text-[10px] sm:text-[11px] font-black uppercase tracking-wider border-r border-teal-800/60"
+                className="w-[52%] py-2 px-3.5 sm:px-4 text-[10px] sm:text-[11px] font-black uppercase tracking-wider border-r border-white/[0.08]"
               >
                 Source
               </th>
@@ -238,7 +238,7 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-teal-800/50 text-xs sm:text-sm text-[#F0FDFA]">
+          <tbody className="divide-y divide-white/[0.07] text-xs sm:text-sm text-zinc-100">
             {[
               { key: 'cityBank' as const, label: 'Bank' },
               { key: 'bkash' as const, label: 'Bkash' },
@@ -246,8 +246,8 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
               { key: 'cash' as const, label: 'Cash' },
               { key: 'moneyBag' as const, label: 'Wallet' }
             ].map(row => (
-              <tr key={row.key} className="hover:bg-teal-900/30 transition-colors">
-                <td className="py-2.5 px-3.5 sm:px-4 border-r border-teal-800/60 font-semibold text-[#F0FDFA]">
+              <tr key={row.key} className="hover:bg-white/[0.04] transition-colors">
+                <td className="py-2.5 px-3.5 sm:px-4 border-r border-white/[0.08] font-semibold text-zinc-200">
                   {row.label}
                 </td>
                 <td className="py-1.5 px-3 sm:px-4 text-right">
@@ -258,31 +258,31 @@ export const PocketAuditTab: React.FC<PocketAuditTabProps> = React.memo(({
                     value={metrics[row.key]}
                     onChange={e => updateMetric(row.key, e.target.value)}
                     placeholder="0"
-                    className="w-full h-9 text-right font-mono font-bold px-2.5 bg-white border border-teal-700/70 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 text-xs sm:text-sm tabular-nums"
+                    className="w-full h-9 text-right font-mono font-bold px-2.5 bg-black/30 border border-white/10 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 text-xs sm:text-sm tabular-nums"
                   />
                 </td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-xs sm:text-sm font-extrabold">
-              <td className="py-2.5 px-3.5 sm:px-4 border-r border-teal-800/60 text-teal-200">
+            <tr className="bg-white/[0.04] border-t-2 border-white/10 text-xs sm:text-sm font-extrabold">
+              <td className="py-2.5 px-3.5 sm:px-4 border-r border-white/[0.08] text-zinc-400">
                 Pocket In Total:
               </td>
-              <td className="py-2.5 px-3.5 sm:px-4 text-right font-mono text-[#F0FDFA] tabular-nums">
+              <td className="py-2.5 px-3.5 sm:px-4 text-right font-mono text-zinc-100 tabular-nums">
                 {formatNumberLocale(totalMatricsAmount, lang)}
               </td>
             </tr>
-            <tr className="bg-[#093735] border-t border-teal-800/60 text-xs sm:text-sm font-extrabold">
-              <td className="py-2.5 px-3.5 sm:px-4 border-r border-teal-800/60 text-teal-200">
+            <tr className="bg-white/[0.04] border-t border-white/[0.08] text-xs sm:text-sm font-extrabold">
+              <td className="py-2.5 px-3.5 sm:px-4 border-r border-white/[0.08] text-zinc-400">
                 Apps Balance
               </td>
-              <td className="py-2.5 px-3.5 sm:px-4 text-right font-mono text-[#F0FDFA] tabular-nums">
+              <td className="py-2.5 px-3.5 sm:px-4 text-right font-mono text-zinc-100 tabular-nums">
                 {formatNumberLocale(activeMonthlyBalance, lang)}
               </td>
             </tr>
-            <tr className="bg-[#062B29] border-t border-teal-700/80 text-xs sm:text-sm font-black">
-              <td className="py-3 px-3.5 sm:px-4 border-r border-teal-800/60 text-teal-100">
+            <tr className="bg-white/[0.07] border-t border-white/10 text-xs sm:text-sm font-black">
+              <td className="py-3 px-3.5 sm:px-4 border-r border-white/[0.08] text-zinc-200">
                 Difference:
               </td>
               <td

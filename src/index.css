@@ -8,11 +8,12 @@
     padding: 0;
     overflow: hidden;
     -webkit-tap-highlight-color: transparent;
-    color-scheme: light;
+    color-scheme: dark;
   }
   body {
-    background-color: #084542;
-    color: #F0FDFA;
+    background-color: #121417;
+    background-image: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 65%);
+    color: #F4F4F5;
     font-family: 'Plus Jakarta Sans', 'Hind Siliguri', 'Anek Bangla', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -27,16 +28,16 @@
   }
   button, input, select, textarea {
     font-family: inherit;
-    color-scheme: light;
+    color-scheme: dark;
   }
 
   input:not([type="checkbox"]):not([type="radio"]), select, textarea {
-    background-color: #FFFFFF !important;
-    color: #0F172A !important;
+    background-color: rgba(28, 31, 38, 0.85) !important;
+    color: #F4F4F5 !important;
   }
 
   input::placeholder, textarea::placeholder {
-    color: #94A3B8 !important;
+    color: #71717A !important;
   }
 
   /* Universal removal of up/down spinners from number inputs */
@@ -50,27 +51,27 @@
     appearance: textfield !important;
   }
 
-  /* Universal select & option styles for light mode */
+  /* Universal select & option styles for soft dark mode */
   select {
-    color-scheme: light;
-    background-color: #FFFFFF;
-    color: #0F172A;
+    color-scheme: dark;
+    background-color: #1C1F26;
+    color: #F4F4F5;
   }
 
   select option {
-    background-color: #FFFFFF !important;
-    color: #0F172A !important;
+    background-color: #1C1F26 !important;
+    color: #F4F4F5 !important;
   }
 
-  /* Universal light date inputs and calendar picker indicator */
+  /* Universal dark date inputs and calendar picker indicator */
   input[type="date"] {
-    color-scheme: light !important;
-    background-color: #FFFFFF;
-    color: #0F172A !important;
+    color-scheme: dark !important;
+    background-color: rgba(28, 31, 38, 0.85);
+    color: #F4F4F5 !important;
   }
 
   input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: none;
+    filter: invert(0.85);
     cursor: pointer;
     opacity: 0.8;
   }
@@ -81,14 +82,14 @@
 }
 
 .bg-slate-750 {
-  background-color: #FFFFFF !important;
+  background-color: rgba(30, 34, 41, 0.85) !important;
 }
 
 @layer components {
   .calc-key {
-    background: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #E2E8F0;
+    background: rgba(255, 255, 255, 0.06);
+    color: #F4F4F5;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     height: 48px;
     font-size: 16px;
     font-weight: 600;
@@ -98,17 +99,17 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     user-select: none;
   }
   .calc-key:hover {
-    background: #F1F5F9;
-    border-color: #CBD5E1;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.18);
   }
   .calc-key:active {
     transform: scale(0.96);
-    background: #E2E8F0;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    background: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
   }
 }
 
@@ -121,11 +122,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -295,7 +296,7 @@
 
 /* Radiant Financial Contrast Helpers */
 .text-expense {
-  color: #FF7A59 !important;
+  color: #FF6B4A !important;
 }
 
 .text-income {
@@ -303,11 +304,11 @@
 }
 
 .bg-expense {
-  background-color: #FF7A59 !important;
+  background-color: #E04F33 !important;
 }
 
 .border-expense {
-  border-color: rgba(255, 122, 89, 0.4) !important;
+  border-color: rgba(255, 107, 74, 0.35) !important;
 }
 
 /* Animated Glowing Border for Bottom Navigation Buttons */
@@ -334,7 +335,7 @@
 .animated-nav-btn.active {
   padding: 1.5px;
   overflow: hidden;
-  box-shadow: 0 4px 16px -1px rgba(20, 184, 166, 0.4);
+  box-shadow: 0 4px 16px -1px rgba(20, 184, 166, 0.3);
 }
 
 .animated-nav-btn.active::before {
@@ -346,9 +347,9 @@
   height: 230%;
   background: conic-gradient(
     from 0deg,
-    #0D9488 0deg,
-    #14B8A6 90deg,
-    #F0FDFA 180deg,
+    #14B8A6 0deg,
+    #2DD4BF 90deg,
+    #99F6E4 180deg,
     #0D9488 270deg,
     #14B8A6 360deg
   );
@@ -359,8 +360,8 @@
 .animated-nav-inner {
   position: relative;
   z-index: 1;
-  background: linear-gradient(180deg, #165954 0%, #084542 100%);
-  color: #F0FDFA;
+  background: linear-gradient(180deg, #1E2229 0%, #171A20 100%);
+  color: #5EEAD4;
   border-radius: 12.5px;
   width: 100%;
   height: 100%;
@@ -373,15 +374,15 @@
 
 .animated-nav-btn.inactive {
   background: transparent;
-  color: #94A3B8;
+  color: #A1A1AA;
   border: 1px solid transparent;
   padding: 5px 4px;
 }
 
 .animated-nav-btn.inactive:hover {
-  background: rgba(20, 184, 166, 0.08);
-  border-color: rgba(20, 184, 166, 0.25);
-  color: #2DD4BF;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #5EEAD4;
 }
 
 .animated-nav-btn.inactive:active {

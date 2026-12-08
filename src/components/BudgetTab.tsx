@@ -574,11 +574,11 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-5 animate-fadeIn pb-16 px-1 sm:px-3">
       {/* MONTH SELECTOR BAR */}
-      <div className="bg-[#0F4F4B] rounded-2xl p-3.5 sm:p-4 border border-teal-800/80 shadow-sm flex items-center justify-between gap-3">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-white/[0.09] shadow-lg shadow-black/25 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => handleShiftMonth(-1)}
-          className="p-2 sm:p-2.5 rounded-xl bg-teal-900/70 hover:bg-teal-800 text-teal-200 cursor-pointer active:scale-95 transition-all border border-teal-700/60 shrink-0"
+          className="p-2 sm:p-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 cursor-pointer active:scale-95 transition-all border border-white/10 shrink-0"
           title={t('Previous Month', 'পূর্ববর্তী মাস')}
         >
           <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -586,11 +586,11 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
 
         <div className="flex-1 flex flex-col items-center justify-center min-w-0">
           <div className="flex items-center gap-2 max-w-full">
-            <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0" />
+            <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-teal-400 shrink-0" />
             <select
               value={selectedMonth}
               onChange={e => setSelectedMonth(e.target.value)}
-              className="bg-white border border-teal-700/70 rounded-xl px-2.5 py-1 text-xs sm:text-sm font-bold text-slate-900 tracking-wide focus:outline-none cursor-pointer truncate max-w-full"
+              className="bg-black/30 border border-white/10 rounded-xl px-2.5 py-1 text-xs sm:text-sm font-bold text-zinc-100 tracking-wide focus:outline-none focus:bg-black/45 focus:border-teal-400 cursor-pointer truncate max-w-full"
             >
               {monthOptions.map(m => (
                 <option key={m.val} value={m.val}>
@@ -600,7 +600,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
             </select>
           </div>
           {currentMapping && (
-            <span className="text-[10px] sm:text-xs text-teal-300/80 font-mono truncate mt-0.5">
+            <span className="text-[10px] sm:text-xs text-zinc-400 font-mono truncate mt-0.5">
               {currentMapping.startDate} ~ {currentMapping.endDate}
             </span>
           )}
@@ -609,7 +609,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
         <button
           type="button"
           onClick={() => handleShiftMonth(1)}
-          className="p-2 sm:p-2.5 rounded-xl bg-teal-900/70 hover:bg-teal-800 text-teal-200 cursor-pointer active:scale-95 transition-all border border-teal-700/60 shrink-0"
+          className="p-2 sm:p-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 cursor-pointer active:scale-95 transition-all border border-white/10 shrink-0"
           title={t('Next Month', 'পরবর্তী মাস')}
         >
           <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -618,53 +618,53 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
 
       {/* BUDGET OVERVIEW CARDS */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
-        <div className="bg-[#0F4F4B] rounded-2xl p-2.5 sm:p-3.5 border border-teal-800/80 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-teal-300/80 font-semibold block mb-0.5 truncate w-full">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-white/[0.09] shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[10px] sm:text-xs text-zinc-400 font-semibold block mb-0.5 truncate w-full">
             {t('Total Budget', 'মোট বাজেট')}
           </span>
-          <span className="text-sm sm:text-lg font-extrabold text-[#F0FDFA] tabular-nums truncate w-full">
+          <span className="text-sm sm:text-lg font-extrabold text-zinc-100 tabular-nums truncate w-full">
             {formatNumberLocale(totalBudget, lang)}
           </span>
         </div>
 
-        <div className="bg-[#0F4F4B] rounded-2xl p-2.5 sm:p-3.5 border border-[#FF7A59]/40 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-teal-200 font-bold block mb-0.5 truncate w-full">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-rose-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[10px] sm:text-xs text-zinc-300 font-bold block mb-0.5 truncate w-full">
             {t('Total Spent', 'মোট খরচ')}
           </span>
-          <span className="text-sm sm:text-lg font-black text-[#FF7A59] tabular-nums truncate w-full">
+          <span className="text-sm sm:text-lg font-black text-[#FF6B4A] tabular-nums truncate w-full">
             {formatNumberLocale(totalSpent, lang)}
           </span>
         </div>
 
-        <div className="bg-emerald-950/50 rounded-2xl p-2.5 sm:p-3.5 border border-emerald-800/60 shadow-sm flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-emerald-200 font-semibold block mb-0.5 truncate w-full">
+        <div className="bg-emerald-500/10 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-emerald-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[10px] sm:text-xs text-emerald-300 font-semibold block mb-0.5 truncate w-full">
             {t('Remaining', 'অবশিষ্ট')}
           </span>
-          <span className={`text-sm sm:text-lg font-black tabular-nums truncate w-full ${remainingBudget >= 0 ? 'text-[#34D399]' : 'text-[#FF7A59]'}`}>
+          <span className={`text-sm sm:text-lg font-black tabular-nums truncate w-full ${remainingBudget >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`}>
             {remainingBudget >= 0 ? '+' : ''}{formatNumberLocale(remainingBudget, lang)}
           </span>
         </div>
       </div>
 
       {/* CATEGORY-WISE BUDGET TABLE (100% Mobile Fit matching Upcoming 3 Month) */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
-            <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA] truncate">
+            <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-400 shrink-0" />
+            <h3 className="text-[11px] sm:text-sm font-black text-zinc-100 truncate">
               {t('Category Budget', 'ক্যাটাগরি বাজেট')}
             </h3>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {saveStatus === 'saving' && (
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[10px] font-semibold">
+              <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/25 text-amber-300 text-[10px] font-semibold">
                 <div className="w-2 h-2 border-2 border-amber-300/30 border-t-amber-300 rounded-full animate-spin" />
                 <span>{t('Saving...', 'সেভ হচ্ছে...')}</span>
               </div>
             )}
             {saveStatus === 'saved' && (
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-[10px] font-semibold animate-fadeIn">
+              <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 text-[10px] font-semibold animate-fadeIn">
                 <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                 <span>{t('Saved ✓', 'সেভ ✓')}</span>
               </div>
@@ -672,9 +672,9 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => setIsCategoryModalOpen(true)}
-              className="px-2 py-1 bg-teal-800 hover:bg-teal-700 text-teal-100 border border-teal-600/80 rounded-lg text-[10px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+              className="px-2 py-1 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/25 rounded-lg text-[10px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             >
-              <Plus className="w-3 h-3 text-emerald-400" />
+              <Plus className="w-3 h-3 text-teal-400" />
               <span>{t('Category', 'ক্যাটাগরি')}</span>
             </button>
           </div>
@@ -682,13 +682,13 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
 
         {sortedSelectedCategories.length === 0 ? (
           <div className="text-center py-8 px-4 space-y-3">
-            <p className="text-xs text-teal-200/90 font-medium">
+            <p className="text-xs text-zinc-400 font-medium">
               {t('No expense categories found for this month.', 'এই মাসের কোনো খরচের ক্যাটাগরি পাওয়া যায়নি।')}
             </p>
             <button
               type="button"
               onClick={() => setIsCategoryModalOpen(true)}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-all"
+              className="px-4 py-2 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('Select Category', 'ক্যাটাগরি বাছুন')}</span>
@@ -697,10 +697,10 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
         ) : (
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
+              <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
                 <th
                   scope="col"
-                  className="w-[28%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60"
+                  className="w-[28%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]"
                 >
                   {t('Category', 'ক্যাটাগরি')}
                 </th>
@@ -730,7 +730,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
+            <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
               {sortedSelectedCategories.map(catClean => {
                 const budgetVal = getBudgetVal(catClean);
                 const spentVal = getSpendVal(catClean);
@@ -739,11 +739,11 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                 const isOver = budgetVal > 0 && spentVal > budgetVal;
 
                 return (
-                  <tr key={catClean} className="hover:bg-teal-900/30 transition-colors">
-                    <td className="py-1.5 px-1.5 sm:px-3 border-r border-teal-800/60">
+                  <tr key={catClean} className="hover:bg-white/[0.04] transition-colors">
+                    <td className="py-1.5 px-1.5 sm:px-3 border-r border-white/[0.08]">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <CategoryIcon category={catClean} size="xs" className="hidden sm:block text-teal-300/80 shrink-0" />
-                        <span className="font-semibold text-[#F0FDFA] text-[10px] sm:text-xs leading-tight break-words">
+                        <CategoryIcon category={catClean} size="xs" className="hidden sm:block text-zinc-400 shrink-0" />
+                        <span className="font-semibold text-zinc-100 text-[10px] sm:text-xs leading-tight break-words">
                           {cleanCategoryName(catClean, lang)}
                         </span>
                       </div>
@@ -767,21 +767,21 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                           handlePerformSave(latestBudgetsRef.current);
                         }}
                         placeholder="0"
-                        className="w-full h-6 sm:h-7 bg-white border border-teal-700/70 rounded-md px-1 sm:px-1.5 text-right text-[10px] sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 tabular-nums"
+                        className="w-full h-6 sm:h-7 bg-black/30 border border-white/10 rounded-md px-1 sm:px-1.5 text-right text-[10px] sm:text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 tabular-nums"
                       />
                     </td>
 
-                    <td className="py-1.5 px-1 sm:px-2 text-right font-extrabold text-[#FF7A59] tabular-nums truncate">
+                    <td className="py-1.5 px-1 sm:px-2 text-right font-extrabold text-[#FF6B4A] tabular-nums truncate">
                       {formatNumberLocale(spentVal, lang)}
                     </td>
 
                     <td
                       className={`py-1.5 px-1 sm:px-2 text-right font-extrabold tabular-nums truncate ${
                         budgetVal === 0
-                          ? 'text-teal-400/50'
+                          ? 'text-zinc-500'
                           : remainVal >= 0
-                          ? 'text-[#34D399]'
-                          : 'text-[#FF7A59]'
+                          ? 'text-emerald-400'
+                          : 'text-[#FF6B4A]'
                       }`}
                     >
                       {budgetVal > 0 ? (
@@ -799,8 +799,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                         isOver
                           ? 'text-rose-400'
                           : budgetVal > 0
-                          ? 'text-teal-200'
-                          : 'text-teal-400/50'
+                          ? 'text-zinc-300'
+                          : 'text-zinc-500'
                       }`}
                     >
                       {budgetVal > 0 ? `${pct.toFixed(0)}%` : '--%'}
@@ -810,17 +810,17 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
-                <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-[#F0FDFA] leading-tight">
+              <tr className="bg-white/[0.04] border-t-2 border-white/10 text-[10px] sm:text-xs font-black">
+                <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-zinc-100 leading-tight">
                   {t('Total', 'মোট')}
                 </td>
-                <td className="py-2 px-1 sm:px-2 text-right text-[#F0FDFA] tabular-nums">
+                <td className="py-2 px-1 sm:px-2 text-right text-zinc-100 tabular-nums">
                   {formatNumberLocale(totalBudget, lang)}
                 </td>
-                <td className="py-2 px-1 sm:px-2 text-right text-[#FF7A59] tabular-nums">
+                <td className="py-2 px-1 sm:px-2 text-right text-[#FF6B4A] tabular-nums">
                   {formatNumberLocale(totalSpent, lang)}
                 </td>
-                <td className={`py-2 px-1 sm:px-2 text-right tabular-nums ${remainingBudget >= 0 ? 'text-[#34D399]' : 'text-[#FF7A59]'}`}>
+                <td className={`py-2 px-1 sm:px-2 text-right tabular-nums ${remainingBudget >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`}>
                   {totalBudget > 0 ? (
                     <>
                       {remainingBudget >= 0 ? '+' : ''}
@@ -830,7 +830,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                     '-'
                   )}
                 </td>
-                <td className={`py-2 px-1 sm:px-3 text-right tabular-nums ${totalBudget > 0 && totalSpent > totalBudget ? 'text-rose-400' : 'text-teal-200'}`}>
+                <td className={`py-2 px-1 sm:px-3 text-right tabular-nums ${totalBudget > 0 && totalSpent > totalBudget ? 'text-rose-400' : 'text-zinc-300'}`}>
                   {totalBudget > 0 ? `${Math.min(999, (totalSpent / totalBudget) * 100).toFixed(0)}%` : '--%'}
                 </td>
               </tr>
@@ -848,7 +848,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
           onClick={() => setIsCategoryModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -856,16 +856,16 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={e => e.stopPropagation()}
-            className="bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md rounded-2xl shadow-2xl border border-teal-800/90 flex flex-col max-h-[85vh] overflow-hidden"
+            className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-md rounded-2xl shadow-2xl shadow-black/60 border border-white/10 flex flex-col max-h-[85vh] overflow-hidden"
           >
             {/* MODAL HEADER */}
-            <div className="p-4 border-b border-teal-800/80 flex items-center justify-between gap-3 bg-teal-950/40">
+            <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-3 bg-white/[0.04]">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#F0FDFA] flex items-center gap-1.5">
-                  <Sliders className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-1.5">
+                  <Sliders className="w-4 h-4 text-teal-400" />
                   <span>{t('Select Expense Categories', 'খরচের ক্যাটাগরি নির্বাচন করুন')}</span>
                 </h3>
-                <p className="text-[11px] text-teal-200/80 mt-0.5">
+                <p className="text-[11px] text-zinc-400 mt-0.5">
                   {t(
                     'Pick which expense categories to include in this month’s budget',
                     'এই মাসের বাজেটে কোন কোন খরচের ক্যাটাগরি রাখবেন তা নির্বাচন করুন'
@@ -875,22 +875,22 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setIsCategoryModalOpen(false)}
-                className="w-8 h-8 rounded-xl bg-teal-900/80 hover:bg-teal-800 text-teal-200 flex items-center justify-center cursor-pointer transition-colors"
+                className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* SEARCH & SELECT ALL / CLEAR ALL ACTION BAR */}
-            <div className="p-3 border-b border-teal-800/80 space-y-2.5 bg-[#0F4F4B]">
+            <div className="p-3 border-b border-white/[0.08] space-y-2.5 bg-white/[0.02]">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={modalSearch}
                   onChange={e => setModalSearch(e.target.value)}
                   placeholder={t('Search expense category...', 'খরচের ক্যাটাগরি খুঁজুন...')}
-                  className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-white border border-teal-700/70 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+                  className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-black/30 border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
                 />
               </div>
 
@@ -902,8 +902,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                     onClick={handleSelectAll}
                     className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-all ${
                       allSelected
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-teal-900/80 hover:bg-teal-800 text-teal-200 border border-teal-700/60'
+                        ? 'bg-[#0D9488] text-white shadow-sm'
+                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10'
                     }`}
                   >
                     <CheckSquare className="w-3.5 h-3.5" />
@@ -913,23 +913,23 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                   <button
                     type="button"
                     onClick={handleDeselectAll}
-                    className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-teal-900/80 hover:bg-teal-800 text-teal-200 border border-teal-700/60 cursor-pointer transition-all"
+                    className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 cursor-pointer transition-all"
                   >
-                    <Square className="w-3.5 h-3.5 text-teal-400" />
+                    <Square className="w-3.5 h-3.5 text-zinc-400" />
                     <span>{t('Clear All', 'সব মুছুন')}</span>
                   </button>
                 </div>
 
-                <span className="text-[11px] font-bold text-teal-200/90 tabular-nums">
+                <span className="text-[11px] font-bold text-zinc-400 tabular-nums">
                   {selectedCategoryNames.length}/{validExpenseCategories.length} {t('selected', 'নির্বাচিত')}
                 </span>
               </div>
             </div>
 
             {/* CATEGORIES LIST - PURE PLAIN TEXT (NO ICONS IN FRONT) */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-1 divide-y divide-teal-900/40">
+            <div className="flex-1 overflow-y-auto p-3 space-y-1 divide-y divide-white/[0.06]">
               {filteredModalCategories.length === 0 ? (
-                <div className="py-8 text-center text-teal-300/60 text-xs">
+                <div className="py-8 text-center text-zinc-500 text-xs">
                   {t('No expense categories found', 'কোনো খরচের ক্যাটাগরি পাওয়া যায়নি')}
                 </div>
               ) : (
@@ -942,8 +942,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                       onClick={() => handleToggleCategory(cat.cleanName)}
                       className={`pt-1.5 first:pt-0 pb-1.5 flex items-center justify-between gap-3 px-3 py-2 rounded-xl cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-teal-900/60 font-medium'
-                          : 'hover:bg-teal-900/30'
+                          ? 'bg-teal-500/15 font-medium'
+                          : 'hover:bg-white/[0.05]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -951,20 +951,20 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                         <div
                           className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border transition-all ${
                             isSelected
-                              ? 'bg-emerald-600 border-emerald-500 text-white shadow-2xs'
-                              : 'bg-[#093735] border-teal-700/70'
+                              ? 'bg-[#0D9488] border-[#0D9488] text-white shadow-sm'
+                              : 'bg-white/[0.05] border-white/20'
                           }`}
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                         </div>
 
                         {/* PURE PLAIN TEXT CATEGORY NAME */}
-                        <span className="text-xs text-[#F0FDFA] font-semibold truncate block">
+                        <span className="text-xs text-zinc-100 font-semibold truncate block">
                           {cleanCategoryName(cat.cleanName, lang)}
                         </span>
                       </div>
 
-                      <span className="text-[10px] text-teal-300/80 font-mono shrink-0">
+                      <span className="text-[10px] text-teal-300 font-mono shrink-0">
                         {isSelected ? t('Active', 'যুক্ত') : ''}
                       </span>
                     </div>
@@ -974,15 +974,15 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
             </div>
 
             {/* MODAL FOOTER */}
-            <div className="p-3 border-t border-teal-800/80 bg-teal-950/40 flex items-center justify-between gap-3">
-              <div className="text-[11px] text-teal-200/80">
-                <strong className="text-[#F0FDFA]">{selectedCategoryNames.length}</strong> {t('categories in budget', 'টি খরচের ক্যাটাগরি বাজেটে যুক্ত')}
+            <div className="p-3 border-t border-white/[0.08] bg-white/[0.04] flex items-center justify-between gap-3">
+              <div className="text-[11px] text-zinc-400">
+                <strong className="text-zinc-100">{selectedCategoryNames.length}</strong> {t('categories in budget', 'টি খরচের ক্যাটাগরি বাজেটে যুক্ত')}
               </div>
 
               <button
                 type="button"
                 onClick={() => setIsCategoryModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-sm"
+                className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-sm"
               >
                 {t('Done', 'সম্পন্ন')}
               </button>

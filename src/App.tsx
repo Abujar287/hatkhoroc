@@ -32,6 +32,7 @@ import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
 import { fetchSheetApi } from './utils/sheetApi';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue } from './utils/offlineQueue';
+import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
 import { ExportMonthModal } from './components/Modals';
 
 // Modular Components
@@ -66,13 +67,13 @@ class TabErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="py-12 px-4 text-center space-y-3">
-          <p className="text-xs font-semibold text-teal-200/80">
+          <p className="text-xs font-semibold text-zinc-400">
             Tab could not load due to a recent update or network issue.
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-bold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
           >
             Reload App
           </button>
@@ -607,6 +608,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     usersRef.current = users;
   }, [users]);
 
+  const currentUserRef = React.useRef<AppUser | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
   const isRefreshingUserCountsRef = React.useRef(false);
   const fetchedUserTabsRef = React.useRef<Set<string>>(new Set());
   const pendingInsertMapRef = React.useRef<Map<string, Transaction>>(new Map());
@@ -753,9 +759,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         .then(data => {
           if (data && Array.isArray(data.users)) {
             if (data.users.length > 0) {
-              const activeTabKey = (currentUser?.role === 'super_admin_2'
-                ? (currentUser?.viewTargetTab || 'abujar287')
-                : (currentUser?.sheetTab || currentUser?.username || 'abujar287')).trim().toLowerCase();
+              const activeUserSnapshot = currentUserRef.current;
+              const activeTabKey = (activeUserSnapshot?.role === 'super_admin_2'
+                ? (activeUserSnapshot?.viewTargetTab || 'abujar287')
+                : (activeUserSnapshot?.sheetTab || activeUserSnapshot?.username || 'abujar287')).trim().toLowerCase();
               let activeTxLen: number | undefined;
               try {
                 const saved = localStorage.getItem(`app_transactions_${activeTabKey}`);
@@ -788,8 +795,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               }
 
               // Auto-update active user profile if found in synced list (Case-Insensitive)
-              if (currentUser && currentUser.username) {
-                const myLower = currentUser.username.toLowerCase();
+              const activeUserForSync = currentUserRef.current;
+              if (activeUserForSync && activeUserForSync.username) {
+                const myLower = activeUserForSync.username.toLowerCase();
                 const updatedMe = mappedUsers.find((u: AppUser) =>
                   u.username && u.username.toLowerCase() === myLower
                 );
@@ -918,58 +926,63 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const [expenseCategories, setExpenseCategories] = useState<string[]>(() => {
+    const isEligible = !isSuperAdmin && currentTab.trim().toLowerCase() !== 'abujar287';
     try {
       const saved = localStorage.getItem(`app_expense_categories_${currentTab}`);
       if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return deduplicateCategories(parsed);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return applySavedCategoryOrder(deduplicateCategories(parsed), currentTab, 'Expense');
         }
       }
     } catch {}
-    return [];
+    return isEligible ? applySavedCategoryOrder([...DEFAULT_EXPENSE_CATEGORIES], currentTab, 'Expense') : [];
   });
 
   const [incomeCategories, setIncomeCategories] = useState<string[]>(() => {
+    const isEligible = !isSuperAdmin && currentTab.trim().toLowerCase() !== 'abujar287';
     try {
       const saved = localStorage.getItem(`app_income_categories_${currentTab}`);
       if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return deduplicateCategories(parsed);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return applySavedCategoryOrder(deduplicateCategories(parsed), currentTab, 'Income');
         }
       }
     } catch {}
-    return [];
+    return isEligible ? applySavedCategoryOrder([...DEFAULT_INCOME_CATEGORIES], currentTab, 'Income') : [];
   });
 
   useEffect(() => {
+    const isEligible = !isSuperAdmin && currentTab.trim().toLowerCase() !== 'abujar287';
     try {
       const savedExp = localStorage.getItem(`app_expense_categories_${currentTab}`);
+      let nextExp: string[] = [];
       if (savedExp !== null) {
         const parsed = JSON.parse(savedExp);
-        if (Array.isArray(parsed)) {
-          setExpenseCategories(deduplicateCategories(parsed));
-        } else {
-          setExpenseCategories([]);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          nextExp = applySavedCategoryOrder(deduplicateCategories(parsed), currentTab, 'Expense');
         }
-      } else {
-        setExpenseCategories([]);
       }
+      if (nextExp.length === 0 && isEligible) {
+        nextExp = applySavedCategoryOrder([...DEFAULT_EXPENSE_CATEGORIES], currentTab, 'Expense');
+      }
+      setExpenseCategories(nextExp);
 
       const savedInc = localStorage.getItem(`app_income_categories_${currentTab}`);
+      let nextInc: string[] = [];
       if (savedInc !== null) {
         const parsed = JSON.parse(savedInc);
-        if (Array.isArray(parsed)) {
-          setIncomeCategories(deduplicateCategories(parsed));
-        } else {
-          setIncomeCategories([]);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          nextInc = applySavedCategoryOrder(deduplicateCategories(parsed), currentTab, 'Income');
         }
-      } else {
-        setIncomeCategories([]);
       }
+      if (nextInc.length === 0 && isEligible) {
+        nextInc = applySavedCategoryOrder([...DEFAULT_INCOME_CATEGORIES], currentTab, 'Income');
+      }
+      setIncomeCategories(nextInc);
     } catch {}
-  }, [currentTab]);
+  }, [currentTab, isSuperAdmin]);
 
   // ----------------------------------------------------
   // 6. TRANSACTIONS STATE
@@ -1481,6 +1494,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return [];
   });
 
+  const currentMonthValue = useMemo(() => {
+    const now = new Date();
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${months[now.getMonth()]}-${now.getFullYear()}`;
+  }, []);
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem(`app_month_mappings_${currentTab}`);
@@ -1513,7 +1532,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       setMonthMappings([]);
       setSelectedMonth(currentMonthValue);
     }
-  }, [currentTab]);
+  }, [currentTab, currentMonthValue]);
 
   const saveMonthMappings = useCallback(async (updated: MonthMapping[]) => {
     // Determine target default month label if any entry is explicitly marked default
@@ -1744,12 +1763,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     showToast(lang === 'en' ? `'${cleanLabel}' set as default month` : `'${cleanLabel}' ডিফল্ট মাস করা হয়েছে`, 'success');
   }, [currentTab, monthMappings, saveMonthMappings, showToast, lang]);
-
-  const currentMonthValue = useMemo(() => {
-    const now = new Date();
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return `${months[now.getMonth()]}-${now.getFullYear()}`;
-  }, []);
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     try {
@@ -2180,21 +2193,39 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
 
 
-        // Load categories EXCLUSIVELY from Google Sheet (100% dynamic, zero hardcoding in codebase)
-        const aggregatedExp: string[] = [];
-        const aggregatedInc: string[] = [];
+        // Load categories from Google Sheet; non-super-admin accounts fall back to default categories if sheet range is empty
+        const activeUser = currentUserRef.current;
+        const isSuperTab = tabToSync.trim().toLowerCase() === 'abujar287' || activeUser?.role === 'super_admin';
+        const isTabReadOnly = Boolean(activeUser?.isReadOnly || activeUser?.role === 'super_admin_2');
+
+        const aggregatedExpFromSheet: string[] = [];
+        const aggregatedIncFromSheet: string[] = [];
+        const aggregatedExpFromTx: string[] = [];
+        const aggregatedIncFromTx: string[] = [];
 
         // Build dynamic category type map based on transactions present in sheet
         const dynamicCatTypeFromTx = new Map<string, 'Income' | 'Expense'>();
         if (Array.isArray(data.transactions)) {
           data.transactions.forEach((tx: any) => {
-            const cat = String(tx.category || '').trim().toLowerCase();
+            const rawCat = String(tx.category || '').trim();
+            const cat = rawCat.toLowerCase();
             const rawT = String(tx.type || '').toLowerCase();
+            const isIncTx = rawT.includes('inc') || rawT.includes('আয়') || rawT === 'income';
+            const isExpTx = rawT.includes('exp') || rawT.includes('খরচ') || rawT === 'expense';
             if (cat && !dynamicCatTypeFromTx.has(cat)) {
-              if (rawT.includes('inc') || rawT.includes('আয়') || rawT === 'income') {
+              if (isIncTx) {
                 dynamicCatTypeFromTx.set(cat, 'Income');
-              } else if (rawT.includes('exp') || rawT.includes('খরচ') || rawT === 'expense') {
+              } else if (isExpTx) {
                 dynamicCatTypeFromTx.set(cat, 'Expense');
+              }
+            }
+            if (rawCat) {
+              if (isExpTx) {
+                aggregatedExpFromTx.push(rawCat);
+              } else if (isIncTx) {
+                aggregatedIncFromTx.push(rawCat);
+              } else {
+                aggregatedIncFromTx.push(rawCat);
               }
             }
           });
@@ -2207,9 +2238,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               const lower = str.toLowerCase();
               const txType = dynamicCatTypeFromTx.get(lower);
               if (txType === 'Income' || lower.includes('income') || lower.includes('আয়')) {
-                aggregatedInc.push(str);
+                aggregatedIncFromSheet.push(str);
               } else {
-                aggregatedExp.push(str);
+                aggregatedExpFromSheet.push(str);
               }
             } else if (typeof c === 'object' && c !== null) {
               const catName = String(c.category || c.Category || c.name || c.Name || c.cName || '').trim();
@@ -2217,15 +2248,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
               if (catName) {
                 if (rawType.includes('inc') || rawType.includes('আয়') || rawType === 'income') {
-                  aggregatedInc.push(catName);
+                  aggregatedIncFromSheet.push(catName);
                 } else if (rawType.includes('exp') || rawType.includes('খরচ') || rawType === 'expense') {
-                  aggregatedExp.push(catName);
+                  aggregatedExpFromSheet.push(catName);
                 } else {
                   const txType = dynamicCatTypeFromTx.get(catName.toLowerCase());
                   if (txType === 'Income') {
-                    aggregatedInc.push(catName);
+                    aggregatedIncFromSheet.push(catName);
                   } else {
-                    aggregatedExp.push(catName);
+                    aggregatedExpFromSheet.push(catName);
                   }
                 }
               }
@@ -2233,19 +2264,29 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           });
         }
 
-        // Fallback to active transactions ONLY if Category tab returned 0 items
-        if (aggregatedExp.length === 0 && aggregatedInc.length === 0 && Array.isArray(data.transactions)) {
-          data.transactions.forEach((tx: any) => {
-            const isExp = String(tx.type || '').toLowerCase().includes('exp') || String(tx.type || '').includes('খরচ');
-            if (tx.category && tx.category.trim()) {
-              const catTrim = tx.category.trim();
-              if (isExp) {
-                aggregatedExp.push(catTrim);
-              } else {
-                aggregatedInc.push(catTrim);
-              }
-            }
-          });
+        let aggregatedExp: string[];
+        let aggregatedInc: string[];
+        let needExpDefaults = false;
+        let needIncDefaults = false;
+
+        if (isSuperTab) {
+          // Super Admin keeps 100% dynamic Sheet-only categories
+          if (aggregatedExpFromSheet.length === 0 && aggregatedIncFromSheet.length === 0) {
+            aggregatedExp = aggregatedExpFromTx;
+            aggregatedInc = aggregatedIncFromTx;
+          } else {
+            aggregatedExp = aggregatedExpFromSheet;
+            aggregatedInc = aggregatedIncFromSheet;
+          }
+        } else {
+          needExpDefaults = aggregatedExpFromSheet.length === 0;
+          needIncDefaults = aggregatedIncFromSheet.length === 0;
+          aggregatedExp = needExpDefaults
+            ? [...DEFAULT_EXPENSE_CATEGORIES, ...aggregatedExpFromTx]
+            : aggregatedExpFromSheet;
+          aggregatedInc = needIncDefaults
+            ? [...DEFAULT_INCOME_CATEGORIES, ...aggregatedIncFromTx]
+            : aggregatedIncFromSheet;
         }
 
         const finalExpList = applySavedCategoryOrder(
@@ -2269,6 +2310,36 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         try {
           localStorage.setItem(`app_income_categories_${tabToSync}`, JSON.stringify(finalIncList));
         } catch {}
+
+        if ((needExpDefaults || needIncDefaults) && !isSuperTab && !isTabReadOnly) {
+          const catsToSeed = [
+            ...(needIncDefaults ? finalIncList.map(category => ({ type: 'Income', category })) : []),
+            ...(needExpDefaults ? finalExpList.map(category => ({ type: 'Expense', category })) : [])
+          ];
+          if (catsToSeed.length > 0) {
+            const seedPayload = {
+              action: 'savecategories',
+              sheetTab: tabToSync,
+              categories: catsToSeed,
+              replace: false
+            };
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
+            } else {
+              fetchSheetApi('/api/sheet-proxy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(seedPayload)
+              })
+                .then(res => {
+                  if (!res.ok) throw new Error('Default categories sync failed');
+                })
+                .catch(() => {
+                  addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
+                });
+            }
+          }
+        }
         const syncedTxCount = Array.isArray(data.transactions) ? data.transactions.length : transactionsLengthRef.current;
         const applySyncedUsers = (rawUsersList: any[]) => {
           const prevSnapshot = usersRef.current;
@@ -2291,8 +2362,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             refreshMissingUserRecordCounts(mappedUsers, tabToSync, syncedTxCount, false);
           }
 
-          if (currentUser && currentUser.username) {
-            const myLower = currentUser.username.toLowerCase();
+          if (activeUser && activeUser.username) {
+            const myLower = activeUser.username.toLowerCase();
             const updatedMe = mappedUsers.find((u: AppUser) =>
               u.username && u.username.toLowerCase() === myLower
             );
@@ -2978,6 +3049,63 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
   };
 
+  const provisionNewUserTabAndDefaultCategories = (cleanUname: string, role: UserRole) => {
+    const isEligible = role !== 'super_admin' && role !== 'super_admin_2' && cleanUname !== 'abujar287';
+    if (isEligible) {
+      try {
+        localStorage.setItem(`app_expense_categories_${cleanUname}`, JSON.stringify(DEFAULT_EXPENSE_CATEGORIES));
+        localStorage.setItem(`app_income_categories_${cleanUname}`, JSON.stringify(DEFAULT_INCOME_CATEGORIES));
+      } catch {}
+    }
+
+    const createTabPayload = { action: 'createtab', sheetTab: cleanUname };
+    const seedCatsPayload = isEligible
+      ? {
+          action: 'savecategories',
+          sheetTab: cleanUname,
+          replace: false,
+          categories: [
+            ...DEFAULT_INCOME_CATEGORIES.map(category => ({ type: 'Income', category })),
+            ...DEFAULT_EXPENSE_CATEGORIES.map(category => ({ type: 'Expense', category }))
+          ]
+        }
+      : null;
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addToOfflineQueue({ action: 'createtab', sheetTab: cleanUname, payload: createTabPayload });
+      if (seedCatsPayload) {
+        addToOfflineQueue({ action: 'savecategories', sheetTab: cleanUname, payload: seedCatsPayload });
+      }
+      return;
+    }
+
+    fetchSheetApi('/api/sheet-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(createTabPayload)
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('Create tab failed');
+      })
+      .catch(() => {
+        addToOfflineQueue({ action: 'createtab', sheetTab: cleanUname, payload: createTabPayload });
+      })
+      .finally(() => {
+        if (!seedCatsPayload) return;
+        fetchSheetApi('/api/sheet-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(seedCatsPayload)
+        })
+          .then(res => {
+            if (!res.ok) throw new Error('Seed default categories failed');
+          })
+          .catch(() => {
+            addToOfflineQueue({ action: 'savecategories', sheetTab: cleanUname, payload: seedCatsPayload });
+          });
+      });
+  };
+
   const handleSelfSignupSubmit = (fullName: string, uname: string, pass: string) => {
     const cleanUname = uname.trim().toLowerCase();
     if (users.some(u => u.username.toLowerCase() === cleanUname)) {
@@ -3011,11 +3139,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
 
     syncUserToSheet(newUser);
-    fetchSheetApi('/api/sheet-proxy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'createtab', sheetTab: cleanUname })
-    }).catch(() => {});
+    provisionNewUserTabAndDefaultCategories(cleanUname, 'member');
 
     setLoginUsername(cleanUname);
     setLoginPassword(pass);
@@ -3097,11 +3221,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
 
     syncUserToSheet(newUser);
-    fetchSheetApi('/api/sheet-proxy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'createtab', sheetTab: cleanUname })
-    }).catch(() => {});
+    provisionNewUserTabAndDefaultCategories(cleanUname, role);
 
     showToast(lang === 'en' ? `User @${cleanUname} created with sheet tab "${cleanUname}"!` : `ইউজার @${cleanUname} ও গুগল শিট ট্যাব "${cleanUname}" তৈরি হয়েছে!`, 'success');
   };
@@ -3409,12 +3529,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   if (!isAuthenticated || !currentUser) {
     return (
-      <div className="min-h-screen bg-[#084542] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#0F4F4B] border border-teal-700/80 rounded-2xl p-8 shadow-2xl text-[#F0FDFA] animate-scaleUp">
+      <div className="min-h-screen bg-[#121417] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.05),transparent_65%)] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#1B1F26]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl shadow-black/50 text-zinc-100 animate-scaleUp">
           <div className="text-center mb-6">
-            <img src="/logo.png" alt="হাত খরচ Logo" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-xl border border-teal-600/60" />
-            <h1 className="text-2xl font-extrabold text-[#F0FDFA]">হাত খরচ</h1>
-            <p className="text-xs text-teal-300/80 mt-1">Smart Expense, Task Reminder & Budget Manager</p>
+            <img src="/logo.png" alt="হাত খরচ Logo" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-md border border-white/10 bg-white/[0.04]" />
+            <h1 className="text-2xl font-extrabold text-zinc-100">হাত খরচ</h1>
+            <p className="text-xs text-zinc-400 mt-1">Smart Expense, Task Reminder & Budget Manager</p>
           </div>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <input
@@ -3422,7 +3542,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               value={loginUsername}
               onChange={e => setLoginUsername(e.target.value)}
               placeholder="Enter your username"
-              className="w-full p-3 bg-white border border-teal-700/70 text-slate-900 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 placeholder:text-slate-400 font-medium"
+              className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 placeholder:text-zinc-500 font-medium"
               required
             />
             <div className="relative">
@@ -3431,26 +3551,26 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
                 placeholder="Password"
-                className="w-full p-3 bg-white border border-teal-700/70 text-slate-900 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 placeholder:text-slate-400 font-medium pr-10"
+                className="w-full p-3 bg-white/[0.04] border border-white/10 text-zinc-100 rounded-xl focus:outline-none focus:bg-white/[0.07] focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 placeholder:text-zinc-500 font-medium pr-10"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
 
             {/* Remember Me / Save Login Info Checkbox */}
-            <div className="flex items-center justify-between text-xs px-1 text-teal-300">
+            <div className="flex items-center justify-between text-xs px-1 text-zinc-400">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={rememberLogin}
                   onChange={e => setRememberLogin(e.target.checked)}
-                  className="w-4 h-4 rounded border-teal-700 bg-[#093735] text-teal-500 focus:ring-teal-400 accent-teal-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-white/20 bg-white/5 text-teal-500 focus:ring-teal-500 accent-teal-500 cursor-pointer"
                 />
                 <span>{lang === 'en' ? 'Save Login Info (Remember Me)' : 'লগইন সেভ রাখুন (Remember Me)'}</span>
               </label>
@@ -3462,14 +3582,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               <button
                 type="button"
                 onClick={() => setShowSelfSignupModal(true)}
-                className="flex-1 py-3 bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/70 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
+                className="flex-1 py-3 bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 border border-white/10 rounded-xl font-bold cursor-pointer transition-colors text-xs text-center"
               >
                 {lang === 'en' ? 'Create Account' : 'একাউন্ট তৈরি করুন'}
               </button>
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="flex-1 py-3 bg-[#0D9488] hover:bg-[#0F766E] text-[#F0FDFA] rounded-xl font-bold cursor-pointer transition-colors shadow-md text-sm text-center"
+                className="flex-1 py-3 bg-[#0D9488] hover:bg-[#14B8A6] text-white rounded-xl font-bold cursor-pointer transition-colors shadow-md text-sm text-center"
               >
                 {isLoggingIn ? (lang === 'en' ? 'Logging in...' : 'লগইন হচ্ছে...') : (lang === 'en' ? 'Sign In' : 'লগইন')}
               </button>
@@ -3494,7 +3614,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   return (
     <MotionConfig reducedMotion="user">
-    <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#084542] flex flex-col items-center">
+    <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#121417] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.04),transparent_65%)] flex flex-col items-center">
       <div className="w-full flex flex-col h-full bg-transparent relative overflow-hidden">
         
         <AnimatePresence>
@@ -3504,10 +3624,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#0F4F4B] rounded-xl shadow-2xl border border-teal-600/60 text-xs font-bold text-[#F0FDFA] flex items-center gap-2 max-w-[90vw]"
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#1E222A]/95 backdrop-blur-xl rounded-xl shadow-2xl shadow-black/50 border border-white/10 text-xs font-bold text-zinc-100 flex items-center gap-2 max-w-[90vw]"
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${
-                toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-300' : 'bg-emerald-400'
+                toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-400' : 'bg-emerald-400'
               }`} />
               <span className="leading-snug text-center">{toast.message}</span>
             </motion.div>
@@ -3541,7 +3661,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchMove={handleMainTouchMove}
           onTouchEnd={handleMainTouchEnd}
           onTouchCancel={handleMainTouchEnd}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-[#084542] w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
           {/* Pull-to-Sync Visual Indicator */}
           {(pullDistance > 0 || isSyncing) && (
@@ -3549,9 +3669,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 mb-2"
               style={{ height: isSyncing ? 36 : Math.max(24, Math.round(pullDistance * 0.65)) }}
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0F4F4B] border border-teal-700/70 text-[11px] font-semibold text-emerald-300 shadow-sm">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/10 text-[11px] font-semibold text-teal-300 shadow-lg">
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-emerald-400' : 'text-teal-200'}`}
+                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-teal-400' : 'text-teal-400'}`}
                   style={!isSyncing ? { transform: `rotate(${pullDistance * 4}deg)` } : undefined}
                 />
                 <span>
@@ -3576,7 +3696,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             <Suspense
               fallback={
                 <div className="py-16 flex items-center justify-center">
-                  <div className="w-6 h-6 border-2 border-teal-600/30 border-t-emerald-400 rounded-full animate-spin" />
+                  <div className="w-6 h-6 border-2 border-white/15 border-t-teal-400 rounded-full animate-spin" />
                 </div>
               }
             >
@@ -3803,7 +3923,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           </div>
         </main>
 
-        <nav className="shrink-0 bg-[#084542]/95 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-teal-700/50">
+        <nav className="shrink-0 bg-[#15181D]/85 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-white/[0.08] shadow-[0_-4px_20px_rgba(0,0,0,0.35)]">
           <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-around gap-1 sm:gap-2 relative">
             {[
               { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), icon: BarChart3 },
@@ -3832,13 +3952,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   aria-label={item.title}
                   onClick={() => handleSelectFooterTab(item.id)}
                   className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent ${
-                    !isActive ? 'hover:bg-teal-900/40' : ''
+                    !isActive ? 'hover:bg-white/[0.05]' : ''
                   }`}
                 >
                   {isActive && !isEntry && (
                     <motion.div
                       layoutId="activeTabPill"
-                      className="absolute inset-0 rounded-xl bg-[#12635D]/80"
+                      className="absolute inset-0 rounded-xl bg-teal-500/15 border border-teal-400/25"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     />
                   )}
@@ -3854,8 +3974,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     {isEntry ? (
                       <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
                         isActive
-                          ? 'bg-[#FF7A59] text-white shadow-[0_0_16px_rgba(255,122,89,0.75)] ring-2 ring-white/70 scale-105'
-                          : 'bg-gradient-to-r from-emerald-400 to-teal-400 text-[#022C22] shadow-[0_0_14px_rgba(52,211,153,0.5)] ring-2 ring-emerald-300/40'
+                          ? 'bg-[#E04F33] text-white shadow-md shadow-black/40 ring-2 ring-[#E04F33]/35 scale-105'
+                          : 'bg-gradient-to-r from-[#0D9488] to-emerald-600 text-white shadow-md shadow-black/40 ring-2 ring-teal-500/25'
                       }`}>
                         <item.icon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[3] shrink-0" />
                       </div>
@@ -3863,42 +3983,42 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                       <item.icon
                         className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-colors ${
                           isActive
-                            ? 'text-teal-200 drop-shadow-[0_0_6px_rgba(94,234,212,0.8)]'
-                            : 'text-teal-300/75'
+                            ? 'text-teal-300'
+                            : 'text-zinc-400'
                         }`}
                       />
                     )}
                   </motion.div>
 
                   {isActive && !isEntry ? (
-                    <span className="relative z-10 mt-1 inline-flex items-center justify-center px-2 py-[3px] rounded-full overflow-hidden max-w-full shadow-[0_0_12px_rgba(45,212,191,0.45)]">
+                    <span className="relative z-10 mt-1 inline-flex items-center justify-center px-2 py-[3px] rounded-full overflow-hidden max-w-full shadow-xs">
                       <span
                         aria-hidden="true"
                         className="tab-loading-ring pointer-events-none"
                         style={{
-                          background: 'conic-gradient(from 0deg, transparent 0deg 200deg, #14B8A6 260deg, #5EEAD4 320deg, #FFFFFF 360deg)'
+                          background: 'conic-gradient(from 0deg, transparent 0deg 200deg, #0D9488 260deg, #14B8A6 320deg, #99F6E4 360deg)'
                         }}
                       />
-                      <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#0B4D49]" />
+                      <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#181B21]" />
                       <motion.span
                         initial={{ scale: 0.94 }}
                         animate={{ scale: 1.02 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        className="relative z-10 text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-none truncate max-w-full tab-name-highlight bg-clip-text text-transparent bg-gradient-to-r from-teal-200 via-white to-emerald-200"
+                        className="relative z-10 text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-none truncate max-w-full tab-name-highlight bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-teal-200 to-emerald-300"
                       >
                         {item.label}
                       </motion.span>
                     </span>
                   ) : (
                     <span className={`text-[10px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 truncate max-w-full font-bold ${
-                      isEntry ? (isActive ? 'text-white font-extrabold' : 'text-emerald-300') : 'text-teal-300/75'
+                      isEntry ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-teal-300') : 'text-zinc-400'
                     }`}>
                       {item.label}
                     </span>
                   )}
 
                   {item.id === 'upcoming_cost' && taskDueCount > 0 && (
-                    <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-[#FF7A59] ring-2 ring-[#084542] z-20" />
+                    <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#15181D] z-20" />
                   )}
                 </motion.button>
               );
@@ -3935,14 +4055,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       />
 
       {isAppExited && (
-        <div className="fixed inset-0 z-[9999999] bg-[#084542] flex flex-col items-center justify-center p-6 text-center animate-fadeIn text-[#F0FDFA]">
-          <div className="w-16 h-16 rounded-full bg-[#093735] border border-teal-700/80 flex items-center justify-center mb-4 shadow-2xl">
+        <div className="fixed inset-0 z-[9999999] bg-[#121417]/95 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-center animate-fadeIn text-zinc-100">
+          <div className="w-16 h-16 rounded-full bg-[#1C2027] border border-white/10 flex items-center justify-center mb-4 shadow-xl">
             <Lock className="w-8 h-8 text-rose-400" />
           </div>
-          <h2 className="text-xl font-bold text-[#F0FDFA] mb-1">
+          <h2 className="text-xl font-bold text-zinc-100 mb-1">
             {t('হাত খরচ Closed', 'অ্যাপস বন্ধ করা হয়েছে')}
           </h2>
-          <p className="text-xs text-teal-300/80 mb-6 max-w-xs leading-relaxed">
+          <p className="text-xs text-zinc-400 mb-6 max-w-xs leading-relaxed">
             {t('You have exited the application. You can close this tab or tap below to reopen.', 'আপনি নিশ্চিতভাবে অ্যাপস থেকে বের হয়ে গেছেন। এই ব্রাউজার ট্যাবটি বন্ধ করতে পারেন অথবা পুনরায় অ্যাপে প্রবেশ করতে পারেন।')}
           </p>
           <button
@@ -3950,7 +4070,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setIsAppExited(false);
               window.location.reload();
             }}
-            className="px-6 py-2.5 bg-teal-700 hover:bg-teal-600 text-white font-bold rounded-xl shadow-lg cursor-pointer transition-all active:scale-95 text-xs border border-teal-600/80"
+            className="px-6 py-2.5 bg-[#0D9488] hover:bg-[#14B8A6] text-white font-bold rounded-xl shadow-md cursor-pointer transition-all active:scale-95 text-xs"
           >
             {t('Reopen হাত খরচ', 'পুনরায় অ্যাপে প্রবেশ করুন')}
           </button>

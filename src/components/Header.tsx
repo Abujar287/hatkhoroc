@@ -141,7 +141,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
 
   return (
-    <header className="shrink-0 z-40 bg-[#084542]/95 backdrop-blur-xl text-[#F0FDFA] w-full pt-safe border-b border-teal-800/50 sticky top-0">
+    <header className="shrink-0 z-40 bg-[#16191E]/85 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.08] shadow-sm shadow-black/25 sticky top-0">
       <AnimatePresence>
         {dueTodayTask && (
           <motion.div
@@ -177,8 +177,8 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               className={`p-1 sm:p-1.5 bg-transparent border-0 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
                 isMenuOpen
-                  ? 'text-white'
-                  : 'text-emerald-400 hover:text-emerald-300'
+                  ? 'text-teal-400'
+                  : 'text-zinc-300 hover:text-teal-400'
               }`}
               title={t('Menu', 'মেনু')}
               aria-label={t('Menu', 'মেনু')}
@@ -193,13 +193,13 @@ export const Header: React.FC<HeaderProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-2 w-60 bg-[#0F4F4B] border border-teal-700/70 rounded-2xl shadow-2xl z-50 p-1.5 origin-top-left"
+                  className="absolute left-0 top-full mt-2 w-60 bg-[#1B1F26]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 z-50 p-1.5 origin-top-left"
                 >
-                  <div className="px-3 py-1.5 border-b border-teal-800/70 mb-1 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-teal-300/80 uppercase tracking-wider">
+                  <div className="px-3 py-1.5 border-b border-white/[0.08] mb-1 flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
                       {t('Menu', 'মেনু')}
                     </span>
-                    <span className="text-[10px] font-medium text-teal-300/70 truncate max-w-[120px]">
+                    <span className="text-[10px] font-medium text-zinc-400 truncate max-w-[120px]">
                       {userDisplayName}
                     </span>
                   </div>
@@ -218,11 +218,11 @@ export const Header: React.FC<HeaderProps> = ({
                           className={`w-full min-h-[40px] px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
                             isActive
                               ? 'bg-[#0D9488] text-white font-bold'
-                              : 'text-[#F0FDFA] hover:bg-[#093735] hover:text-emerald-300'
+                              : 'text-zinc-200 hover:bg-white/[0.06] hover:text-teal-300'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-emerald-400'}`} />
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-teal-400'}`} />
                             <span>{item.label}</span>
                           </div>
                           {isActive && <Check className="w-3.5 h-3.5 text-white" />}
@@ -232,14 +232,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
 
                   {onLogout && (
-                    <div className="border-t border-teal-800/70 mt-1.5 pt-1.5">
+                    <div className="border-t border-white/[0.08] mt-1.5 pt-1.5">
                       <button
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
                           onLogout();
                         }}
-                        className="w-full min-h-[40px] px-3 py-2 text-xs font-bold text-rose-300 hover:text-white hover:bg-rose-950/70 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
                       >
                         <LogOut className="w-4 h-4 text-rose-400" />
                         <span>{t('Log Out', 'লগআউট')}</span>
@@ -259,13 +259,13 @@ export const Header: React.FC<HeaderProps> = ({
             <img
               src="/logo.png"
               alt="হাত খরচ Logo"
-              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-teal-700/50 bg-[#093735] p-0.5 transition-transform duration-150 group-hover:scale-105"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-white/10 bg-white/[0.05] p-0.5 transition-transform duration-150 group-hover:scale-105"
             />
             <div className="min-w-0">
-              <h1 className="text-[12.5px] sm:text-sm font-bold tracking-tight leading-tight text-white whitespace-nowrap">
+              <h1 className="text-[12.5px] sm:text-sm font-bold tracking-tight leading-tight text-zinc-100 whitespace-nowrap">
                 হাত খরচ
               </h1>
-              <p className="text-[9.5px] sm:text-[11px] font-medium text-teal-300/80 truncate leading-tight mt-0.5 max-w-[115px] sm:max-w-[180px]">
+              <p className="text-[9.5px] sm:text-[11px] font-medium text-zinc-400 truncate leading-tight mt-0.5 max-w-[115px] sm:max-w-[180px]">
                 {userDisplayName}
               </p>
             </div>
@@ -277,7 +277,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Zone: Month Name */}
         <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
-          <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-teal-100 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-[#0F4F4B] border border-teal-700/70 whitespace-nowrap tabular-nums">
+          <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-zinc-200 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-white/[0.06] border border-white/10 whitespace-nowrap tabular-nums">
             {activeTab === 'lifetime_details'
               ? t('Lifetime', 'লাইফটাইম')
               : (formatMonth2DigitYear(activeMonthLabel) || activeMonthLabel)}

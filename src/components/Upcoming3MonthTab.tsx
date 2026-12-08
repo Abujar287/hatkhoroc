@@ -801,24 +801,24 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* TOP SUMMARY: NEXT 3 MONTHS AFTER DEFAULT MONTH                   */}
       {/* ================================================================ */}
-      <div className="bg-gradient-to-b from-[#135C57] to-[#0F4F4B] rounded-2xl p-2.5 sm:p-5 border border-teal-700/50 shadow-md space-y-2.5 sm:space-y-3.5">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-2.5 sm:space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#093735] border border-purple-500/40 text-purple-300 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-500/15 border border-purple-500/25 text-purple-300 flex items-center justify-center shrink-0">
               <CalendarClock className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h2 className="text-xs sm:text-base font-black text-[#F0FDFA] tracking-tight">
+                <h2 className="text-xs sm:text-base font-black text-zinc-100 tracking-tight">
                   {t('Upcoming 3 Month Plan', 'আগামী ৩ মাসের পরিকল্পনা')}
                 </h2>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-950/80 border border-purple-700/60 text-purple-200 text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/25 text-purple-300 text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider">
                   <Shield className="w-2.5 h-2.5 text-purple-400" />
                   Super Admin
                 </span>
               </div>
               {defaultMonthLabel && (
-                <p className="text-[10px] sm:text-xs text-teal-300/80 font-medium mt-0.5">
+                <p className="text-[10px] sm:text-xs text-zinc-400 font-medium mt-0.5">
                   {t('Default:', 'ডিফল্ট:')} {defaultMonthLabel}
                 </p>
               )}
@@ -826,10 +826,10 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           </div>
 
           {syncState !== 'idle' && (
-            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#093735] border border-teal-700/60 text-[9.5px] sm:text-[10px] font-bold">
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-white/[0.05] border border-white/10 text-[9.5px] sm:text-[10px] font-bold">
               {syncState === 'saving' && (
                 <>
-                  <RefreshCw className="w-3 h-3 text-amber-300 animate-spin" />
+                  <RefreshCw className="w-3 h-3 text-amber-400 animate-spin" />
                   <span className="text-amber-300">{t('Saving...', 'সেভ হচ্ছে...')}</span>
                 </>
               )}
@@ -841,7 +841,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               )}
               {syncState === 'queued' && (
                 <>
-                  <CloudCheck className="w-3.5 h-3.5 text-teal-300" />
+                  <CloudCheck className="w-3.5 h-3.5 text-teal-400" />
                   <span className="text-teal-300">{t('Saved Locally', 'অফলাইনে সেভ')}</span>
                 </>
               )}
@@ -850,13 +850,13 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         </div>
 
         {/* Summary Matrix Table: Metrics | Month 1 | Month 2 | Month 3 (100% Mobile Fit) */}
-        <div className="bg-[#093735] rounded-xl border border-teal-800/80 overflow-hidden">
+        <div className="bg-black/25 rounded-xl border border-white/[0.08] overflow-hidden">
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-[#062B29] text-teal-300/90 border-b border-teal-800/70">
+              <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
                 <th
                   scope="col"
-                  className="w-[34%] py-1.5 px-2 sm:px-3.5 text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider border-r border-teal-800/60"
+                  className="w-[34%] py-1.5 px-2 sm:px-3.5 text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider border-r border-white/[0.08]"
                 >
                   {t('Metrics', 'বিবরণ')}
                 </th>
@@ -864,16 +864,16 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   <th
                     key={slot.key}
                     scope="col"
-                    className="w-[22%] py-1.5 px-1 sm:px-3 text-[9.5px] sm:text-xs font-black text-center text-[#F0FDFA] truncate"
+                    className="w-[22%] py-1.5 px-1 sm:px-3 text-[9.5px] sm:text-xs font-black text-center text-zinc-100 truncate"
                   >
                     {slot.displayLabel || formatMonth2DigitYear(slot.label) || '\u00A0'}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs">
-              <tr className="hover:bg-teal-900/20">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-teal-200 border-r border-teal-800/60 leading-tight">
+            <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs">
+              <tr className="hover:bg-white/[0.04]">
+                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
                   {t('Total Income', 'মোট আয়')}
                 </td>
                 {calc.fundingTotals.map((income, idx) => (
@@ -883,26 +883,26 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 ))}
               </tr>
 
-              <tr className="hover:bg-teal-900/20">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-teal-200 border-r border-teal-800/60 leading-tight">
+              <tr className="hover:bg-white/[0.04]">
+                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
                   {t('Expense', 'খরচ')}
                 </td>
                 {calc.categoryTotals.map((exp, idx) => (
-                  <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-[#FF7A59] tabular-nums">
+                  <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-[#FF6B4A] tabular-nums">
                     {formatNumberLocale(exp, lang)}
                   </td>
                 ))}
               </tr>
 
-              <tr className="hover:bg-teal-900/20">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-teal-200 border-r border-teal-800/60 leading-tight">
+              <tr className="hover:bg-white/[0.04]">
+                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
                   {t('Arrear', 'বকেয়া')}
                 </td>
                 {calc.arrears.map((arrear, idx) => (
                   <td
                     key={idx}
                     className={`py-1.5 px-1 sm:px-3 text-center font-extrabold tabular-nums ${
-                      arrear >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                      arrear >= 0 ? 'text-emerald-400' : 'text-rose-400'
                     }`}
                   >
                     {arrear >= 0 ? '+' : ''}
@@ -911,8 +911,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 ))}
               </tr>
 
-              <tr className="hover:bg-teal-900/20">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-teal-200 border-r border-teal-800/60 leading-tight">
+              <tr className="hover:bg-white/[0.04]">
+                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
                   {t('Bkash Paid', 'বিকাশ পেইড')}
                 </td>
                 {calc.bkashPayments.map((paid, idx) => (
@@ -922,15 +922,15 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 ))}
               </tr>
 
-              <tr className="bg-[#0B3F3C]/70 hover:bg-teal-900/25">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-amber-200 border-r border-teal-800/60 leading-tight">
+              <tr className="bg-amber-500/10 hover:bg-amber-500/15">
+                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-amber-300 border-r border-white/[0.08] leading-tight">
                   {t('Bkash Lon Due', 'বিকাশ লোন বাকি')}
                 </td>
                 {calc.bkashFinalDue.map((due, idx) => (
                   <td
                     key={idx}
                     className={`py-1.5 px-1 sm:px-3 text-center font-extrabold tabular-nums ${
-                      due <= 0 ? 'text-emerald-300' : 'text-amber-300'
+                      due <= 0 ? 'text-emerald-400' : 'text-amber-300'
                     }`}
                   >
                     {formatNumberLocale(due, lang)}
@@ -945,25 +945,25 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 1: CATEGORY-WISE INPUTS (AS3:AV...)                      */}
       {/* ================================================================ */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
-            <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
+            <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-400 shrink-0" />
+            <h3 className="text-[11px] sm:text-sm font-black text-zinc-100">
               {t('1. Category-Wise Inputs', '১. ক্যাটাগরি অনুযায়ী ইনপুট')}
             </h3>
           </div>
-          <span className="text-[9.5px] sm:text-[10px] font-semibold text-teal-300/80">
+          <span className="text-[9.5px] sm:text-[10px] font-semibold text-zinc-400">
             {plan.categories.length} {t('categories', 'টি ক্যাটাগরি')}
           </span>
         </div>
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
+            <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
               <th
                 scope="col"
-                className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60"
+                className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]"
               >
                 {t('Category', 'ক্যাটাগরি')}
               </th>
@@ -973,11 +973,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   scope="col"
                   className="w-[17%] py-1.5 px-0.5 sm:px-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center"
                 >
-                  <div className="text-[#F0FDFA] min-h-[13px] truncate">
+                  <div className="text-zinc-100 min-h-[13px] truncate">
                     {slot.displayLabel || formatMonth2DigitYear(slot.label) || '\u00A0'}
                   </div>
                   {slot.isMapped && slot.rangeText && (
-                    <div className="hidden sm:block text-[8px] font-semibold text-teal-400/75 normal-case leading-tight">
+                    <div className="hidden sm:block text-[8px] font-semibold text-zinc-400 normal-case leading-tight">
                       {slot.rangeText}
                     </div>
                   )}
@@ -991,7 +991,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
+          <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
             {plan.categories.map(cat => {
               const vals = plan.categoryValues[cat] || [0, 0, 0];
               const rowTotal = (Number(vals[0]) || 0) + (Number(vals[1]) || 0) + (Number(vals[2]) || 0);
@@ -1000,19 +1000,19 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               return (
                 <tr
                   key={cat}
-                  className={`hover:bg-teal-900/30 transition-colors ${
-                    isBkash ? 'bg-amber-950/15' : ''
+                  className={`hover:bg-white/[0.04] transition-colors ${
+                    isBkash ? 'bg-amber-500/10' : ''
                   }`}
                 >
-                  <td className="py-1 px-1.5 sm:px-3 border-r border-teal-800/60">
+                  <td className="py-1 px-1.5 sm:px-3 border-r border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => openCategoryModal(cat)}
                       title={t('Tap to edit or remove category', 'এডিট বা রিমুভ করতে ট্যাপ করুন')}
                       className="w-full text-left flex items-center gap-1.5 min-w-0 py-0.5 rounded-md cursor-pointer group active:scale-[0.99] transition-transform"
                     >
-                      <CategoryIcon category={cat} size="xs" className="hidden sm:block text-teal-300/80 group-hover:text-emerald-300 shrink-0 transition-colors" />
-                      <span className="font-semibold text-[#F0FDFA] group-hover:text-emerald-300 text-[10px] sm:text-xs leading-tight break-words transition-colors">
+                      <CategoryIcon category={cat} size="xs" className="hidden sm:block text-zinc-400 group-hover:text-teal-400 shrink-0 transition-colors" />
+                      <span className="font-semibold text-zinc-100 group-hover:text-teal-300 text-[10px] sm:text-xs leading-tight break-words transition-colors">
                         {cat}
                       </span>
                     </button>
@@ -1030,13 +1030,13 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                             handleCategoryAmountChange(cat, monthIdx as 0 | 1 | 2, e.target.value)
                           }
                           placeholder="0"
-                          className="w-full h-6 sm:h-7 bg-white border border-teal-700/70 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 tabular-nums"
+                          className="w-full h-6 sm:h-7 bg-black/30 border border-white/10 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 tabular-nums"
                         />
                       </td>
                     );
                   })}
 
-                  <td className="py-1 px-1 sm:px-3 text-center font-extrabold text-[10px] sm:text-xs text-emerald-300 tabular-nums">
+                  <td className="py-1 px-1 sm:px-3 text-center font-extrabold text-[10px] sm:text-xs text-teal-300 tabular-nums">
                     {rowTotal > 0 ? formatNumberLocale(rowTotal, lang) : '0'}
                   </td>
                 </tr>
@@ -1044,16 +1044,16 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
           </tbody>
           <tfoot>
-            <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[10px] sm:text-xs font-black">
-              <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-[#F0FDFA] leading-tight">
+            <tr className="bg-white/[0.04] border-t-2 border-white/10 text-[10px] sm:text-xs font-black">
+              <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-zinc-100 leading-tight">
                 {t('Total Expense', 'মোট খরচ')}
               </td>
               {calc.categoryTotals.map((total, idx) => (
-                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-[#FF7A59] tabular-nums">
+                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-[#FF6B4A] tabular-nums">
                   {formatNumberLocale(total, lang)}
                 </td>
               ))}
-              <td className="py-2 px-1 sm:px-3 text-center text-[#FF7A59] tabular-nums">
+              <td className="py-2 px-1 sm:px-3 text-center text-[#FF6B4A] tabular-nums">
                 {formatNumberLocale(calc.sum3MExpense, lang)}
               </td>
             </tr>
@@ -1063,7 +1063,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         {/* Add Extra Category Row */}
         <form
           onSubmit={handleAddCategoryRow}
-          className="p-2 sm:p-2.5 bg-[#093735]/70 border-t border-teal-800/80 flex items-center gap-2"
+          className="p-2 sm:p-2.5 bg-white/[0.04] border-t border-white/[0.08] flex items-center gap-2"
         >
           <input
             type="text"
@@ -1071,7 +1071,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             value={newCategoryInput}
             onChange={e => setNewCategoryInput(e.target.value)}
             placeholder={t('Add extra category row...', 'নতুন ক্যাটাগরি যোগ করুন...')}
-            className="flex-1 min-w-0 bg-white border border-teal-700/70 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+            className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400"
           />
           <datalist id="upcoming-3m-cat-suggestions">
             {suggestedExtraCats.map(c => (
@@ -1080,7 +1080,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           </datalist>
           <button
             type="submit"
-            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t('Add', 'যোগ')}</span>
@@ -1091,27 +1091,27 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 2: FUNDS & ARREAR CALCULATION                            */}
       {/* ================================================================ */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
-            <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
+            <h3 className="text-[11px] sm:text-sm font-black text-zinc-100">
               {t('2. Funds & Arrear', '২. ফান্ড ও বকেয়া')}
             </h3>
           </div>
-          <span className="text-[9.5px] sm:text-[10px] font-semibold text-teal-300/75">
+          <span className="text-[9.5px] sm:text-[10px] font-semibold text-zinc-400">
             {t('Arrear = Total − Expense', 'বকেয়া = মোট − খরচ')}
           </span>
         </div>
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
-              <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
+            <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
+              <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]">
                 {t('Income / Funds', 'আয় / ফান্ড')}
               </th>
               {upcomingMonths.map(slot => (
-                <th key={slot.key} className="w-[17%] py-1.5 px-0.5 sm:px-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center truncate">
+                <th key={slot.key} className="w-[17%] py-1.5 px-0.5 sm:px-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center truncate text-zinc-100">
                   {slot.displayLabel || formatMonth2DigitYear(slot.label) || '\u00A0'}
                 </th>
               ))}
@@ -1120,7 +1120,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
+          <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
             {(
               [
                 { key: 'salary', label: 'Salary' },
@@ -1132,12 +1132,12 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               const rowSum = (Number(rowVals[0]) || 0) + (Number(rowVals[1]) || 0) + (Number(rowVals[2]) || 0);
               const hasAnyAutoSalary = row.key === 'salary' && monthlyBalanceData.some(m => m.hasTx);
               return (
-                <tr key={row.key} className="hover:bg-teal-900/30">
-                  <td className="py-1 px-1.5 sm:px-3 font-bold border-r border-teal-800/60">
+                <tr key={row.key} className="hover:bg-white/[0.04]">
+                  <td className="py-1 px-1.5 sm:px-3 font-bold border-r border-white/[0.08] text-zinc-200">
                     <div className="flex items-center gap-1 flex-wrap">
                       <span>{row.label}</span>
                       {hasAnyAutoSalary && (
-                        <span className="text-[8px] px-1 py-0.2 rounded bg-emerald-950/90 border border-emerald-600/50 text-emerald-300 font-bold uppercase tracking-wider">
+                        <span className="text-[8px] px-1 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 font-bold uppercase tracking-wider">
                           Auto
                         </span>
                       )}
@@ -1166,18 +1166,18 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                               : undefined
                           }
                           placeholder="0"
-                          className={`w-full h-6 sm:h-7 bg-white border rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 tabular-nums ${
+                          className={`w-full h-6 sm:h-7 border rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 tabular-nums ${
                             row.key === 'salary' && val < 0
-                              ? 'text-rose-600 border-rose-500/70'
+                              ? 'text-rose-400 border-rose-500/40 bg-rose-500/10'
                               : isAuto
-                                ? 'text-emerald-900 border-emerald-500/70'
-                                : 'text-slate-900 border-teal-700/70'
+                                ? 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10'
+                                : 'text-zinc-100 border-white/10 bg-black/30'
                           }`}
                         />
                       </td>
                     );
                   })}
-                  <td className="py-1 px-1 sm:px-3 text-center font-extrabold text-emerald-300 tabular-nums">
+                  <td className="py-1 px-1 sm:px-3 text-center font-extrabold text-emerald-400 tabular-nums">
                     {formatNumberLocale(rowSum, lang)}
                   </td>
                 </tr>
@@ -1185,12 +1185,12 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
 
             {/* Total Income = Salary + Have + Loan */}
-            <tr className="bg-[#093735]/70 font-black">
-              <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-emerald-300 leading-tight">
+            <tr className="bg-emerald-500/10 font-black">
+              <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-emerald-300 leading-tight">
                 Total Income
               </td>
               {calc.fundingTotals.map((total, idx) => (
-                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-emerald-400 tabular-nums">
+                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-emerald-300 tabular-nums">
                   {formatNumberLocale(total, lang)}
                 </td>
               ))}
@@ -1200,15 +1200,15 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             </tr>
 
             {/* Arrear = Total - Category Expense */}
-            <tr className="bg-teal-950/70 border-t-2 border-teal-600/60 font-black">
-              <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-[#F0FDFA]">
+            <tr className="bg-white/[0.06] border-t-2 border-white/15 font-black">
+              <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-zinc-100">
                 Arrear
               </td>
               {calc.arrears.map((val, idx) => (
                 <td
                   key={idx}
                   className={`py-2 px-0.5 sm:px-2 text-center tabular-nums ${
-                    val >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                    val >= 0 ? 'text-emerald-400' : 'text-rose-400'
                   }`}
                 >
                   {val >= 0 ? '+' : ''}
@@ -1217,7 +1217,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               ))}
               <td
                 className={`py-2 px-1 sm:px-3 text-center tabular-nums ${
-                  calc.sum3MArrear >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                  calc.sum3MArrear >= 0 ? 'text-emerald-400' : 'text-rose-400'
                 }`}
               >
                 {calc.sum3MArrear >= 0 ? '+' : ''}
@@ -1231,27 +1231,27 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 3: BKASH LOAN PAYOFF TRACKER                             */}
       {/* ================================================================ */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-2.5 sm:px-3.5 py-2 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2 flex-wrap">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-2.5 sm:px-3.5 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
-            <h3 className="text-[11px] sm:text-sm font-black text-[#F0FDFA]">
+            <h3 className="text-[11px] sm:text-sm font-black text-zinc-100">
               {t('3. Bkash Loan Tracker', '৩. বিকাশ লোন হিসাব')}
             </h3>
           </div>
-          <span className="text-[9.5px] sm:text-[10px] font-semibold text-amber-300/80">
+          <span className="text-[9.5px] sm:text-[10px] font-semibold text-amber-300">
             Loan (Bkash1–4)
           </span>
         </div>
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80">
-              <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-teal-800/60">
+            <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
+              <th className="w-[32%] py-1.5 px-1.5 sm:px-3 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]">
                 Bkash Loan
               </th>
               {upcomingMonths.map(slot => (
-                <th key={slot.key} className="w-[17%] py-1.5 px-0.5 sm:px-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center truncate">
+                <th key={slot.key} className="w-[17%] py-1.5 px-0.5 sm:px-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center truncate text-zinc-100">
                   {slot.displayLabel || formatMonth2DigitYear(slot.label) || '\u00A0'}
                 </th>
               ))}
@@ -1260,9 +1260,9 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-teal-800/50 text-[10px] sm:text-xs text-[#F0FDFA]">
-            <tr className="hover:bg-teal-900/30">
-              <td className="py-1 px-1.5 sm:px-3 font-bold border-r border-teal-800/60 leading-tight">
+          <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
+            <tr className="hover:bg-white/[0.04]">
+              <td className="py-1 px-1.5 sm:px-3 font-bold border-r border-white/[0.08] text-zinc-200 leading-tight">
                 Bkash Loan Total
               </td>
               <td className="py-0.5 px-0.5 sm:px-2 text-center">
@@ -1272,18 +1272,18 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   value={plan.bkashLoanTotal > 0 ? String(plan.bkashLoanTotal) : ''}
                   onChange={e => handleBkashTotalChange(e.target.value)}
                   placeholder="0"
-                  className="w-full h-6 sm:h-7 bg-white border border-amber-500/60 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-black text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-amber-400 tabular-nums"
+                  className="w-full h-6 sm:h-7 bg-black/30 border border-amber-500/40 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-black text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-amber-400 tabular-nums"
                 />
               </td>
-              <td className="py-1 px-0.5 sm:px-2 text-center text-teal-500/60 font-semibold">—</td>
-              <td className="py-1 px-0.5 sm:px-2 text-center text-teal-500/60 font-semibold">—</td>
+              <td className="py-1 px-0.5 sm:px-2 text-center text-zinc-500 font-semibold">—</td>
+              <td className="py-1 px-0.5 sm:px-2 text-center text-zinc-500 font-semibold">—</td>
               <td className="py-1 px-1 sm:px-3 text-center font-extrabold text-amber-300 tabular-nums">
                 {formatNumberLocale(plan.bkashLoanTotal, lang)}
               </td>
             </tr>
 
-            <tr className="bg-[#093735]/60 font-bold">
-              <td className="py-1.5 px-1.5 sm:px-3 border-r border-teal-800/60 leading-tight">
+            <tr className="bg-white/[0.03] font-bold">
+              <td className="py-1.5 px-1.5 sm:px-3 border-r border-white/[0.08] text-zinc-300 leading-tight">
                 Bkash Loan Payment
               </td>
               {calc.bkashPayments.map((paid, idx) => (
@@ -1296,21 +1296,21 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </td>
             </tr>
 
-            <tr className="bg-amber-950/25 border-t-2 border-amber-700/50 font-black">
-              <td className="py-2 px-1.5 sm:px-3 border-r border-teal-800/60 text-amber-200 leading-tight">
+            <tr className="bg-amber-500/10 border-t-2 border-amber-500/25 font-black">
+              <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-amber-300 leading-tight">
                 Final Due
               </td>
               {calc.bkashFinalDue.map((due, idx) => (
                 <td
                   key={idx}
                   className={`py-2 px-0.5 sm:px-2 text-center tabular-nums ${
-                    due <= 0 ? 'text-emerald-300' : 'text-amber-300'
+                    due <= 0 ? 'text-emerald-400' : 'text-amber-300'
                   }`}
                 >
                   {formatNumberLocale(due, lang)}
                 </td>
               ))}
-              <td className="py-2 px-1 sm:px-3 text-center text-teal-300/80 text-[9px] sm:text-[11px] font-bold leading-tight">
+              <td className="py-2 px-1 sm:px-3 text-center text-zinc-300 text-[9px] sm:text-[11px] font-bold leading-tight">
                 {plan.bkashLoanTotal > 0
                   ? calc.bkashFinalDue[2] <= 0
                     ? t('Paid Off', 'পরিশোধিত')
@@ -1325,15 +1325,15 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       {/* SECTION 4: BOU GIFT TRACKER (AUTO TILL ONGOING MONTH)            */}
       {/* ================================================================ */}
-      <div className="bg-[#0F4F4B] rounded-2xl border border-teal-800/80 shadow-md overflow-hidden">
-        <div className="px-3 sm:px-4 py-2.5 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+        <div className="px-3 sm:px-4 py-2.5 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Gift className="w-4 h-4 text-rose-400 shrink-0" />
-            <h3 className="text-xs sm:text-sm font-black text-[#F0FDFA]">
+            <h3 className="text-xs sm:text-sm font-black text-zinc-100">
               {t('Bou Gift', 'বউ গিফট')}
             </h3>
           </div>
-          <span className="text-[10px] font-semibold text-teal-300/75">
+          <span className="text-[10px] font-semibold text-zinc-400">
             {calc.bouGiftRows.length > 0
               ? `${calc.bouGiftRows[0]?.month || '—'} – ${calc.bouGiftRows[calc.bouGiftRows.length - 1]?.month || '—'}`
               : '—'}
@@ -1341,18 +1341,18 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         </div>
 
         {/* Clean Summary Row: Total Amount | Give | Due */}
-        <div className="grid grid-cols-3 divide-x divide-teal-800/60 bg-[#0B3F3C] border-b border-teal-800/80 text-center">
+        <div className="grid grid-cols-3 divide-x divide-white/[0.08] bg-white/[0.03] border-b border-white/[0.08] text-center">
           <div className="py-2 px-1.5 sm:py-2.5 sm:px-3">
-            <div className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/75">
+            <div className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400">
               {t('Total Amount', 'মোট বাজেট')}
             </div>
-            <div className="text-xs sm:text-base font-black text-[#F0FDFA] tabular-nums mt-0.5">
+            <div className="text-xs sm:text-base font-black text-zinc-100 tabular-nums mt-0.5">
               {formatNumberLocale(calc.bouTotalAmount, lang)}
             </div>
           </div>
 
           <div className="py-2 px-1.5 sm:py-2.5 sm:px-3">
-            <div className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/75">
+            <div className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400">
               {t('Give', 'দেওয়া')}
             </div>
             <div className="text-xs sm:text-base font-black text-emerald-400 tabular-nums mt-0.5">
@@ -1361,12 +1361,12 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           </div>
 
           <div className="py-2 px-1.5 sm:py-2.5 sm:px-3">
-            <div className="text-[9.5px] sm:text-[10px] font-bold text-teal-300/75">
+            <div className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400">
               {t('Due', 'বাকি')}
             </div>
             <div
               className={`text-xs sm:text-base font-black tabular-nums mt-0.5 ${
-                calc.bouDue <= 0 ? 'text-emerald-300' : 'text-rose-400'
+                calc.bouDue <= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
               {formatNumberLocale(calc.bouDue, lang)}
@@ -1376,10 +1376,10 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
         <table className="w-full table-fixed text-left border-collapse">
           <thead>
-            <tr className="bg-[#093735]/90 text-teal-300/90 border-b border-teal-800/80 text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+            <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08] text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
               <th
                 scope="col"
-                className="w-[34%] py-2 px-2.5 sm:px-4 border-r border-teal-800/60"
+                className="w-[34%] py-2 px-2.5 sm:px-4 border-r border-white/[0.08]"
               >
                 {t('Month', 'মাস')}
               </th>
@@ -1397,20 +1397,20 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-teal-800/45 text-[11px] sm:text-xs text-[#F0FDFA]">
+          <tbody className="divide-y divide-white/[0.07] text-[11px] sm:text-xs text-zinc-100">
             {calc.bouGiftRows.map(row => {
               const isPaid = row.budget > 0 && row.give >= row.budget;
               return (
                 <tr
                   key={row.month}
-                  className={`transition-colors hover:bg-teal-900/30 ${
-                    isPaid ? 'bg-emerald-950/20' : ''
+                  className={`transition-colors hover:bg-white/[0.04] ${
+                    isPaid ? 'bg-emerald-500/10' : ''
                   }`}
                 >
-                  <td className="py-1.5 px-2.5 sm:px-4 font-bold text-[#F0FDFA] border-r border-teal-800/60">
+                  <td className="py-1.5 px-2.5 sm:px-4 font-bold text-zinc-100 border-r border-white/[0.08]">
                     {row.month}
                   </td>
-                  <td className="py-1.5 px-2.5 sm:px-4 text-center font-semibold text-teal-200 tabular-nums">
+                  <td className="py-1.5 px-2.5 sm:px-4 text-center font-semibold text-zinc-300 tabular-nums">
                     {formatNumberLocale(row.budget, lang)}
                   </td>
                   <td className="py-1 px-2 sm:px-3.5 text-center">
@@ -1420,10 +1420,10 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                       value={row.give > 0 ? String(row.give) : ''}
                       onChange={e => handleBouGiftGiveChange(row.month, e.target.value)}
                       placeholder="0"
-                      className={`w-full h-7 sm:h-8 bg-white border rounded-lg px-2 text-center text-[11px] sm:text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 tabular-nums transition-colors ${
+                      className={`w-full h-7 sm:h-8 border rounded-lg px-2 text-center text-[11px] sm:text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-teal-400 tabular-nums transition-colors ${
                         isPaid
-                          ? 'border-emerald-600/70'
-                          : 'border-teal-700/70'
+                          ? 'border-emerald-500/40 bg-emerald-500/10'
+                          : 'border-white/10 bg-black/30'
                       }`}
                     />
                   </td>
@@ -1432,11 +1432,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             })}
           </tbody>
           <tfoot>
-            <tr className="bg-[#093735] border-t-2 border-teal-700/80 text-[11px] sm:text-xs font-black">
-              <td className="py-2 px-2.5 sm:px-4 border-r border-teal-800/60 text-[#F0FDFA]">
+            <tr className="bg-white/[0.04] border-t-2 border-white/10 text-[11px] sm:text-xs font-black">
+              <td className="py-2 px-2.5 sm:px-4 border-r border-white/[0.08] text-zinc-100">
                 {t('Total', 'মোট')}
               </td>
-              <td className="py-2 px-2.5 sm:px-4 text-center text-teal-200 tabular-nums">
+              <td className="py-2 px-2.5 sm:px-4 text-center text-zinc-300 tabular-nums">
                 {formatNumberLocale(calc.bouTotalAmount, lang)}
               </td>
               <td className="py-2 px-2.5 sm:px-4 text-center text-emerald-400 tabular-nums">
@@ -1466,24 +1466,24 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               exit={{ opacity: 0, scale: 0.94, y: 12 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               onClick={e => e.stopPropagation()}
-              className="w-full max-w-sm bg-[#0F4F4B] border border-teal-700/70 rounded-2xl shadow-2xl overflow-hidden text-[#F0FDFA]"
+              className="w-full max-w-sm bg-[#1B1F26]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 overflow-hidden text-zinc-100"
             >
-              <div className="px-4 py-3 bg-[#093735] border-b border-teal-800/80 flex items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[#0F4F4B] border border-teal-700/60 flex items-center justify-center shrink-0">
-                    <Edit3 className="w-4 h-4 text-emerald-400" />
+                  <div className="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0">
+                    <Edit3 className="w-4 h-4 text-teal-400" />
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-sm font-black text-white truncate">
+                    <h4 className="text-sm font-black text-zinc-100 truncate">
                       {t('Manage Category', 'ক্যাটাগরি এডিট / রিমুভ')}
                     </h4>
-                    <p className="text-[11px] text-teal-300/80 truncate">{editingCategory}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">{editingCategory}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={closeCategoryModal}
-                  className="p-1.5 rounded-lg bg-[#0F4F4B] hover:bg-teal-800/70 text-teal-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer shrink-0"
                   aria-label={t('Close', 'বন্ধ করুন')}
                 >
                   <X className="w-4 h-4" />
@@ -1492,7 +1492,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
               <form onSubmit={handleSaveCategoryModal} className="p-4 space-y-4">
                 <div>
-                  <label className="block text-[11px] font-bold text-teal-200 uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5">
                     {t('Category Name', 'ক্যাটাগরির নাম')}
                   </label>
                   <input
@@ -1503,23 +1503,23 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                       if (editCategoryError) setEditCategoryError('');
                     }}
                     placeholder={t('Enter category name', 'ক্যাটাগরির নাম লিখুন')}
-                    className="w-full rounded-xl border border-teal-600/70 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                    className="w-full rounded-xl bg-black/30 text-zinc-100 placeholder:text-zinc-500 border border-white/10 px-3 py-2 text-sm font-semibold focus:outline-none focus:bg-black/45 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20"
                     autoFocus
                   />
                   {editCategoryError && (
-                    <p className="text-[11px] font-semibold text-rose-300 mt-1">{editCategoryError}</p>
+                    <p className="text-[11px] font-semibold text-rose-400 mt-1">{editCategoryError}</p>
                   )}
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className="text-[11px] font-bold text-teal-200 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
                       {t('3-Month Values', '৩ মাসের পরিমাণ')}
                     </label>
                     <button
                       type="button"
                       onClick={handleCopyFirstInModal}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#093735] hover:bg-teal-800/80 border border-teal-700/70 text-[10px] font-bold text-teal-200 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10px] font-bold text-zinc-300 cursor-pointer transition-colors"
                     >
                       {copiedInModal ? (
                         <>
@@ -1528,7 +1528,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3 h-3 text-teal-300" />
+                          <Copy className="w-3 h-3 text-zinc-400" />
                           <span>{t('Copy 1st to all', '১ম মান সবগুলোতে')}</span>
                         </>
                       )}
@@ -1538,7 +1538,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   <div className="grid grid-cols-3 gap-2">
                     {[0, 1, 2].map(idx => (
                       <div key={idx}>
-                        <span className="block text-[10px] font-bold text-teal-300/80 mb-1 truncate text-center">
+                        <span className="block text-[10px] font-bold text-zinc-400 mb-1 truncate text-center">
                           {upcomingMonths[idx]?.displayLabel ||
                             formatMonth2DigitYear(upcomingMonths[idx]?.label || '') ||
                             `M${idx + 1}`}
@@ -1553,14 +1553,14 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                             setEditCategoryValues(next);
                           }}
                           placeholder="0"
-                          className="w-full h-9 rounded-xl border border-teal-600/70 px-2 text-center text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-400 tabular-nums"
+                          className="w-full h-9 rounded-xl bg-black/30 text-zinc-100 placeholder:text-zinc-500 border border-white/10 px-2 text-center text-xs sm:text-sm font-bold focus:outline-none focus:bg-black/45 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 tabular-nums"
                         />
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-teal-800/70 flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
                   {!DEFAULT_CORE_SET.has(editingCategory.toLowerCase()) ? (
                     <button
                       type="button"
@@ -1568,7 +1568,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                         handleRemoveExtraCategory(editingCategory);
                         closeCategoryModal();
                       }}
-                      className="px-3.5 py-2.5 rounded-xl bg-rose-950/85 hover:bg-rose-900 text-rose-200 border border-rose-700/70 text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                      className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/25 text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                     >
                       <Trash2 className="w-3.5 h-3.5 text-rose-400" />
                       <span>{t('Remove', 'রিমুভ')}</span>
@@ -1581,13 +1581,13 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                     <button
                       type="button"
                       onClick={closeCategoryModal}
-                      className="px-3.5 py-2.5 rounded-xl bg-[#093735] hover:bg-teal-900/80 text-teal-200 border border-teal-700/60 text-xs font-bold cursor-pointer active:scale-95 transition-all"
+                      className="px-3.5 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-xs font-bold cursor-pointer active:scale-95 transition-all"
                     >
                       {t('Cancel', 'বাতিল')}
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-md"
+                      className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>{t('Save', 'সেভ')}</span>

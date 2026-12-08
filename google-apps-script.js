@@ -39,6 +39,7 @@ function doPost(e) {
     // ১. নতুন ইউজার ট্যাব তৈরি অ্যাকশন (CREATE TAB - যেমন munni)
     if (action === 'createtab') {
       ensureUnifiedTemplateHeaders(sheet);
+      seedDefaultCategoriesForNewTab(sheet, ss);
       return ContentService.createTextOutput(JSON.stringify({
         result: 'success',
         sheetTab: sheet.getName(),
@@ -320,6 +321,7 @@ function doGet(e) {
   // ১. ট্যাব তৈরি
   if (action === 'createtab') {
     ensureUnifiedTemplateHeaders(sheet);
+    seedDefaultCategoriesForNewTab(sheet, ss);
     return ContentService.createTextOutput(JSON.stringify({
       result: 'success',
       sheetTab: sheet.getName(),
@@ -935,6 +937,33 @@ function readCategoriesFromRange(sheet, ss) {
   }
 
   return cats;
+}
+
+function seedDefaultCategoriesForNewTab(sheet, ss) {
+  if (!sheet) return;
+  if (sheet.getName().trim().toLowerCase() === 'abujar287') return;
+  var existing = readCategoriesFromRange(sheet, ss);
+  if (existing && existing.length > 0) return;
+
+  var defaultRows = [
+    ['Income', 'Salary'],
+    ['Income', 'Previous Month Arrears'],
+    ['Income', 'Others Income'],
+    ['Expense', 'Bazar'],
+    ['Expense', 'Personal'],
+    ['Expense', 'Others Expense'],
+    ['Expense', 'Hangout'],
+    ['Expense', 'Room Accessories'],
+    ['Expense', 'Medicines'],
+    ['Expense', 'Shopping'],
+    ['Expense', 'Electricity'],
+    ['Expense', 'Room Rent'],
+    ['Expense', 'WiFi & Internet'],
+    ['Expense', 'Electronics'],
+    ['Expense', 'Gas']
+  ];
+  var startRow = getNextEmptyRowInRange(sheet, 15, 2);
+  sheet.getRange(startRow, 15, defaultRows.length, 2).setValues(defaultRows);
 }
 
 // ----------------------------------------------------

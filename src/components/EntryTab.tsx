@@ -340,7 +340,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 select-none pt-1 px-0.5 sm:px-3">
       {/* 1. Sleek Animated Type Selector Tabs: Expense | Income */}
-      <div className="w-full max-w-md mx-auto bg-[#0F4F4B] border border-teal-800/80 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-sm relative overflow-hidden">
+      <div className="w-full max-w-md mx-auto bg-[#1B1F26]/80 backdrop-blur-md border border-white/[0.09] p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-lg shadow-black/20 relative overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -348,13 +348,13 @@ export const EntryTab: React.FC<EntryTabProps> = ({
             setEntryCategory('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
-            entryType === 'Expense' ? 'text-white' : 'text-teal-200/80 hover:text-white'
+            entryType === 'Expense' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
           {entryType === 'Expense' && (
             <motion.div
               layoutId="entryTypeBg"
-              className="absolute inset-0 bg-[#FF7A59] rounded-xl shadow-sm z-[-1]"
+              className="absolute inset-0 bg-[#E04F33] rounded-xl shadow-sm z-[-1]"
               transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
             />
           )}
@@ -368,7 +368,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
             setEntryCategory('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
-            entryType === 'Income' ? 'text-white' : 'text-teal-200/80 hover:text-white'
+            entryType === 'Income' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
           {entryType === 'Income' && (
@@ -392,19 +392,19 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -6 }}
               onClick={() => setIsCalculatorOpen(true)}
-              className="bg-[#0F4F4B] border border-teal-800/80 p-3.5 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer hover:bg-teal-900/80 transition-all active:scale-98"
+              className="bg-[#1B1F26]/85 backdrop-blur-md border border-white/10 p-3.5 rounded-2xl shadow-lg shadow-black/25 flex items-center justify-between cursor-pointer hover:bg-[#222730]/90 transition-all active:scale-98"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 ${
-                  entryType === 'Expense' ? 'bg-[#FF7A59]' : 'bg-[#16A34A]'
+                  entryType === 'Expense' ? 'bg-[#E04F33]' : 'bg-[#16A34A]'
                 }`}>
                   <CategoryIcon category={entryCategory} size="md" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[9.5px] font-bold text-teal-300/80 uppercase tracking-wider block">
+                  <span className="text-[9.5px] font-bold text-zinc-400 uppercase tracking-wider block">
                     {t('Selected Category', 'নির্বাচিত ক্যাটাগরি')}
                   </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-[#F0FDFA] truncate block leading-tight">
+                  <span className="text-xs sm:text-sm font-extrabold text-zinc-100 truncate block leading-tight">
                     {cleanCategoryName(entryCategory, lang)}
                   </span>
                 </div>
@@ -412,16 +412,16 @@ export const EntryTab: React.FC<EntryTabProps> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 <div className="flex flex-col items-end">
-                  <span className="text-[9.5px] font-bold text-teal-300/80 uppercase">
+                  <span className="text-[9.5px] font-bold text-zinc-400 uppercase">
                     {t('Amount', 'পরিমাণ')}
                   </span>
                   <span className={`text-lg sm:text-xl font-black tabular-nums ${
-                    entryType === 'Expense' ? 'text-[#FF7A59]' : 'text-emerald-400'
+                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
                   }`}>
                     {calcDisplay}
                   </span>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-teal-900/80 border border-teal-700/60 flex items-center justify-center text-teal-200 hover:bg-teal-800">
+                <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white/[0.12]">
                   <Plus className="w-4 h-4" />
                 </div>
               </div>
@@ -434,7 +434,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               exit={{ opacity: 0 }}
               className="text-center py-2"
             >
-              <p className="text-xs font-bold text-[#F0FDFA] opacity-90 tracking-wide">
+              <p className="text-xs font-bold text-zinc-300 tracking-wide">
                 {t('Select a category to enter amount', 'টাকার পরিমাণ যোগ করতে একটি ক্যাটাগরি ছুনুন')}
               </p>
             </motion.div>
@@ -444,14 +444,14 @@ export const EntryTab: React.FC<EntryTabProps> = ({
 
       {/* 3. Full-Width Aligned Single-Line Category Pills (Drag & Drop Reorderable) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between px-1 text-[10px] text-teal-300/70 font-medium">
+        <div className="flex items-center justify-between px-1 text-[10px] text-zinc-400 font-medium">
           <span>
             {draggingCat
               ? t('Drag over another category to move', 'অন্য ক্যাটাগরির উপর নিয়ে ছাড়ুন')
               : t('Hold & drag any category to reorder', 'যেকোনো ক্যাটাগরি ধরে টেনে সামনে বা শেষে নিন')}
           </span>
           {draggingCat && (
-            <span className="text-amber-300 font-bold animate-pulse">
+            <span className="text-amber-400 font-bold animate-pulse">
               {cleanCategoryName(draggingCat, lang)}
             </span>
           )}
@@ -490,16 +490,16 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   draggingCat ? 'touch-none' : ''
                 } ${
                   isDragging
-                    ? 'bg-teal-800/90 text-white ring-2 ring-amber-400/80 scale-105 shadow-xl z-20 opacity-95'
+                    ? 'bg-[#252A34] text-zinc-100 ring-2 ring-amber-400 scale-105 shadow-xl z-20 opacity-95'
                     : isSelected
-                    ? 'bg-emerald-600/25 text-emerald-300'
-                    : 'bg-transparent hover:bg-teal-900/40 text-[#F0FDFA] active:scale-95'
+                    ? 'bg-teal-500/15 text-teal-300'
+                    : 'bg-transparent hover:bg-white/[0.06] text-zinc-200 active:scale-95'
                 }`}
               >
                 <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors ${
                   isSelected
-                    ? (entryType === 'Expense' ? 'bg-[#FF7A59] text-white shadow-md' : 'bg-[#16A34A] text-white shadow-md')
-                    : 'bg-[#0F4F4B]/80 text-[#F0FDFA]'
+                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-[#16A34A] text-white shadow-md')
+                    : 'bg-[#1D2129]/85 border border-white/10 text-zinc-200 shadow-sm'
                 }`}>
                   <CategoryIcon category={cat} size="md" className="shrink-0 pointer-events-none" />
                 </div>
@@ -514,10 +514,10 @@ export const EntryTab: React.FC<EntryTabProps> = ({
           <button
             type="button"
             onClick={onOpenCategoryManager}
-            className="flex flex-col items-center justify-start px-1 py-1.5 rounded-xl bg-transparent hover:bg-amber-500/15 text-amber-300 hover:text-amber-100 transition-all duration-100 active:scale-95 cursor-pointer"
+            className="flex flex-col items-center justify-start px-1 py-1.5 rounded-xl bg-transparent hover:bg-amber-500/10 text-amber-400 hover:text-amber-300 transition-all duration-100 active:scale-95 cursor-pointer"
           >
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-500/20 flex items-center justify-center mb-1.5">
-              <Plus className="w-5 h-5 shrink-0 text-amber-300" />
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center mb-1.5">
+              <Plus className="w-5 h-5 shrink-0 text-amber-400" />
             </div>
             <span className="text-[11px] sm:text-xs font-bold text-center leading-tight tracking-tight whitespace-nowrap">
               {t('Add', 'যোগ')}
@@ -536,7 +536,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
-              className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-[999999] p-3 sm:p-4 select-none"
+              className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-3 sm:p-4 select-none"
               onClick={() => setIsCalculatorOpen(false)}
             >
               <motion.div
@@ -544,23 +544,23 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="relative bg-[#0F4F4B] text-[#F0FDFA] w-full max-w-md md:max-w-lg rounded-2xl p-4 sm:p-5 border border-teal-800/90 shadow-2xl space-y-3 overflow-hidden z-10 max-h-[90vh] overflow-y-auto overscroll-contain"
+                className="relative bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-md md:max-w-lg rounded-2xl p-4 sm:p-5 border border-white/10 shadow-2xl shadow-black/60 space-y-3 overflow-hidden z-10 max-h-[90vh] overflow-y-auto overscroll-contain"
                 onClick={e => e.stopPropagation()}
               >
               {/* Header: Category + Date + Close */}
-              <div className="flex items-center justify-between gap-2 border-b border-teal-800/80 pb-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 ${
-                    entryType === 'Expense' ? 'bg-[#FF7A59]' : 'bg-[#16A34A]'
+                    entryType === 'Expense' ? 'bg-[#E04F33]' : 'bg-[#16A34A]'
                   }`}>
                     <CategoryIcon category={entryCategory} size="md" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-extrabold text-[#F0FDFA] truncate block max-w-[140px]">
+                    <span className="text-xs sm:text-sm font-extrabold text-zinc-100 truncate block max-w-[140px]">
                       {cleanCategoryName(entryCategory, lang)}
                     </span>
                     <span className={`text-[9.5px] font-black uppercase leading-none block ${
-                      entryType === 'Expense' ? 'text-[#FF7A59]' : 'text-emerald-400'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
                     }`}>
                       {entryType === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')}
                     </span>
@@ -568,19 +568,19 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="flex items-center gap-1.5 bg-white border border-teal-700/70 rounded-xl px-2.5 py-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <div className="flex items-center gap-1.5 bg-white/[0.05] border border-white/10 rounded-xl px-2.5 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                     <input
                       type="date"
                       value={entryDate}
                       onChange={e => setEntryDate(e.target.value)}
-                      className="bg-white text-xs font-bold text-slate-900 focus:outline-none cursor-pointer"
+                      className="bg-transparent text-xs font-bold text-zinc-100 focus:outline-none cursor-pointer"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsCalculatorOpen(false)}
-                    className="w-7 h-7 flex items-center justify-center rounded-full bg-teal-900/80 hover:bg-teal-800 text-teal-200 transition-colors cursor-pointer"
+                    className="w-7 h-7 flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -594,21 +594,21 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                   value={entryNote}
                   onChange={e => setEntryNote(e.target.value)}
                   placeholder={t('Add note (optional)...', 'নোট লিখুন (ঐচ্ছিক)...')}
-                  className="w-full bg-white border border-teal-700/70 rounded-xl px-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                  className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 font-semibold focus:outline-none focus:border-teal-500 placeholder:text-zinc-500"
                 />
 
-                <div className="bg-[#093735] rounded-2xl px-3.5 py-2.5 border border-teal-700/70 flex items-baseline justify-between shadow-inner">
-                  <span className="text-[10px] font-bold text-teal-300/80 uppercase tracking-wider">
+                <div className="bg-white/[0.04] rounded-2xl px-3.5 py-2.5 border border-white/10 flex items-baseline justify-between">
+                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
                     {t('Amount', 'পরিমাণ')}
                   </span>
                   <div className="flex items-baseline gap-2">
                     {/[+\-*/]/.test(calcDisplay) && (
-                      <span className="text-xs font-bold text-teal-300 animate-fadeIn">
+                      <span className="text-xs font-bold text-teal-400 animate-fadeIn">
                         = {formatNumberLocale(evaluateExpression(calcDisplay), lang)}
                       </span>
                     )}
                     <span className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
-                      entryType === 'Expense' ? 'text-[#FF7A59]' : 'text-emerald-400'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'
                     }`}>
                       {calcDisplay}
                     </span>
@@ -617,7 +617,7 @@ export const EntryTab: React.FC<EntryTabProps> = ({
               </div>
 
               {/* 4x4 Calculator Keypad with micro-interactions */}
-              <div className="grid grid-cols-4 gap-1.5 bg-[#093735] p-2 rounded-2xl border border-teal-700/70">
+              <div className="grid grid-cols-4 gap-1.5 bg-black/25 p-2 rounded-2xl border border-white/[0.08]">
                 {['7', '8', '9', 'DEL', '4', '5', '6', '+', '1', '2', '3', '-', 'C', '0', '.', '✓'].map(key => {
                   const isSave = key === '✓';
                   const isAction = key === 'C' || key === 'DEL' || key === '+' || key === '-';
@@ -631,15 +631,15 @@ export const EntryTab: React.FC<EntryTabProps> = ({
                       className={`h-11 sm:h-12 rounded-xl text-base font-extrabold transition-all active:scale-95 flex items-center justify-center cursor-pointer select-none ${
                         isSave
                           ? entryType === 'Expense'
-                            ? 'bg-[#FF7A59] hover:bg-[#e86848] text-white shadow-sm'
+                            ? 'bg-[#E04F33] hover:bg-[#c93e24] text-white shadow-sm'
                             : 'bg-[#16A34A] hover:bg-green-700 text-white shadow-sm'
                           : key === 'C'
-                          ? 'bg-[#FF7A59]/15 text-[#FF7A59] border border-[#FF7A59]/40 hover:bg-[#FF7A59]/25'
+                          ? 'bg-rose-500/15 text-[#FF8066] border border-rose-500/25 hover:bg-rose-500/25'
                           : key === 'DEL'
-                          ? 'bg-amber-950/80 text-amber-300 border border-amber-800/60 hover:bg-amber-900/80'
+                          ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25 hover:bg-amber-500/25'
                           : isAction
-                          ? 'bg-teal-900/80 text-teal-200 hover:bg-teal-800 border border-teal-700/60'
-                          : 'bg-[#0F4F4B] hover:bg-teal-800/80 text-[#F0FDFA] border border-teal-700/60 shadow-xs'
+                          ? 'bg-white/[0.08] text-zinc-200 hover:bg-white/[0.14] border border-white/10'
+                          : 'bg-white/[0.05] hover:bg-white/[0.1] text-zinc-100 border border-white/10 shadow-xs'
                       }`}
                     >
                       {key === 'DEL' ? (
