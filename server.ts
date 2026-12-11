@@ -441,8 +441,26 @@ async function startServer() {
     }
   });
 
+  const getGitHubToken = () => (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+
+  const buildGitHubHeaders = (accept = 'application/vnd.github.v3+json'): Record<string, string> => {
+    const headers: Record<string, string> = {
+      Accept: accept,
+      'User-Agent': 'HatKhorocUpdater/1.0'
+    };
+    const token = getGitHubToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  };
+
   // Direct APK Download endpoint for Android and browser clients
-  app.get('/api/download-apk', async (req, res) => {
+  app.get('/api/download-apk', async (_req, res) => {
+    const token = getGitHubToken();
+    if (token) {
+      return res.redirect('/api/proxy-apk');
+    }
     try {
       const apkUrl = 'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk';
       const redirectRes = await fetch(apkUrl, { redirect: 'manual' });
@@ -451,7 +469,7 @@ async function startServer() {
         return res.redirect(location);
       }
       res.redirect(apkUrl);
-    } catch (err: any) {
+    } catch {
       res.redirect('https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk');
     }
   });
@@ -459,24 +477,63 @@ async function startServer() {
   // Proxy APK download endpoint to stream binary with Content-Length for in-app percentage tracking
   app.get('/api/proxy-apk', async (req, res) => {
     try {
-      const candidateUrls = [
-        'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk',
-        'https://github.com/Abujar287/hatkhoroc/releases/latest/download/hatkhoroc.apk'
-      ];
-
+      const owner = 'Abujar287';
+      const repo = 'hatkhoroc';
+      const token = getGitHubToken();
       let response: Response | null = null;
-      for (const apkUrl of candidateUrls) {
-        try {
-          const r = await fetch(apkUrl, {
-            headers: { 'User-Agent': 'HatKhorocUpdater/1.0', Accept: 'application/vnd.android.package-archive,*/*' },
-            signal: AbortSignal.timeout(30000)
-          });
-          const ct = (r.headers.get('content-type') || '').toLowerCase();
-          if (r.ok && !ct.includes('text/html')) {
-            response = r;
-            break;
-          }
-        } catch {}
+
+      // For private or token-configured repos, download via GitHub Release Asset API
+      if (token) {
+        const releaseApiUrls = [
+          `https://api.github.com/repos/${owner}/${repo}/releases/tags/latest?_t=${Date.now()}`,
+          `https://api.github.com/repos/${owner}/${repo}/releases/latest?_t=${Date.now()}`
+        ];
+        for (const relUrl of releaseApiUrls) {
+          try {
+            const relRes = await fetch(relUrl, {
+              headers: buildGitHubHeaders(),
+              signal: AbortSignal.timeout(10000)
+            });
+            if (!relRes.ok) continue;
+            const relJson: any = await relRes.json();
+            const apkAsset = Array.isArray(relJson?.assets)
+              ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
+                relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
+              : null;
+            if (apkAsset?.url) {
+              const assetRes = await fetch(apkAsset.url, {
+                headers: buildGitHubHeaders('application/octet-stream'),
+                signal: AbortSignal.timeout(30000)
+              });
+              const ct = (assetRes.headers.get('content-type') || '').toLowerCase();
+              if (assetRes.ok && !ct.includes('text/html')) {
+                response = assetRes;
+                break;
+              }
+            }
+          } catch {}
+        }
+      }
+
+      if (!response) {
+        const candidateUrls = [
+          'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk',
+          'https://github.com/Abujar287/hatkhoroc/releases/latest/download/hatkhoroc.apk'
+        ];
+
+        for (const apkUrl of candidateUrls) {
+          try {
+            const r = await fetch(apkUrl, {
+              headers: { 'User-Agent': 'HatKhorocUpdater/1.0', Accept: 'application/vnd.android.package-archive,*/*' },
+              signal: AbortSignal.timeout(30000)
+            });
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (r.ok && !ct.includes('text/html')) {
+              response = r;
+              break;
+            }
+          } catch {}
+        }
       }
 
       if (!response) {
@@ -518,7 +575,7 @@ async function startServer() {
     }
   });
 
-  // Check for App Updates (Server-side proxy with non-rate-limited GitHub HTML/Atom fallback)
+  // Check for App Updates (Server-side proxy with GITHUB_TOKEN support + HTML/Atom fallback)
   app.get('/api/check-update', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const owner = 'Abujar287';
@@ -526,12 +583,10 @@ async function startServer() {
     const branch = 'main';
 
     try {
-      const ghHeaders = {
-        Accept: 'application/vnd.github.v3+json',
-        'User-Agent': 'HatKhorocUpdater/1.0'
-      };
+      const ghHeaders = buildGitHubHeaders('application/vnd.github.v3+json');
+      const rawApiHeaders = buildGitHubHeaders('application/vnd.github.raw+json');
 
-      const [releaseRes, commitsRes, rawMetaRes] = await Promise.all([
+      const [releaseByTagRes, commitsRes, rawMetaRes, runsRes] = await Promise.all([
         fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/latest?_t=${Date.now()}`, {
           headers: ghHeaders,
           signal: AbortSignal.timeout(7000)
@@ -540,10 +595,26 @@ async function startServer() {
           headers: ghHeaders,
           signal: AbortSignal.timeout(7000)
         }).catch(() => null),
-        fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/src/utils/updateChecker.ts?_t=${Date.now()}`, {
+        fetch(`https://api.github.com/repos/${owner}/${repo}/contents/src/utils/updateChecker.ts?ref=${branch}&_t=${Date.now()}`, {
+          headers: rawApiHeaders,
+          signal: AbortSignal.timeout(7000)
+        }).catch(() => null),
+        fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/android.yml/runs?status=success&per_page=1&_t=${Date.now()}`, {
+          headers: ghHeaders,
           signal: AbortSignal.timeout(7000)
         }).catch(() => null)
       ]);
+
+      let releaseRes = releaseByTagRes;
+      if ((!releaseRes || !releaseRes.ok) && releaseRes?.status === 404) {
+        const latestRelRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest?_t=${Date.now()}`, {
+          headers: ghHeaders,
+          signal: AbortSignal.timeout(7000)
+        }).catch(() => null);
+        if (latestRelRes && latestRelRes.ok) {
+          releaseRes = latestRelRes;
+        }
+      }
 
       let appVersion = '';
       let buildDateTime = '';
@@ -553,6 +624,23 @@ async function startServer() {
         const dm = text.match(/export\s+const\s+APP_BUILD_DATETIME\s*=\s*['"]([^'"]+)['"]/);
         if (vm) appVersion = vm[1].trim();
         if (dm) buildDateTime = dm[1].trim();
+      } else {
+        try {
+          const rawFallbackRes = await fetch(
+            `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/src/utils/updateChecker.ts?_t=${Date.now()}`,
+            {
+              headers: getGitHubToken() ? { Authorization: `Bearer ${getGitHubToken()}` } : undefined,
+              signal: AbortSignal.timeout(7000)
+            }
+          );
+          if (rawFallbackRes.ok) {
+            const text = await rawFallbackRes.text();
+            const vm = text.match(/export\s+const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+            const dm = text.match(/export\s+const\s+APP_BUILD_DATETIME\s*=\s*['"]([^'"]+)['"]/);
+            if (vm) appVersion = vm[1].trim();
+            if (dm) buildDateTime = dm[1].trim();
+          }
+        } catch {}
       }
 
       let apkDownloadUrl = `https://github.com/${owner}/${repo}/releases/download/latest/hatkhoroc.apk`;
@@ -561,6 +649,7 @@ async function startServer() {
       let releaseHtmlUrl = `https://github.com/${owner}/${repo}/releases/tag/latest`;
       let releaseBody = '';
       let releaseName = '';
+      let htmlFallbackStatus: number | null = null;
 
       if (releaseRes && releaseRes.ok) {
         const relJson: any = await releaseRes.json();
@@ -574,19 +663,22 @@ async function startServer() {
         if (relJson?.html_url) releaseHtmlUrl = String(relJson.html_url);
         releaseBody = String(relJson?.body || '');
         releaseName = String(relJson?.name || '');
-      } else {
-        // Non-rate-limited HTML fallback for GitHub Releases page
+      } else if (!getGitHubToken()) {
+        // Non-rate-limited HTML fallback for public GitHub Releases page
         try {
           const htmlRes = await fetch(`https://github.com/${owner}/${repo}/releases/tag/latest`, {
             headers: { 'User-Agent': 'HatKhorocUpdater/1.0' },
             signal: AbortSignal.timeout(7000)
           });
+          htmlFallbackStatus = htmlRes.status;
           if (htmlRes.ok) {
             const html = await htmlRes.text();
             const metaMatch = html.match(/(\[version:[^\]]+\][^\n<"]*)/);
             if (metaMatch) releaseBody = metaMatch[1];
             const titleMatch = html.match(/<title>[^<]*?(v\d+\.\d+\.\d+)/i);
             if (titleMatch) releaseName = titleMatch[1];
+            const dtMatch = html.match(/<relative-time[^>]+datetime="([^"]+)"/i);
+            if (dtMatch) releaseUpdatedAt = dtMatch[1];
           }
         } catch {}
       }
@@ -597,10 +689,11 @@ async function startServer() {
       let commitMessage = '';
       let commitAuthor = '';
       let commitHtmlUrl = '';
+      let atomFallbackStatus: number | null = null;
 
       if (commitsRes && commitsRes.ok) {
         const linkHeader = commitsRes.headers.get('link') || '';
-        const lastMatch = linkHeader.match(/page=(\d+)>;\s*rel="last"/i);
+        const lastMatch = linkHeader.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
         const arr: any = await commitsRes.json();
         const latest = Array.isArray(arr) ? arr[0] : null;
         totalCommits = lastMatch ? parseInt(lastMatch[1], 10) : (latest ? 1 : 0);
@@ -609,13 +702,14 @@ async function startServer() {
         commitMessage = latest?.commit?.message ? String(latest.commit.message).split('\n')[0] : '';
         commitAuthor = latest?.commit?.author?.name ? String(latest.commit.author.name) : '';
         commitHtmlUrl = String(latest?.html_url || '');
-      } else {
-        // Non-rate-limited Atom feed fallback for latest commit
+      } else if (!getGitHubToken()) {
+        // Non-rate-limited Atom feed fallback for latest commit on public repos
         try {
           const atomRes = await fetch(`https://github.com/${owner}/${repo}/commits/${branch}.atom`, {
             headers: { 'User-Agent': 'HatKhorocUpdater/1.0' },
             signal: AbortSignal.timeout(7000)
           });
+          atomFallbackStatus = atomRes.status;
           if (atomRes.ok) {
             const atom = await atomRes.text();
             const shaM = atom.match(/Commit\/([0-9a-f]{40})/i);
@@ -628,6 +722,59 @@ async function startServer() {
             if (authorM) commitAuthor = authorM[1].trim();
           }
         } catch {}
+      }
+
+      let actionsBuildNumber = 0;
+      let actionsSha = '';
+      let actionsUpdatedAt = '';
+      let actionsCommitMessage = '';
+      let actionsCommitAuthor = '';
+      if (runsRes && runsRes.ok) {
+        try {
+          const runsJson: any = await runsRes.json();
+          const latestRun = Array.isArray(runsJson?.workflow_runs) ? runsJson.workflow_runs[0] : null;
+          if (latestRun) {
+            const runNum = Number(latestRun.run_number || 0);
+            actionsBuildNumber = runNum > 0 ? 10000 + runNum : 0;
+            actionsSha = String(latestRun.head_sha || '');
+            actionsUpdatedAt = String(latestRun.updated_at || latestRun.created_at || '');
+            if (latestRun.head_commit?.message) {
+              actionsCommitMessage = String(latestRun.head_commit.message).split('\n')[0];
+            }
+            if (latestRun.head_commit?.author?.name) {
+              actionsCommitAuthor = String(latestRun.head_commit.author.name);
+            }
+          }
+        } catch {}
+      }
+
+      const hasGitHubData = Boolean(
+        appVersion ||
+        releaseBody ||
+        releaseUpdatedAt ||
+        commitSha ||
+        totalCommits > 0 ||
+        actionsBuildNumber > 0
+      );
+
+      let errorReason: 'private_repo' | 'rate_limited' | 'network_error' | null = null;
+      if (!hasGitHubData) {
+        const statuses = [
+          releaseByTagRes?.status,
+          commitsRes?.status,
+          rawMetaRes?.status,
+          runsRes?.status,
+          htmlFallbackStatus,
+          atomFallbackStatus
+        ].filter((s): s is number => typeof s === 'number');
+
+        if (statuses.some((s) => s === 401 || s === 404)) {
+          errorReason = 'private_repo';
+        } else if (statuses.some((s) => s === 403 || s === 429)) {
+          errorReason = 'rate_limited';
+        } else {
+          errorReason = 'network_error';
+        }
       }
 
       res.json({
@@ -644,10 +791,16 @@ async function startServer() {
         commitDate,
         commitMessage,
         commitAuthor,
-        commitHtmlUrl
+        commitHtmlUrl,
+        actionsBuildNumber,
+        actionsSha,
+        actionsUpdatedAt,
+        actionsCommitMessage,
+        actionsCommitAuthor,
+        errorReason
       });
     } catch (err: any) {
-      res.status(502).json({ error: err?.message || 'Failed to check updates' });
+      res.status(502).json({ error: err?.message || 'Failed to check updates', errorReason: 'network_error' });
     }
   });
 

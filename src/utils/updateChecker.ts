@@ -96,6 +96,14 @@ export interface UpdateInfo {
   apkBuilding?: boolean;
 }
 
+export type UpdateCheckFailureReason = 'private_repo' | 'rate_limited' | 'network_error' | null;
+
+let lastUpdateCheckError: UpdateCheckFailureReason = null;
+
+export function getLastUpdateCheckError(): UpdateCheckFailureReason {
+  return lastUpdateCheckError;
+}
+
 export function isNativeAndroidApp(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -284,20 +292,21 @@ export function getDisplayAppVersion(): string {
   return APP_VERSION;
 }
 
-async function fetchRemoteAppMetadata(): Promise<{ appVersion: string; buildDateTime: string }> {
+async function fetchRemoteAppMetadata(): Promise<{ appVersion: string; buildDateTime: string; httpStatus?: number }> {
   try {
     const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/src/utils/updateChecker.ts?_t=${Date.now()}`;
     const res = await fetch(rawUrl, {
       cache: 'no-store',
       signal: AbortSignal.timeout(8000)
     });
-    if (!res.ok) return { appVersion: '', buildDateTime: '' };
+    if (!res.ok) return { appVersion: '', buildDateTime: '', httpStatus: res.status };
     const text = await res.text();
     const versionMatch = text.match(/export\s+const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
     const dateMatch = text.match(/export\s+const\s+APP_BUILD_DATETIME\s*=\s*['"]([^'"]+)['"]/);
     return {
       appVersion: versionMatch ? normalizeVersionTag(versionMatch[1]) : '',
-      buildDateTime: dateMatch ? dateMatch[1].trim() : ''
+      buildDateTime: dateMatch ? dateMatch[1].trim() : '',
+      httpStatus: res.status
     };
   } catch {
     return { appVersion: '', buildDateTime: '' };
@@ -311,6 +320,7 @@ async function fetchGitHubCommitSummary(): Promise<{
   message: string;
   author: string;
   htmlUrl: string;
+  httpStatus?: number;
 }> {
   try {
     const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits?sha=${GITHUB_BRANCH}&per_page=1&_t=${Date.now()}`;
@@ -320,10 +330,10 @@ async function fetchGitHubCommitSummary(): Promise<{
       signal: AbortSignal.timeout(9000)
     });
     if (!res.ok) {
-      return { totalCommits: 0, sha: '', date: '', message: '', author: '', htmlUrl: '' };
+      return { totalCommits: 0, sha: '', date: '', message: '', author: '', htmlUrl: '', httpStatus: res.status };
     }
     const linkHeader = res.headers.get('link') || '';
-    const lastMatch = linkHeader.match(/page=(\d+)>;\s*rel="last"/i);
+    const lastMatch = linkHeader.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
     const arr = await res.json();
     const latest = Array.isArray(arr) ? arr[0] : null;
     const totalCommits = lastMatch ? parseInt(lastMatch[1], 10) : (latest ? 1 : 0);
@@ -333,7 +343,8 @@ async function fetchGitHubCommitSummary(): Promise<{
       date: String(latest?.commit?.author?.date || latest?.commit?.committer?.date || ''),
       message: latest?.commit?.message ? String(latest.commit.message).split('\n')[0] : '',
       author: latest?.commit?.author?.name ? String(latest.commit.author.name) : '',
-      htmlUrl: String(latest?.html_url || '')
+      htmlUrl: String(latest?.html_url || ''),
+      httpStatus: res.status
     };
   } catch {
     return { totalCommits: 0, sha: '', date: '', message: '', author: '', htmlUrl: '' };
@@ -355,6 +366,12 @@ async function fetchServerCheckUpdate(): Promise<{
   commitMessage: string;
   commitAuthor: string;
   commitHtmlUrl: string;
+  actionsBuildNumber?: number;
+  actionsSha?: string;
+  actionsUpdatedAt?: string;
+  actionsCommitMessage?: string;
+  actionsCommitAuthor?: string;
+  errorReason?: UpdateCheckFailureReason;
 } | null> {
   try {
     if (
@@ -383,6 +400,7 @@ async function fetchServerCheckUpdate(): Promise<{
  * Never prompts when the running Web/PWA or installed Android APK is already on the latest version.
  */
 export async function checkGitHubForUpdates(force: boolean = false): Promise<UpdateInfo | null> {
+  lastUpdateCheckError = null;
   try {
     const nativeInfo = await getNativeInstalledInfo();
     reconcilePendingUpdateInstall(nativeInfo.buildNumber);
@@ -390,17 +408,41 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     const headers = { Accept: 'application/vnd.github.v3+json' };
     const releaseMetaUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/latest?_t=${Date.now()}`;
 
-    let remoteMeta = { appVersion: '', buildDateTime: '' };
-    let commitSummary = { totalCommits: 0, sha: '', date: '', message: '', author: '', htmlUrl: '' };
+    let remoteMeta: { appVersion: string; buildDateTime: string; httpStatus?: number } = { appVersion: '', buildDateTime: '' };
+    let commitSummary: { totalCommits: number; sha: string; date: string; message: string; author: string; htmlUrl: string; httpStatus?: number } = {
+      totalCommits: 0,
+      sha: '',
+      date: '',
+      message: '',
+      author: '',
+      htmlUrl: ''
+    };
     let apkDownloadUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/latest/hatkhoroc.apk`;
     let apkSizeBytes: number | undefined;
     let releaseUpdatedAt = '';
     let releaseHtmlUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/latest`;
     let bodyMeta = { runNumber: 0, buildNumber: 0, sha: '', version: '' };
+    let actionsBuildNumber = 0;
+    let actionsSha = '';
+    let actionsUpdatedAt = '';
+    let serverCommitFallbackMsg = '';
+    let serverCommitFallbackAuthor = '';
+    let releaseHttpStatus: number | undefined;
 
     const serverData = !nativeInfo.isNative ? await fetchServerCheckUpdate() : null;
+    const serverHasData = Boolean(
+      serverData &&
+      (
+        serverData.releaseBody ||
+        serverData.releaseUpdatedAt ||
+        serverData.commitSha ||
+        serverData.totalCommits > 0 ||
+        serverData.appVersion ||
+        (serverData.actionsBuildNumber || 0) > 0
+      )
+    );
 
-    if (serverData && (serverData.releaseBody || serverData.commitSha || serverData.totalCommits > 0)) {
+    if (serverHasData && serverData) {
       remoteMeta = {
         appVersion: normalizeVersionTag(serverData.appVersion),
         buildDateTime: String(serverData.buildDateTime || '')
@@ -423,7 +465,12 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         author: String(serverData.commitAuthor || ''),
         htmlUrl: String(serverData.commitHtmlUrl || '')
       };
-    } else {
+      actionsBuildNumber = Number(serverData.actionsBuildNumber || 0);
+      actionsSha = String(serverData.actionsSha || '');
+      actionsUpdatedAt = String(serverData.actionsUpdatedAt || '');
+      serverCommitFallbackMsg = String(serverData.actionsCommitMessage || '');
+      serverCommitFallbackAuthor = String(serverData.actionsCommitAuthor || '');
+    } else if (!serverData || serverData.errorReason !== 'private_repo') {
       const [metaRes, releaseRes, commitRes] = await Promise.all([
         fetchRemoteAppMetadata(),
         fetch(releaseMetaUrl, {
@@ -436,6 +483,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
 
       remoteMeta = metaRes;
       commitSummary = commitRes;
+      releaseHttpStatus = releaseRes?.status;
 
       if (releaseRes && releaseRes.ok) {
         try {
@@ -498,13 +546,15 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     }
 
     // Query latest successful Android APK workflow run when release body doesn't contain build metadata
-    let actionsBuildNumber = 0;
-    let actionsSha = '';
-    let actionsUpdatedAt = '';
-    let commitMessage = commitSummary.message || 'নতুন কোড আপডেট ও বাগ ফিক্স';
-    let commitAuthor = commitSummary.author || 'Developer';
+    let commitMessage = commitSummary.message || serverCommitFallbackMsg || 'নতুন কোড আপডেট ও বাগ ফিক্স';
+    let commitAuthor = commitSummary.author || serverCommitFallbackAuthor || 'Developer';
 
-    if (bodyMeta.buildNumber === 0 || !bodyMeta.sha) {
+    if (
+      (bodyMeta.buildNumber === 0 || !bodyMeta.sha) &&
+      actionsBuildNumber === 0 &&
+      serverData?.errorReason !== 'private_repo' &&
+      !serverHasData
+    ) {
       const runsUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/actions/workflows/android.yml/runs?status=success&per_page=1&_t=${Date.now()}`;
       const runsRes = await fetch(runsUrl, {
         headers,
@@ -586,12 +636,25 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       releaseUpdatedAt ||
       latestApkBuildNumber > 0 ||
       commitSummary.totalCommits > 0 ||
-      bodyMeta.version
+      bodyMeta.version ||
+      remoteMeta.appVersion
     );
 
-    // If GitHub API / Release endpoints all failed (e.g. rate-limit 403 or offline) and static file isn't newer,
-    // return null so manual check reports the connection issue instead of falsely saying "Already on latest".
+    // If GitHub API / Release endpoints all failed (e.g. private repo 404, rate-limit 403, or offline)
+    // record exact failure reason so manual check reports the real cause.
     if (!hasReleaseOrApiData && !isRemoteSemverNewer) {
+      const clientStatuses = [remoteMeta.httpStatus, commitSummary.httpStatus, releaseHttpStatus].filter(
+        (s): s is number => typeof s === 'number'
+      );
+      if (serverData?.errorReason) {
+        lastUpdateCheckError = serverData.errorReason;
+      } else if (clientStatuses.some((s) => s === 401 || s === 404)) {
+        lastUpdateCheckError = 'private_repo';
+      } else if (clientStatuses.some((s) => s === 403 || s === 429)) {
+        lastUpdateCheckError = 'rate_limited';
+      } else {
+        lastUpdateCheckError = 'network_error';
+      }
       return null;
     }
 
@@ -636,7 +699,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
     } else {
       if (isRealBuildSha && latestSha) {
         isAlreadyOnLatest = CURRENT_BUILD_SHA === latestSha && !isRemoteSemverNewer;
-      } else if (commitSummary.totalCommits > 0 || Boolean(bodyMeta.version)) {
+      } else if (commitSummary.totalCommits > 0 || Boolean(bodyMeta.version) || Boolean(remoteMeta.appVersion)) {
         // On Web/PWA: compare installed/running version against latest GitHub/Release version
         isAlreadyOnLatest = !isRemoteSemverNewer;
       } else if (latestSha && installedSha) {
@@ -645,6 +708,8 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         isAlreadyOnLatest = installedBuildSaved >= latestApkBuildNumber && !isRemoteSemverNewer;
       } else if (releaseUpdatedAt && installedReleaseAt) {
         isAlreadyOnLatest = installedReleaseAt === releaseUpdatedAt && !isRemoteSemverNewer;
+      } else if (hasReleaseOrApiData && !isRemoteSemverNewer && !isReleaseVersionNewer) {
+        isAlreadyOnLatest = true;
       }
     }
 

@@ -131,6 +131,7 @@ import {
   checkGitHubForUpdates,
   getAppLastUpdateTime,
   getDisplayAppVersion,
+  getLastUpdateCheckError,
   getNativeInstalledInfo,
   reconcilePendingUpdateInstall,
   recordUpdateDismissed,
@@ -349,12 +350,20 @@ export default function App() {
 
       if (isManual) {
         if (!info) {
-          showToast(
-            lang === 'en'
-              ? 'Could not reach GitHub to check updates. Check your internet.'
-              : 'GitHub থেকে আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।',
-            'error'
-          );
+          const failReason = getLastUpdateCheckError();
+          const msg =
+            failReason === 'private_repo'
+              ? (lang === 'en'
+                  ? 'GitHub repo is private. Make the repo public or set GITHUB_TOKEN on the server.'
+                  : 'GitHub রিপো প্রাইভেট করা আছে। আপডেট চেক করতে রিপো পাবলিক করুন অথবা সার্ভারে GITHUB_TOKEN দিন।')
+              : failReason === 'rate_limited'
+                ? (lang === 'en'
+                    ? 'GitHub API rate limit reached. Please try again in a few minutes.'
+                    : 'GitHub API লিমিট শেষ হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।')
+                : (lang === 'en'
+                    ? 'Could not reach GitHub to check updates. Check your internet.'
+                    : 'GitHub থেকে আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।');
+          showToast(msg, 'error');
           return;
         }
         if (!info.hasUpdate) {
