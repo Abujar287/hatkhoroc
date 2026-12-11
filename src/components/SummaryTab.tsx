@@ -10,9 +10,13 @@ import {
   CalendarDays,
   RotateCcw,
   BarChart2,
-  PieChart
+  PieChart,
+  ArrowDown,
+  ArrowUp,
+  SlidersHorizontal,
+  Wallet
 } from 'lucide-react';
-import { Transaction, DaySummary } from '../types';
+import { Transaction, DaySummary, TransactionType } from '../types';
 import {
   normalizeDate,
   formatNumberLocale,
@@ -33,6 +37,8 @@ interface SummaryTabProps {
   globalFilterMode: 'month' | 'all';
   setGlobalFilterMode: (mode: 'month' | 'all') => void;
   onSelectDate: (dateStr: string) => void;
+  onQuickEntry?: (type: TransactionType) => void;
+  onOpenBudget?: () => void;
   onEdit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   isReadOnly?: boolean;
@@ -50,6 +56,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   globalFilterMode,
   setGlobalFilterMode,
   onSelectDate,
+  onQuickEntry,
+  onOpenBudget,
   onEdit,
   onDelete,
   isReadOnly,
@@ -60,7 +68,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   budgetVersion = 0
 }) => {
   const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(true);
-  const [dayFilterMode, setDayFilterMode] = useState<'active' | 'all'>('active');
+  const [dayFilterMode] = useState<'active' | 'all'>('active');
   const [chartType, setChartType] = useState<'Expense' | 'Income'>('Expense');
   const [chartMode, setChartMode] = useState<'top5' | 'all'>('top5');
   const [categoryBreakdownType, setCategoryBreakdownType] = useState<'Expense' | 'Income'>('Expense');
@@ -416,7 +424,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           </span>
         )}
         {hasInc && (
-          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-white tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
+          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-sky-400 tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
             +{formatNumberLocale(dayData!.inc, lang)}
           </span>
         )}
@@ -630,22 +638,25 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ON-SCREEN DASHBOARD VIEW (HIDDEN IN PRINT) */}
       <div className="print:hidden space-y-3 sm:space-y-4">
 
+      {/* ABOVE-THE-FOLD CONTAINER: FITS MOBILE VIEWPORT FROM HERO THROUGH TOP 5 CHART */}
+      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-8px)] flex flex-col max-sm:justify-between gap-[clamp(10px,1.8dvh,18px)] sm:gap-4">
+
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-        className="rounded-2xl bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 p-4 sm:p-5 shadow-lg shadow-black/25 border border-white/[0.09] relative overflow-hidden"
+        className="rounded-2xl bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 p-[clamp(12px,1.8dvh,18px)] sm:p-5 shadow-lg shadow-black/25 relative overflow-hidden"
       >
         {/* Top Header of Hero Card: Month Filter, Day Count & Savings Rate */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3 mb-3 gap-1.5">
+        <div className="flex items-center justify-between pb-[clamp(8px,1.3dvh,12px)] mb-[clamp(6px,1dvh,10px)] sm:pb-3 sm:mb-2 gap-1.5">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {globalFilterMode === 'month' ? (
               <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => handleShiftMonth(-1)}
-                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-zinc-300 transition-colors cursor-pointer shrink-0 border border-white/10"
+                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-zinc-300 transition-colors cursor-pointer shrink-0"
                   title={t('Previous Month', 'পূর্ববর্তী মাস')}
                 >
                   <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -653,7 +664,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                 <select
                   value={selectedMonth}
                   onChange={e => setSelectedMonth(e.target.value)}
-                  className="h-7 sm:h-[34px] bg-white/[0.05] border border-white/10 text-zinc-100 text-[11px] sm:text-xs font-bold rounded-xl px-2 sm:px-2.5 py-0.5 min-w-0 max-w-[130px] sm:max-w-none truncate focus:outline-none focus:ring-2 focus:ring-white/15 focus:border-white/40 cursor-pointer transition-all"
+                  className="h-7 sm:h-[34px] bg-white/[0.06] border-0 text-zinc-100 text-[11px] sm:text-xs font-bold rounded-xl px-2 sm:px-2.5 py-0.5 min-w-0 max-w-[130px] sm:max-w-none truncate focus:outline-none focus:ring-2 focus:ring-white/15 cursor-pointer transition-all"
                 >
                   {monthOptions.map(m => (
                     <option key={m.val} value={m.val}>
@@ -664,7 +675,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => handleShiftMonth(1)}
-                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-zinc-300 transition-colors cursor-pointer shrink-0 border border-white/10"
+                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-zinc-300 transition-colors cursor-pointer shrink-0"
                   title={t('Next Month', 'পরবর্তী মাস')}
                 >
                   <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -679,17 +690,17 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           </div>
 
           {/* Day Count & Savings Percentage Badges */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {dayCount > 0 && (
-              <span className="text-[10px] text-zinc-300 font-bold px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 tabular-nums whitespace-nowrap">
+              <span className="text-[clamp(9.5px,1.3dvh,10.5px)] sm:text-[10px] text-zinc-300 font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white/[0.06] tabular-nums whitespace-nowrap">
                 {dayCount} {dayCount === 1 ? t('Day', 'দিন') : t('Days', 'দিন')}
               </span>
             )}
             <span
-              className={`text-[10px] font-bold px-2 py-1 rounded-lg border tabular-nums whitespace-nowrap ${
+              className={`text-[clamp(9.5px,1.3dvh,10.5px)] sm:text-[10px] font-bold px-2 py-0.5 sm:py-1 rounded-lg tabular-nums whitespace-nowrap ${
                 Number(stats.savingsRate) < 0
-                  ? 'text-[#FF8066] bg-rose-500/15 border-rose-500/25'
-                  : 'text-white bg-white/10 border-white/20'
+                  ? 'text-[#FF8066] bg-rose-500/15'
+                  : 'text-emerald-300 bg-emerald-500/12'
               }`}
               title={t('Savings Rate: (Income - Expense) / Income', 'সঞ্চয়ের হার: (আয় - খরচ) / আয়')}
             >
@@ -698,53 +709,58 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           </div>
         </div>
 
-        {/* Single-Line 3-Column KPI Row: Income | Expense | Balance (Center-aligned) */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+        {/* 2-Column Bento KPI Grid: Income & Expense stacked on Left | Balance on Right (directly on background) */}
+        <div className="grid grid-cols-[0.95fr_1.05fr] grid-rows-2 gap-x-4 sm:gap-x-6 gap-y-[clamp(6px,1dvh,10px)] sm:gap-y-2.5 px-1">
+          {/* Left Top: Income */}
           <motion.div
-            whileHover={{ y: -2 }}
+            whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
-            className="bg-white/[0.06] rounded-xl p-2 sm:p-3 border border-white/15 min-w-0 flex flex-col items-center justify-center text-center"
+            className="col-start-1 row-start-1 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
           >
-            <div className="flex items-center justify-center gap-1 mb-0.5">
-              <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white shrink-0" />
-              <span className="text-[10px] sm:text-xs text-zinc-300 font-semibold truncate">
+            <div className="flex items-center gap-1">
+              <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />
+              <span className="text-[clamp(10px,1.4dvh,12px)] sm:text-xs text-zinc-300 font-semibold leading-none">
                 {t('Income', 'আয়')}
               </span>
             </div>
-            <span className="text-sm sm:text-lg font-black text-white tabular-nums truncate w-full">
+            <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-sky-400 tabular-nums w-full truncate leading-tight">
               +{formatNumberLocale(stats.inc, lang)}
             </span>
           </motion.div>
 
+          {/* Left Bottom: Expense */}
           <motion.div
-            whileHover={{ y: -2 }}
+            whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
-            className="bg-rose-500/10 rounded-xl p-2 sm:p-3 border border-rose-500/20 min-w-0 flex flex-col items-center justify-center text-center"
+            className="col-start-1 row-start-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
           >
-            <div className="flex items-center justify-center gap-1 mb-0.5">
+            <div className="flex items-center gap-1">
               <ArrowDownLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF6B4A] shrink-0" />
-              <span className="text-[10px] sm:text-xs text-zinc-400 font-semibold truncate">
+              <span className="text-[clamp(10px,1.4dvh,12px)] sm:text-xs text-zinc-300 font-semibold leading-none">
                 {t('Expense', 'খরচ')}
               </span>
             </div>
-            <span className="text-sm sm:text-lg font-black text-[#FF6B4A] tabular-nums truncate w-full">
+            <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-[#FF6B4A] tabular-nums w-full truncate leading-tight">
               -{formatNumberLocale(stats.exp, lang)}
             </span>
           </motion.div>
 
+          {/* Right Merged Balance */}
           <motion.div
-            whileHover={{ y: -2 }}
+            whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
-            className={`bg-white/[0.04] rounded-xl p-2 sm:p-3 border min-w-0 flex flex-col items-center justify-center text-center ${
-              stats.net >= 0 ? 'border-white/10' : 'border-rose-500/25'
-            }`}
+            className="col-start-2 row-start-1 row-span-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col items-center justify-center text-center gap-1"
           >
-            <span className="text-[10px] sm:text-xs text-zinc-400 font-semibold truncate block mb-0.5">
-              {t('Balance', 'ব্যালেন্স')}
-            </span>
+            <div className="flex items-center justify-center gap-1.5 min-w-0">
+              <Wallet className={`w-3.5 h-3.5 shrink-0 ${stats.net >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`} />
+              <span className="text-[clamp(10.5px,1.45dvh,12px)] sm:text-xs text-zinc-300 font-semibold truncate leading-none">
+                {t('Balance', 'ব্যালেন্স')}
+              </span>
+            </div>
+
             <span
-              className={`text-sm sm:text-lg font-black tabular-nums truncate w-full ${
-                stats.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'
+              className={`text-[clamp(20px,min(5.5vw,3dvh),26px)] sm:text-2xl font-black tabular-nums truncate w-full leading-tight ${
+                stats.net >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'
               }`}
             >
               {stats.net >= 0 ? '+' : ''}
@@ -754,36 +770,86 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         </div>
       </motion.div>
 
+      {/* QUICK ACTION TILES: INCOME | EXPENSE | BUDGET (DIRECTLY ON BACKGROUND) */}
+      {(onQuickEntry || onOpenBudget) && (
+        <div className="w-full max-w-md mx-auto grid grid-cols-3 gap-2.5 sm:gap-5 px-2 py-[clamp(4px,0.8dvh,8px)]">
+          {onQuickEntry && !isReadOnly && (
+            <button
+              type="button"
+              onClick={() => onQuickEntry('Income')}
+              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+            >
+              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
+                <ArrowDown className="w-[clamp(19px,2.5dvh,22px)] h-[clamp(19px,2.5dvh,22px)] sm:w-5 sm:h-5 text-sky-400 stroke-[2.25]" />
+              </div>
+              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+                {t('Income', 'আয়')}
+              </span>
+            </button>
+          )}
+
+          {onQuickEntry && !isReadOnly && (
+            <button
+              type="button"
+              onClick={() => onQuickEntry('Expense')}
+              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+            >
+              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
+                <ArrowUp className="w-[clamp(19px,2.5dvh,22px)] h-[clamp(19px,2.5dvh,22px)] sm:w-5 sm:h-5 text-[#FF6B4A] stroke-[2.25]" />
+              </div>
+              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+                {t('Expense', 'খরচ')}
+              </span>
+            </button>
+          )}
+
+          {onOpenBudget && (
+            <button
+              type="button"
+              onClick={onOpenBudget}
+              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+            >
+              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
+                <SlidersHorizontal className="w-[clamp(18px,2.4dvh,21px)] h-[clamp(18px,2.4dvh,21px)] sm:w-5 sm:h-5 text-teal-300 stroke-[2.25]" />
+              </div>
+              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+                {t('Budget', 'বাজেট')}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ======================================================== */}
       {/* 3. CATEGORY DONUT CHART (FULL 100% CIRCLE, DYNAMIC FILTER, DEFAULT THIS MONTH TOP 5) */}
       {/* ======================================================== */}
-      <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-white/[0.08]">
-          <div className="flex items-center gap-2">
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border shadow-xs ${
+      <div className="flex flex-col gap-[clamp(8px,1.2dvh,14px)] sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-[clamp(10px,1.5dvh,16px)] sm:p-5 shadow-lg shadow-black/25">
+        <div className="flex items-center justify-between flex-nowrap sm:flex-wrap gap-1.5 pb-[clamp(6px,0.9dvh,10px)] sm:pb-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className={`w-[clamp(26px,3.6dvh,32px)] h-[clamp(26px,3.6dvh,32px)] sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${
               chartType === 'Expense'
-                ? 'bg-rose-500/15 text-[#FF6B4A] border-rose-500/25'
-                : 'bg-white/10 text-white border-white/20'
+                ? 'bg-rose-500/15 text-[#FF6B4A]'
+                : 'bg-sky-500/15 text-sky-400'
             }`}>
-              <PieChart className="w-4 h-4" />
+              <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
-            <div>
-              <h3 className="text-xs sm:text-sm font-bold text-zinc-100 flex items-center gap-2">
-                <span>{chartType === 'Expense' ? t('Expense Breakdown Chart', 'ব্যয় বিশ্লেষণ চার্ট') : t('Income Breakdown Chart', 'আয় বিশ্লেষণ চার্ট')}</span>
+            <div className="min-w-0">
+              <h3 className="text-[clamp(11px,min(3.3vw,1.65dvh),13.5px)] sm:text-sm font-bold text-zinc-100 flex items-center gap-1.5 truncate">
+                <span className="truncate">{chartType === 'Expense' ? t('Expense Breakdown Chart', 'ব্যয় বিশ্লেষণ চার্ট') : t('Income Breakdown Chart', 'আয় বিশ্লেষণ চার্ট')}</span>
               </h3>
-              <span className="text-[10px] text-zinc-400 font-medium block">
+              <span className="text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] text-zinc-400 font-medium block truncate">
                 {dateRange.label} · {chartMode === 'top5' ? t('Top 5 Categories', 'শীর্ষ ৫টি খাত') : t('All Categories', 'সকল খাত')}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Top 5 vs All toggle */}
-            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg border border-white/10">
+            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg">
               <button
                 type="button"
                 onClick={() => setChartMode('top5')}
-                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                className={`px-1.5 sm:px-2 py-0.5 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
                   chartMode === 'top5' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -792,7 +858,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setChartMode('all')}
-                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                className={`px-1.5 sm:px-2 py-0.5 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
                   chartMode === 'all' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -801,11 +867,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             </div>
 
             {/* Expense vs Income toggle */}
-            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg border border-white/10">
+            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg">
               <button
                 type="button"
                 onClick={() => setChartType('Expense')}
-                className={`px-2.5 py-1 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
                   chartType === 'Expense' ? 'bg-[#E04F33] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -814,8 +880,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setChartType('Income')}
-                className={`px-2.5 py-1 rounded text-[10px] font-bold transition-all cursor-pointer ${
-                  chartType === 'Income' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
+                className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
+                  chartType === 'Income' ? 'bg-[#0EA5E9] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
                 {t('Inc', 'আয়')}
@@ -831,10 +897,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               : t('No income records found for this period.', 'এই সময়ের জন্য কোনো আয়ের রেকর্ড পাওয়া যায়নি।')}
           </div>
         ) : (
-          <div className="flex flex-row items-center gap-3 sm:gap-6 p-0.5 sm:p-2">
+          <div className="flex flex-row items-center gap-2.5 sm:gap-6 p-0.5 sm:p-2">
             {/* Left: Round Donut Chart (Full 100% Complete Circle) */}
             <div className="relative flex items-center justify-center shrink-0">
-              <svg viewBox="0 0 160 160" className="w-[90px] h-[90px] sm:w-36 sm:h-36 -rotate-90">
+              <svg viewBox="0 0 160 160" className="w-[clamp(86px,min(24vw,12.5dvh),118px)] h-[clamp(86px,min(24vw,12.5dvh),118px)] sm:w-36 sm:h-36 -rotate-90">
                 {/* Background Ring */}
                 <circle
                   cx="80"
@@ -875,19 +941,21 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               </svg>
               {/* Center of Donut: Value and Ratio without label */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className={`text-xs sm:text-sm font-black tabular-nums leading-tight ${
-                  chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
+                <span className={`text-[clamp(10.5px,min(3vw,1.6dvh),13px)] sm:text-sm font-black tabular-nums leading-tight ${
+                  chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                 }`}>
                   {formatNumberLocale(chartDisplayedTotal, lang)}
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
+                <span className="text-[clamp(9px,min(2.6vw,1.35dvh),11px)] sm:text-[11px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
                   {top5Ratio}%
                 </span>
               </div>
             </div>
 
             {/* Right: Category, Ratio, and Amount */}
-            <div className="flex-1 min-w-0 space-y-1.5 max-h-56 overflow-y-auto pr-0.5 no-scrollbar">
+            <div className={`flex-1 min-w-0 space-y-[clamp(4px,0.7dvh,7px)] sm:space-y-1.5 ${
+              chartMode === 'all' ? 'max-h-[34dvh] sm:max-h-56 overflow-y-auto pr-0.5 no-scrollbar' : ''
+            }`}>
               {filteredChartCategories.map((item, idx) => {
                 const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
 
@@ -896,7 +964,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     key={item.cat}
                     type="button"
                     onClick={() => item.rawCat && setSelectedCategoryModal(item.rawCat || item.cat)}
-                    className="w-full px-2 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all flex items-center justify-between gap-1 text-[11px] cursor-pointer active:scale-98 text-left"
+                    className="w-full px-1.5 py-[clamp(4px,0.75dvh,8px)] sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] transition-all flex items-center justify-between gap-1 text-[clamp(10px,min(2.9vw,1.5dvh),11.5px)] sm:text-[11px] cursor-pointer active:scale-98 text-left"
                   >
                     {/* Category name & Dot */}
                     <div className="flex items-center gap-1.5 min-w-0 pr-1">
@@ -911,11 +979,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
                     {/* Ratio & Amount */}
                     <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                      <span className="text-[9px] font-bold text-zinc-400">
+                      <span className="text-[clamp(8.5px,min(2.4vw,1.25dvh),10px)] sm:text-[9px] font-bold text-zinc-400">
                         {item.percent}%
                       </span>
                       <span className={`font-bold text-right ${
-                        chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
+                        chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                       }`}>
                         {chartType === 'Expense' ? '-' : '+'}{formatNumberLocale(item.val, lang)}
                       </span>
@@ -927,6 +995,9 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           </div>
         )}
       </div>
+
+      </div>
+      {/* END ABOVE-THE-FOLD CONTAINER */}
 
       {/* 4. DYNAMIC CALENDAR / RANGE GRID */}
       {globalFilterMode === 'month' && (
@@ -987,7 +1058,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     <span className="text-zinc-200 font-bold">{t('Expense', 'খরচ')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shrink-0" />
                     <span className="text-zinc-200 font-bold">{t('Income', 'আয়')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1038,7 +1109,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               onClick={() => setCategoryBreakdownType('Income')}
               className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 categoryBreakdownType === 'Income'
-                  ? 'bg-white text-zinc-950 shadow-xs'
+                  ? 'bg-[#0EA5E9] text-white shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
@@ -1126,7 +1197,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                       ? 'text-rose-400'
                       : categoryBreakdownType === 'Expense'
                       ? 'text-[#FF6B4A]'
-                      : 'text-white'
+                      : 'text-sky-400'
                   }`}
                 >
                   {categoryBreakdownType === 'Expense' ? '-' : '+'}{formatNumberLocale(item.total, lang)}
@@ -1172,7 +1243,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     ({formatNumberLocale(item.count, lang)} {t('rec', 'টি')})
                   </span>
                 </div>
-                <div className={`text-right font-bold ${item.inc > 0 ? 'text-white' : 'text-zinc-600'}`}>
+                <div className={`text-right font-bold ${item.inc > 0 ? 'text-sky-400' : 'text-zinc-600'}`}>
                   {item.inc > 0 ? `+${formatNumberLocale(item.inc, lang)}` : '—'}
                 </div>
                 <div className={`text-right font-bold ${item.exp > 0 ? 'text-[#FF6B4A]' : 'text-zinc-600'}`}>
@@ -1222,7 +1293,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     className="hover:bg-white/[0.05] transition-all cursor-pointer"
                   >
                     <td className="py-1.5 px-1 font-bold text-zinc-100">{row.label}</td>
-                    <td className="py-1.5 px-1 text-right text-white font-medium">+{formatNumberLocale(row.inc, lang)}</td>
+                    <td className="py-1.5 px-1 text-right text-sky-400 font-medium">+{formatNumberLocale(row.inc, lang)}</td>
                     <td className="py-1.5 px-1 text-right text-[#FF6B4A] font-medium">-{formatNumberLocale(row.exp, lang)}</td>
                     <td className={`py-1.5 px-1 text-right font-bold ${row.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
                       {formatNumberLocale(row.net, lang)}

@@ -1204,6 +1204,17 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     setActiveTab(nextTab);
   }, [activeTab]);
 
+  const handleQuickEntryFromSummary = useCallback((type: TransactionType) => {
+    setEntryType(type);
+    setEntryCategory('');
+    handleSelectFooterTab('entry');
+  }, [handleSelectFooterTab]);
+
+  const handleOpenBudgetFromSummary = useCallback(() => {
+    setTabDirection(1);
+    setActiveTab('budget');
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'upcoming_3_month' && !isSuperAdmin) {
       setActiveTab('summary');
@@ -2458,6 +2469,24 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const swipeAxisRef = useRef<'x' | 'y' | null>(null);
   const swipeBlockedRef = useRef<boolean>(false);
 
+  useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const syncMainHeight = () => {
+      if (el.clientHeight > 0) {
+        el.style.setProperty('--main-h', `${el.clientHeight}px`);
+      }
+    };
+    syncMainHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncMainHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncMainHeight);
+    return () => window.removeEventListener('resize', syncMainHeight);
+  }, [isAuthenticated, activeTab]);
+
   const handleMainTouchStart = useCallback((e: React.TouchEvent<HTMLElement>) => {
     if (e.touches.length !== 1) return;
     const touch = e.touches[0];
@@ -2701,6 +2730,28 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       value: val,
       note: entryNote.trim()
     };
+
+    // Move the entered category to the top of the category list
+    const usedCat = newTx.category.trim();
+    if (usedCat) {
+      const usedKey = cleanCategoryName(usedCat, 'en').toLowerCase();
+      const baseList = newTx.type === 'Expense' ? expenseCategories : incomeCategories;
+      const matchIdx = baseList.findIndex(c => cleanCategoryName(c, 'en').toLowerCase() === usedKey);
+      const reordered = matchIdx > 0
+        ? [baseList[matchIdx], ...baseList.slice(0, matchIdx), ...baseList.slice(matchIdx + 1)]
+        : matchIdx === -1
+          ? [usedCat, ...baseList]
+          : baseList;
+      if (newTx.type === 'Expense') setExpenseCategories(reordered);
+      else setIncomeCategories(reordered);
+      try {
+        localStorage.setItem(`app_${newTx.type.toLowerCase()}_categories_${currentTab}`, JSON.stringify(reordered));
+        localStorage.setItem(
+          `app_category_order_${currentTab}_${newTx.type.toLowerCase()}`,
+          JSON.stringify(reordered.map(c => cleanCategoryName(c, 'en').toLowerCase()))
+        );
+      } catch {}
+    }
 
     // Optimistic instant local commit (<100ms UI response, zero waiting for network)
     pendingInsertMapRef.current.set(newTx.id, newTx);
@@ -3777,7 +3828,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchMove={handleMainTouchMove}
           onTouchEnd={handleMainTouchEnd}
           onTouchCancel={handleMainTouchEnd}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
           {/* Pull-to-Sync Visual Indicator */}
           {(pullDistance > 0 || isSyncing) && (
@@ -3831,6 +3882,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   globalFilterMode={globalFilterMode}
                   setGlobalFilterMode={setGlobalFilterMode}
                   onSelectDate={setSelectedDateModal}
+                  onQuickEntry={!isReadOnly && allowedTabs.includes('entry') ? handleQuickEntryFromSummary : undefined}
+                  onOpenBudget={allowedTabs.includes('budget') ? handleOpenBudgetFromSummary : undefined}
                   onEdit={setEditingTx}
                   onDelete={setDeletingTx}
                   isReadOnly={isReadOnly}
@@ -3986,7 +4039,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         </main>
 
         <nav className="shrink-0 bg-[#15181D]/85 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-white/[0.08] shadow-[0_-4px_20px_rgba(0,0,0,0.35)]">
-          <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-around gap-1 sm:gap-2 relative">
+          <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-between sm:justify-around gap-0.5 sm:gap-2 relative">
             {[
               { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), icon: BarChart3 },
               { id: 'details' as const, label: t('Details', 'বিস্তারিত'), title: t('Details', 'বিস্তারিত'), icon: ListOrdered },
@@ -4013,7 +4066,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   title={item.title}
                   aria-label={item.title}
                   onClick={() => handleSelectFooterTab(item.id)}
-                  className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent ${
+                  className={`relative flex flex-col items-center justify-center py-1.5 px-2 sm:px-3.5 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent shrink-0 ${
                     !isActive ? 'hover:bg-white/[0.05]' : ''
                   }`}
                 >
@@ -4027,8 +4080,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
                   <motion.div
                     animate={{
-                      y: isActive ? -1.5 : 0,
-                      scale: isActive ? 1.12 : 1
+                      y: isActive ? -1 : 0,
+                      scale: isActive ? 1.08 : 1
                     }}
                     transition={{ type: 'spring', stiffness: 450, damping: 24 }}
                     className="relative z-10 flex items-center justify-center"
@@ -4052,35 +4105,16 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     )}
                   </motion.div>
 
-                  {isActive && !isEntry ? (
-                    <span className="relative z-10 mt-1 inline-flex items-center justify-center px-2 py-[3px] rounded-full overflow-hidden max-w-full shadow-xs">
-                      <span
-                        aria-hidden="true"
-                        className="tab-loading-ring pointer-events-none"
-                        style={{
-                          background: 'conic-gradient(from 0deg, transparent 0deg 190deg, rgba(255,255,255,0.2) 245deg, rgba(255,255,255,0.75) 315deg, #FFFFFF 360deg)'
-                        }}
-                      />
-                      <span aria-hidden="true" className="absolute inset-[1.5px] rounded-full bg-[#181B21]" />
-                      <motion.span
-                        initial={{ scale: 0.94 }}
-                        animate={{ scale: 1.02 }}
-                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        className="relative z-10 text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-none truncate max-w-full tab-name-highlight bg-clip-text text-transparent bg-gradient-to-r from-zinc-200 via-white to-zinc-200"
-                      >
-                        {item.label}
-                      </motion.span>
-                    </span>
-                  ) : (
-                    <span className={`text-[10px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 truncate max-w-full font-bold ${
-                      isEntry ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-white') : 'text-zinc-400'
-                    }`}>
-                      {item.label}
-                    </span>
-                  )}
+                  <span className={`text-[9.5px] min-[370px]:text-[10px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 whitespace-nowrap ${
+                    isEntry
+                      ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-white font-bold')
+                      : (isActive ? 'text-white font-extrabold' : 'text-zinc-400 font-bold')
+                  }`}>
+                    {item.label}
+                  </span>
 
                   {item.id === 'upcoming_cost' && taskDueCount > 0 && (
-                    <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#15181D] z-20" />
+                    <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#15181D] z-20" />
                   )}
                 </motion.button>
               );

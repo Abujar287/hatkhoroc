@@ -7,7 +7,6 @@ import {
   Trash2,
   Edit3,
   Search,
-  Check,
   X,
   RotateCcw,
   Zap
@@ -246,29 +245,29 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
   return (
     <div className="w-full flex flex-col space-y-3 pb-28 p-2 md:p-4">
 
-      {/* Summary Statistics Card: Total Due, Due Today, Due Count in 1 Row */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+      {/* Summary Statistics: Total Due, Due Today, Due Count directly on background */}
+      <div className="grid grid-cols-3 gap-2 py-1">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Total Due
           </span>
-          <span className="text-xs sm:text-base font-black text-amber-300 tabular-nums truncate w-full mt-0.5">
+          <span className="text-sm sm:text-base font-black text-amber-300 tabular-nums truncate w-full mt-0.5">
             {formatNumberLocale(stats.totalPendingAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-rose-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Due Today
           </span>
-          <span className="text-xs sm:text-base font-black text-[#FF6B4A] tabular-nums truncate w-full mt-0.5">
+          <span className="text-sm sm:text-base font-black text-[#FF6B4A] tabular-nums truncate w-full mt-0.5">
             {formatNumberLocale(stats.dueTodayOrOverdueAmount, lang)}
           </span>
         </div>
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-white/15 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center">
           <span className="text-[9.5px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-tight truncate w-full">
             Due Count
           </span>
-          <span className="text-xs sm:text-base font-black text-white tabular-nums truncate w-full mt-0.5">
+          <span className="text-sm sm:text-base font-black text-white tabular-nums truncate w-full mt-0.5">
             {formatNumberLocale(stats.pendingCount, lang)}
           </span>
         </div>

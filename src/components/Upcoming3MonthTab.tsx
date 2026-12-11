@@ -877,7 +877,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   {t('Total Income', 'মোট আয়')}
                 </td>
                 {calc.fundingTotals.map((income, idx) => (
-                  <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-white tabular-nums">
+                  <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-sky-400 tabular-nums">
                     {formatNumberLocale(income, lang)}
                   </td>
                 ))}
@@ -1190,11 +1190,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 Total Income
               </td>
               {calc.fundingTotals.map((total, idx) => (
-                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-white tabular-nums">
+                <td key={idx} className="py-2 px-0.5 sm:px-2 text-center text-sky-400 tabular-nums">
                   {formatNumberLocale(total, lang)}
                 </td>
               ))}
-              <td className="py-2 px-1 sm:px-3 text-center text-white tabular-nums">
+              <td className="py-2 px-1 sm:px-3 text-center text-sky-400 tabular-nums">
                 {formatNumberLocale(calc.sum3MFunds, lang)}
               </td>
             </tr>

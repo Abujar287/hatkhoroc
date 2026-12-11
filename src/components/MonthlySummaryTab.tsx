@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { CalendarRange, ArrowUpRight, ArrowDownLeft, Archive } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CalendarRange, ArrowUpRight, ArrowDownLeft, Archive, BarChart3 } from 'lucide-react';
 import { Transaction, MonthMapping } from '../types';
 import {
   normalizeDate,
@@ -159,6 +159,35 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
     );
   }, [monthlyRows]);
 
+  const chartRows = useMemo(() => {
+    return [...monthlyRows].reverse();
+  }, [monthlyRows]);
+
+  const maxChartVal = useMemo(() => {
+    let maxVal = 0;
+    chartRows.forEach(r => {
+      if (r.income > maxVal) maxVal = r.income;
+      if (r.expense > maxVal) maxVal = r.expense;
+    });
+    return maxVal > 0 ? maxVal : 1;
+  }, [chartRows]);
+
+  const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
+  const activeBarRow = useMemo(() => {
+    if (chartRows.length === 0) return null;
+    if (selectedBarKey) {
+      const found = chartRows.find(r => r.key === selectedBarKey);
+      if (found) return found;
+    }
+    return chartRows[chartRows.length - 1];
+  }, [chartRows, selectedBarKey]);
+
+  const formatCompactTick = (val: number) => {
+    if (val >= 1000000) return `${(val / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (val >= 1000) return `${(val / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    return String(Math.round(val));
+  };
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3.5 sm:space-y-4 pb-16 animate-fadeIn px-0.5 sm:px-2">
       {/* Header & Totals Strip */}
@@ -198,12 +227,12 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
 
         {/* 2 Summary Cards (Income & Expense) */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="bg-white/[0.06] rounded-xl p-2.5 sm:p-3 border border-white/15 min-w-0 flex flex-col items-center justify-center text-center">
+          <div className="bg-sky-500/10 rounded-xl p-2.5 sm:p-3 border border-sky-400/25 min-w-0 flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
-              <ArrowUpRight className="w-3 h-3 text-white shrink-0" />
+              <ArrowUpRight className="w-3 h-3 text-sky-400 shrink-0" />
               <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
             </div>
-            <span className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5 block truncate w-full">
+            <span className="text-sm sm:text-base font-black text-sky-400 tabular-nums mt-0.5 block truncate w-full">
               {formatNumberLocale(grandTotals.income, lang)}
             </span>
           </div>
@@ -272,7 +301,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                     <td className="hidden sm:table-cell py-2.5 px-3 text-[11px] text-zinc-400 font-medium whitespace-nowrap">
                       {row.dateRangeText}
                     </td>
-                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-white tabular-nums align-middle truncate">
+                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-sky-400 tabular-nums align-middle truncate">
                       {formatNumberLocale(row.income, lang)}
                     </td>
                     <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-[#FF6B4A] tabular-nums align-middle truncate">
@@ -292,6 +321,123 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
           </div>
         )}
       </div>
+
+      {/* Month Wise Bar Chart (Below Monthly Summary Table) */}
+      {chartRows.length > 0 && (
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-white/[0.08] pb-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-400 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-sm font-bold text-zinc-100 truncate">
+                  {t('Month Wise Bar Chart', 'মাসভিত্তিক বার চার্ট')}
+                </h3>
+                <span className="text-[10px] text-zinc-400 font-medium block">
+                  {t('Income vs Expense comparison', 'আয় বনাম খরচ তুলনা')}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 text-[10px] font-bold">
+              <div className="flex items-center gap-1.5 text-sky-400">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8] inline-block" />
+                <span>{t('Income', 'আয়')}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[#FF6B4A]">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B4A] inline-block" />
+                <span>{t('Expense', 'ব্যয়')}</span>
+              </div>
+            </div>
+          </div>
+
+          {activeBarRow && (
+            <div className="bg-[#232832]/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px] sm:text-xs">
+              <span className="font-extrabold text-zinc-100">{activeBarRow.monthLabel}</span>
+              <div className="flex items-center gap-3 sm:gap-4 tabular-nums font-bold">
+                <span className="text-sky-400">
+                  +{formatNumberLocale(activeBarRow.income, lang)}
+                </span>
+                <span className="text-[#FF6B4A]">
+                  -{formatNumberLocale(activeBarRow.expense, lang)}
+                </span>
+                <span className={activeBarRow.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                  {activeBarRow.balance >= 0 ? '+' : ''}
+                  {formatNumberLocale(activeBarRow.balance, lang)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="relative pt-2">
+            <div className="flex gap-2">
+              {/* Y-Axis Ticks */}
+              <div className="flex flex-col justify-between text-[9px] sm:text-[10px] font-bold text-zinc-500 tabular-nums h-44 sm:h-52 pb-6 select-none shrink-0 text-right min-w-[28px]">
+                <span>{formatCompactTick(maxChartVal)}</span>
+                <span>{formatCompactTick(maxChartVal * 0.5)}</span>
+                <span>0</span>
+              </div>
+
+              {/* Scrollable Bars Area */}
+              <div className="flex-1 overflow-x-auto no-scrollbar">
+                <div
+                  className="relative h-44 sm:h-52 flex items-end gap-2 sm:gap-3 px-1 pb-6 border-b border-white/[0.08]"
+                  style={{ minWidth: chartRows.length > 5 ? `${chartRows.length * 56}px` : '100%' }}
+                >
+                  {/* Background horizontal dashed lines */}
+                  <div className="absolute inset-x-0 top-0 bottom-6 pointer-events-none flex flex-col justify-between">
+                    <div className="border-t border-dashed border-white/[0.07] w-full" />
+                    <div className="border-t border-dashed border-white/[0.07] w-full" />
+                    <div className="w-full" />
+                  </div>
+
+                  {chartRows.map(row => {
+                    const incH = Math.max(row.income > 0 ? 4 : 0, Math.round((row.income / maxChartVal) * 100));
+                    const expH = Math.max(row.expense > 0 ? 4 : 0, Math.round((row.expense / maxChartVal) * 100));
+                    const isSelected = activeBarRow?.key === row.key;
+
+                    return (
+                      <button
+                        key={row.key}
+                        type="button"
+                        onClick={() => setSelectedBarKey(row.key)}
+                        className={`relative z-10 flex-1 min-w-[44px] h-full flex flex-col justify-end items-center group cursor-pointer rounded-lg px-1 transition-colors ${
+                          isSelected ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
+                        }`}
+                      >
+                        <div className="w-full flex-1 flex items-end justify-center gap-1 sm:gap-1.5 pt-2">
+                          <div
+                            className={`w-3 sm:w-4 rounded-t-md bg-[#38BDF8] transition-all duration-300 ${
+                              isSelected ? 'opacity-100 shadow-[0_0_10px_rgba(56,189,248,0.35)]' : 'opacity-85 group-hover:opacity-100'
+                            }`}
+                            style={{ height: `${incH}%` }}
+                            title={`${row.monthLabel} Income: ${formatNumberLocale(row.income, lang)}`}
+                          />
+                          <div
+                            className={`w-3 sm:w-4 rounded-t-md bg-[#FF6B4A] transition-all duration-300 ${
+                              isSelected ? 'opacity-100 shadow-[0_0_10px_rgba(255,107,74,0.35)]' : 'opacity-85 group-hover:opacity-100'
+                            }`}
+                            style={{ height: `${expH}%` }}
+                            title={`${row.monthLabel} Expense: ${formatNumberLocale(row.expense, lang)}`}
+                          />
+                        </div>
+                        <span
+                          className={`absolute -bottom-5 text-[9px] sm:text-[10px] font-bold truncate max-w-full leading-none ${
+                            isSelected ? 'text-white' : 'text-zinc-400'
+                          }`}
+                        >
+                          {row.monthLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 });

@@ -99,29 +99,8 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   }, [isCalculatorOpen]);
 
   const currentCategories = useMemo(() => {
-    const base = entryType === 'Expense' ? expenseCategories : incomeCategories;
-    if (!transactions || transactions.length === 0) return base;
-
-    const counts = new Map<string, number>();
-    for (const tx of transactions) {
-      if (tx.type !== entryType) continue;
-      const key = cleanCategoryName(tx.category, 'en').toLowerCase().trim();
-      if (!key) continue;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-
-    return base
-      .map((cat, idx) => ({
-        cat,
-        idx,
-        count: counts.get(cleanCategoryName(cat, 'en').toLowerCase().trim()) || 0
-      }))
-      .sort((a, b) => {
-        if (b.count !== a.count) return b.count - a.count;
-        return a.idx - b.idx;
-      })
-      .map(item => item.cat);
-  }, [entryType, expenseCategories, incomeCategories, transactions]);
+    return entryType === 'Expense' ? expenseCategories : incomeCategories;
+  }, [entryType, expenseCategories, incomeCategories]);
 
   // Drag-and-drop category reordering state (supports both touch & mouse)
   const [orderedCategories, setOrderedCategories] = useState<string[]>(currentCategories);
@@ -382,13 +361,13 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
             setEntryCategory('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
-            entryType === 'Income' ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-100'
+            entryType === 'Income' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
           {entryType === 'Income' && (
             <motion.div
               layoutId="entryTypeBg"
-              className="absolute inset-0 bg-white rounded-xl shadow-md z-[-1]"
+              className="absolute inset-0 bg-[#0EA5E9] rounded-xl shadow-md z-[-1]"
               transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
             />
           )}
@@ -410,7 +389,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-white text-zinc-950'
+                  entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
                 }`}>
                   <CategoryIcon category={entryCategory} size="md" />
                 </div>
@@ -430,7 +409,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                     {t('Amount', 'পরিমাণ')}
                   </span>
                   <span className={`text-lg sm:text-xl font-black tabular-nums ${
-                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
+                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                   }`}>
                     {calcDisplay}
                   </span>
@@ -512,7 +491,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               >
                 <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors ${
                   isSelected
-                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-white text-zinc-950 shadow-md')
+                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-[#0EA5E9] text-white shadow-md')
                     : 'bg-[#1D2129]/85 border border-white/10 text-zinc-200 shadow-sm'
                 }`}>
                   <CategoryIcon category={cat} size="md" className="shrink-0 pointer-events-none" />
@@ -565,7 +544,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                    entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-white text-zinc-950'
+                    entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
                   }`}>
                     <CategoryIcon category={entryCategory} size="md" />
                   </div>
@@ -574,7 +553,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                       {cleanCategoryName(entryCategory, lang)}
                     </span>
                     <span className={`text-[9.5px] font-black uppercase leading-none block ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                     }`}>
                       {entryType === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')}
                     </span>
@@ -622,7 +601,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                       </span>
                     )}
                     <span className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-white'
+                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                     }`}>
                       {calcDisplay}
                     </span>
@@ -646,7 +625,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                         isSave
                           ? entryType === 'Expense'
                             ? 'bg-[#E04F33] hover:bg-[#c93e24] text-white shadow-sm'
-                            : 'bg-white hover:bg-zinc-200 text-zinc-950 shadow-sm'
+                            : 'bg-[#0EA5E9] hover:bg-[#0284C7] text-white shadow-sm'
                           : key === 'C'
                           ? 'bg-rose-500/15 text-[#FF8066] border border-rose-500/25 hover:bg-rose-500/25'
                           : key === 'DEL'

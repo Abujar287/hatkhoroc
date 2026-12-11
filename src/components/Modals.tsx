@@ -26,8 +26,8 @@ import {
   RefreshCw,
   AlertTriangle
 } from 'lucide-react';
-import { Transaction, AppUser, TransactionType, AppTab, UserRole, MonthMapping } from '../types';
-import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel, cleanMappingLabel } from '../utils/dateUtils';
+import { Transaction, AppUser, TransactionType, AppTab, UserRole } from '../types';
+import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel } from '../utils/dateUtils';
 import {
   cleanCategoryName,
   DAILY_LIFE_ICON_PACK,
@@ -145,7 +145,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-white'}`}>
+                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
                       {isExpense ? '-' : ''}{formatNumberLocale(tx.value, lang)}
                     </span>
                     {!isReadOnly && (
@@ -368,7 +368,7 @@ const EditTransactionModalInner: React.FC<Omit<EditTransactionModalProps, 'tx'> 
                 }}
                 className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
                   type === 'Income'
-                    ? 'bg-white text-zinc-950 shadow-sm'
+                    ? 'bg-[#0EA5E9] text-white shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -1482,7 +1482,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
             </span>
             <span
               className={`text-xs font-extrabold tabular-nums ${
-                isExpense ? 'text-[#FF6B4A]' : 'text-white'
+                isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
               }`}
             >
               {isExpense ? '-' : '+'}
@@ -1527,7 +1527,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`font-extrabold text-[11px] tabular-nums ${
-                        isExpense ? 'text-[#FF6B4A]' : 'text-white'
+                        isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
                       }`}
                     >
                       {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
@@ -1926,7 +1926,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                 setWarningMsg('');
               }}
               className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeType === 'Income' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
+                activeType === 'Income' ? 'bg-[#0EA5E9] text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {t('Income Categories', 'আয়ের ক্যাটাগরি')} ({incomeCategories.length})
@@ -2523,8 +2523,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onLogout
 }) => {
   if (!isOpen || !user) return null;
-
-  const isSuperAdmin = user.role === 'super_admin';
 
   return (
     <ModalPortal>
