@@ -27,7 +27,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { Transaction, AppUser, TransactionType, AppTab, UserRole } from '../types';
-import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel } from '../utils/dateUtils';
+import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel, getTodayIsoDate, isMonthMappingArrived } from '../utils/dateUtils';
 import {
   cleanCategoryName,
   DAILY_LIFE_ICON_PACK,
@@ -2135,9 +2135,11 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
   const monthOptions = useMemo(() => {
     const opts: { val: string; label: string }[] = [];
     const mappedMonthKeys = new Set<string>();
-    
-    // Add custom mappings first
+    const todayStr = getTodayIsoDate();
+
+    // Add custom mappings first (only arrived months)
     monthMappings.forEach(m => {
+      if (!isMonthMappingArrived(m, todayStr)) return;
       opts.push({
         val: m.label,
         label: m.label
@@ -2147,7 +2149,7 @@ const ExportMonthModalInner: React.FC<ExportMonthModalProps> = ({
     });
 
     const now = new Date();
-    for (let i = -12; i <= 6; i++) {
+    for (let i = -12; i <= 0; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       if (!mappedMonthKeys.has(val)) {

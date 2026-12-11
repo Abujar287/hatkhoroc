@@ -6,7 +6,9 @@ import {
   formatNumberLocale,
   cleanMappingLabel,
   getMonthKeyFromLabel,
-  formatMonth2DigitYear
+  formatMonth2DigitYear,
+  getTodayIsoDate,
+  isMonthMappingArrived
 } from '../utils/dateUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 
@@ -68,8 +70,13 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       val: Math.abs(typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value))
     }));
 
-    // 1. Compute rows for all configured custom monthMappings
+    const todayStr = getTodayIsoDate();
+    const currentMonthKey = todayStr.slice(0, 7);
+
+    // 1. Compute rows for all configured custom monthMappings whose start date has arrived
     monthMappings.forEach((m, idx) => {
+      if (!isMonthMappingArrived(m, todayStr)) return;
+
       const start = normalizeDate(m.startDate);
       const end = normalizeDate(m.endDate);
       const sDate = start <= end ? start : end;
@@ -107,13 +114,13 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       });
     });
 
-    // 2. Group any remaining transactions not covered by a mapping into standard calendar months
+    // 2. Group any remaining transactions not covered by a mapping into standard calendar months (up to current month)
     const unmappedBuckets: Record<string, { income: number; expense: number; count: number }> = {};
     for (let i = 0; i < precomputed.length; i++) {
       const item = precomputed[i];
       if (mappedTxIds.has(item.key)) continue;
       const ym = item.normDate.slice(0, 7);
-      if (!ym || !ym.includes('-')) continue;
+      if (!ym || !ym.includes('-') || ym > currentMonthKey) continue;
       if (!unmappedBuckets[ym]) {
         unmappedBuckets[ym] = { income: 0, expense: 0, count: 0 };
       }
@@ -159,93 +166,73 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
     );
   }, [monthlyRows]);
 
-  const chartRows = useMemo(() => {
-    return [...monthlyRows].reverse();
-  }, [monthlyRows]);
-
   const maxChartVal = useMemo(() => {
     let maxVal = 0;
-    chartRows.forEach(r => {
+    monthlyRows.forEach(r => {
       if (r.income > maxVal) maxVal = r.income;
       if (r.expense > maxVal) maxVal = r.expense;
     });
     return maxVal > 0 ? maxVal : 1;
-  }, [chartRows]);
+  }, [monthlyRows]);
 
   const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
-  const activeBarRow = useMemo(() => {
-    if (chartRows.length === 0) return null;
-    if (selectedBarKey) {
-      const found = chartRows.find(r => r.key === selectedBarKey);
-      if (found) return found;
-    }
-    return chartRows[chartRows.length - 1];
-  }, [chartRows, selectedBarKey]);
-
-  const formatCompactTick = (val: number) => {
-    if (val >= 1000000) return `${(val / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
-    if (val >= 1000) return `${(val / 1000).toFixed(1).replace(/\.0$/, '')}k`;
-    return String(Math.round(val));
-  };
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3.5 sm:space-y-4 pb-16 animate-fadeIn px-0.5 sm:px-2">
-      {/* Header & Totals Strip */}
-      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center shrink-0">
-              <CalendarRange className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-zinc-100 tracking-tight truncate">
-                {t('Monthly Summary', 'মাসিক সারসংক্ষেপ')}
-              </h2>
-              <p className="text-[10.5px] sm:text-xs text-zinc-400 font-medium">
-                {monthlyRows.length} {t('months overview', 'টি মাসের হিসাব')}
-              </p>
-            </div>
+      {/* Header Bar */}
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-white/[0.09] shadow-lg shadow-black/25 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center shrink-0">
+            <CalendarRange className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-
-          {onExportZip && (
-            <button
-              type="button"
-              onClick={onExportZip}
-              disabled={isExportingZip}
-              className="min-h-[36px] py-1.5 px-3 bg-white hover:bg-zinc-200 disabled:opacity-60 text-zinc-950 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
-              title={t('Download Monthly Report (ZIP: PDF + Excel)', 'মাসিক রিপোর্ট ডাউনলোড (ZIP: PDF + Excel)')}
-            >
-              {isExportingZip ? (
-                <div className="w-3.5 h-3.5 border-2 border-zinc-900/30 border-t-zinc-900 rounded-full animate-spin shrink-0" />
-              ) : (
-                <Archive className="w-4 h-4 shrink-0" />
-              )}
-              <span className="truncate">{t('Export ZIP', 'Export ZIP')}</span>
-            </button>
-          )}
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-black text-zinc-100 tracking-tight truncate">
+              {t('Monthly Summary', 'মাসিক সারসংক্ষেপ')}
+            </h2>
+            <p className="text-[10.5px] sm:text-xs text-zinc-400 font-medium">
+              {monthlyRows.length} {t('months overview', 'টি মাসের হিসাব')}
+            </p>
+          </div>
         </div>
 
-        {/* 2 Summary Cards (Income & Expense) */}
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="bg-sky-500/10 rounded-xl p-2.5 sm:p-3 border border-sky-400/25 min-w-0 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
-              <ArrowUpRight className="w-3 h-3 text-sky-400 shrink-0" />
-              <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
-            </div>
-            <span className="text-sm sm:text-base font-black text-sky-400 tabular-nums mt-0.5 block truncate w-full">
-              {formatNumberLocale(grandTotals.income, lang)}
-            </span>
-          </div>
+        {onExportZip && (
+          <button
+            type="button"
+            onClick={onExportZip}
+            disabled={isExportingZip}
+            className="min-h-[36px] py-1.5 px-3 bg-white hover:bg-zinc-200 disabled:opacity-60 text-zinc-950 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
+            title={t('Download Monthly Report (ZIP: PDF + Excel)', 'মাসিক রিপোর্ট ডাউনলোড (ZIP: PDF + Excel)')}
+          >
+            {isExportingZip ? (
+              <div className="w-3.5 h-3.5 border-2 border-zinc-900/30 border-t-zinc-900 rounded-full animate-spin shrink-0" />
+            ) : (
+              <Archive className="w-4 h-4 shrink-0" />
+            )}
+            <span className="truncate">{t('Export ZIP', 'Export ZIP')}</span>
+          </button>
+        )}
+      </div>
 
-          <div className="bg-rose-500/10 rounded-xl p-2.5 sm:p-3 border border-rose-500/25 min-w-0 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-bold text-zinc-300 uppercase">
-              <ArrowDownLeft className="w-3 h-3 text-[#FF6B4A] shrink-0" />
-              <span className="truncate">{t('Total Expense', 'মোট খরচ')}</span>
-            </div>
-            <span className="text-sm sm:text-base font-black text-[#FF6B4A] tabular-nums mt-0.5 block truncate w-full">
-              {formatNumberLocale(grandTotals.expense, lang)}
-            </span>
+      {/* Income & Expense Summary directly on background (borderless) */}
+      <div className="grid grid-cols-2 gap-3 py-1">
+        <div className="py-1 px-2 flex flex-col items-center justify-center text-center min-w-0">
+          <div className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold text-zinc-400 uppercase tracking-tight">
+            <ArrowUpRight className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
           </div>
+          <span className="text-base sm:text-lg font-black text-sky-400 tabular-nums mt-0.5 block truncate w-full">
+            {formatNumberLocale(grandTotals.income, lang)}
+          </span>
+        </div>
+
+        <div className="py-1 px-2 flex flex-col items-center justify-center text-center min-w-0">
+          <div className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold text-zinc-400 uppercase tracking-tight">
+            <ArrowDownLeft className="w-3.5 h-3.5 text-[#FF6B4A] shrink-0" />
+            <span className="truncate">{t('Total Expense', 'মোট খরচ')}</span>
+          </div>
+          <span className="text-base sm:text-lg font-black text-[#FF6B4A] tabular-nums mt-0.5 block truncate w-full">
+            {formatNumberLocale(grandTotals.expense, lang)}
+          </span>
         </div>
       </div>
 
@@ -322,9 +309,9 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
         )}
       </div>
 
-      {/* Month Wise Bar Chart (Below Monthly Summary Table) */}
-      {chartRows.length > 0 && (
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
+      {/* Month Wise Bar Chart (Month Name | Income bar / Expense bar) */}
+      {monthlyRows.length > 0 && (
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap border-b border-white/[0.08] pb-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-400 flex items-center justify-center shrink-0">
@@ -352,89 +339,59 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
             </div>
           </div>
 
-          {activeBarRow && (
-            <div className="bg-[#232832]/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px] sm:text-xs">
-              <span className="font-extrabold text-zinc-100">{activeBarRow.monthLabel}</span>
-              <div className="flex items-center gap-3 sm:gap-4 tabular-nums font-bold">
-                <span className="text-sky-400">
-                  +{formatNumberLocale(activeBarRow.income, lang)}
-                </span>
-                <span className="text-[#FF6B4A]">
-                  -{formatNumberLocale(activeBarRow.expense, lang)}
-                </span>
-                <span className={activeBarRow.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                  {activeBarRow.balance >= 0 ? '+' : ''}
-                  {formatNumberLocale(activeBarRow.balance, lang)}
-                </span>
-              </div>
-            </div>
-          )}
+          <div className="divide-y divide-white/[0.06]">
+            {monthlyRows.map(row => {
+              const incPct = row.income > 0 ? Math.max(3, Math.round((row.income / maxChartVal) * 100)) : 0;
+              const expPct = row.expense > 0 ? Math.max(3, Math.round((row.expense / maxChartVal) * 100)) : 0;
+              const isSelected = selectedBarKey === row.key;
 
-          <div className="relative pt-2">
-            <div className="flex gap-2">
-              {/* Y-Axis Ticks */}
-              <div className="flex flex-col justify-between text-[9px] sm:text-[10px] font-bold text-zinc-500 tabular-nums h-44 sm:h-52 pb-6 select-none shrink-0 text-right min-w-[28px]">
-                <span>{formatCompactTick(maxChartVal)}</span>
-                <span>{formatCompactTick(maxChartVal * 0.5)}</span>
-                <span>0</span>
-              </div>
-
-              {/* Scrollable Bars Area */}
-              <div className="flex-1 overflow-x-auto no-scrollbar">
-                <div
-                  className="relative h-44 sm:h-52 flex items-end gap-2 sm:gap-3 px-1 pb-6 border-b border-white/[0.08]"
-                  style={{ minWidth: chartRows.length > 5 ? `${chartRows.length * 56}px` : '100%' }}
+              return (
+                <button
+                  key={row.key}
+                  type="button"
+                  onClick={() => setSelectedBarKey(prev => (prev === row.key ? null : row.key))}
+                  className={`w-full py-2.5 px-1.5 sm:px-2 flex items-center gap-2.5 sm:gap-3.5 text-left rounded-xl transition-colors cursor-pointer ${
+                    isSelected ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
+                  }`}
                 >
-                  {/* Background horizontal dashed lines */}
-                  <div className="absolute inset-x-0 top-0 bottom-6 pointer-events-none flex flex-col justify-between">
-                    <div className="border-t border-dashed border-white/[0.07] w-full" />
-                    <div className="border-t border-dashed border-white/[0.07] w-full" />
-                    <div className="w-full" />
+                  {/* Month Name */}
+                  <div className="w-16 sm:w-20 shrink-0">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-zinc-100 block truncate">
+                      {row.monthLabel}
+                    </span>
                   </div>
 
-                  {chartRows.map(row => {
-                    const incH = Math.max(row.income > 0 ? 4 : 0, Math.round((row.income / maxChartVal) * 100));
-                    const expH = Math.max(row.expense > 0 ? 4 : 0, Math.round((row.expense / maxChartVal) * 100));
-                    const isSelected = activeBarRow?.key === row.key;
+                  {/* Stacked Income Bar & Expense Bar */}
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    {/* Income Bar */}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex-1 h-2.5 sm:h-3 bg-white/[0.05] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#38BDF8] transition-all duration-300"
+                          style={{ width: `${incPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] sm:text-xs font-bold text-sky-400 tabular-nums w-14 sm:w-16 text-right shrink-0">
+                        {formatNumberLocale(row.income, lang)}
+                      </span>
+                    </div>
 
-                    return (
-                      <button
-                        key={row.key}
-                        type="button"
-                        onClick={() => setSelectedBarKey(row.key)}
-                        className={`relative z-10 flex-1 min-w-[44px] h-full flex flex-col justify-end items-center group cursor-pointer rounded-lg px-1 transition-colors ${
-                          isSelected ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
-                        }`}
-                      >
-                        <div className="w-full flex-1 flex items-end justify-center gap-1 sm:gap-1.5 pt-2">
-                          <div
-                            className={`w-3 sm:w-4 rounded-t-md bg-[#38BDF8] transition-all duration-300 ${
-                              isSelected ? 'opacity-100 shadow-[0_0_10px_rgba(56,189,248,0.35)]' : 'opacity-85 group-hover:opacity-100'
-                            }`}
-                            style={{ height: `${incH}%` }}
-                            title={`${row.monthLabel} Income: ${formatNumberLocale(row.income, lang)}`}
-                          />
-                          <div
-                            className={`w-3 sm:w-4 rounded-t-md bg-[#FF6B4A] transition-all duration-300 ${
-                              isSelected ? 'opacity-100 shadow-[0_0_10px_rgba(255,107,74,0.35)]' : 'opacity-85 group-hover:opacity-100'
-                            }`}
-                            style={{ height: `${expH}%` }}
-                            title={`${row.monthLabel} Expense: ${formatNumberLocale(row.expense, lang)}`}
-                          />
-                        </div>
-                        <span
-                          className={`absolute -bottom-5 text-[9px] sm:text-[10px] font-bold truncate max-w-full leading-none ${
-                            isSelected ? 'text-white' : 'text-zinc-400'
-                          }`}
-                        >
-                          {row.monthLabel}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+                    {/* Expense Bar */}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex-1 h-2.5 sm:h-3 bg-white/[0.05] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#FF6B4A] transition-all duration-300"
+                          style={{ width: `${expPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] sm:text-xs font-bold text-[#FF6B4A] tabular-nums w-14 sm:w-16 text-right shrink-0">
+                        {formatNumberLocale(row.expense, lang)}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

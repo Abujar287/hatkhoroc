@@ -22,7 +22,9 @@ import {
   formatNumberLocale,
   findMonthMapping,
   getMonthKeyFromLabel,
-  formatDateShortDemo
+  formatDateShortDemo,
+  getTodayIsoDate,
+  isMonthMappingArrived
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
@@ -75,22 +77,27 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   const [selectedCategoryModal, setSelectedCategoryModal] = useState<string | null>(null);
 
 
-  // Month shift helper
+  // Month shift helper (clamped to arrived months up to today)
   const handleShiftMonth = (delta: number) => {
-    // 1. Check if current matches a mapping
-    const mapping = findMonthMapping(monthMappings, selectedMonth);
+    const todayStr = getTodayIsoDate();
+    const currentMonthKey = todayStr.slice(0, 7);
+    const arrivedMappings = monthMappings.filter(m => isMonthMappingArrived(m, todayStr));
+
+    // 1. Check if current matches an arrived mapping
+    const mapping = findMonthMapping(arrivedMappings, selectedMonth);
     if (mapping) {
-      const mappingIdx = monthMappings.findIndex(m => m.id === mapping.id || m.label === mapping.label);
+      const mappingIdx = arrivedMappings.findIndex(m => m.id === mapping.id || m.label === mapping.label);
       if (mappingIdx !== -1) {
         const nextIdx = mappingIdx + delta;
-        if (nextIdx >= 0 && nextIdx < monthMappings.length) {
-          setSelectedMonth(monthMappings[nextIdx].label);
+        if (nextIdx >= 0 && nextIdx < arrivedMappings.length) {
+          setSelectedMonth(arrivedMappings[nextIdx].label);
           return;
         }
+        if (delta > 0) return;
       }
     }
 
-    // 2. Standard YYYY-MM logic
+    // 2. Standard YYYY-MM logic (never advance beyond current month)
     const monthKey = getMonthKeyFromLabel(selectedMonth) || selectedMonth;
     if (monthKey.includes('-')) {
       const [y, m] = monthKey.split('-').map(Number);
@@ -99,15 +106,15 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         const ny = d.getFullYear();
         const nm = String(d.getMonth() + 1).padStart(2, '0');
         const nextVal = `${ny}-${nm}`;
-        
-        const targetMap = findMonthMapping(monthMappings, nextVal);
+        if (nextVal > currentMonthKey) return;
+
+        const targetMap = findMonthMapping(arrivedMappings, nextVal);
         setSelectedMonth(targetMap ? targetMap.label : nextVal);
         return;
       }
     }
   };
 
-  // Month display label
   // Month display label
   const monthLabel = useMemo(() => {
     const mapping = findMonthMapping(monthMappings, selectedMonth);
@@ -128,13 +135,15 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     }
   }, [selectedMonth, lang, monthMappings]);
 
-  // Month dropdown options
+  // Month dropdown options (only months whose date has arrived)
   const monthOptions = useMemo(() => {
     const opts: { val: string; label: string }[] = [];
     const mappedMonthKeys = new Set<string>();
-    
-    // Add custom mappings first with clean labels
+    const todayStr = getTodayIsoDate();
+
+    // Add arrived custom mappings first
     monthMappings.forEach(m => {
+      if (!isMonthMappingArrived(m, todayStr)) return;
       opts.push({
         val: m.label,
         label: m.label
@@ -144,10 +153,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     });
 
     const now = new Date();
-    for (let i = -12; i <= 6; i++) {
+    for (let i = -12; i <= 0; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      
+
       // If this month already has a custom mapping, do NOT duplicate with a bare standard month
       if (!mappedMonthKeys.has(val)) {
         const label = d.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', {
@@ -639,17 +648,17 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       <div className="print:hidden space-y-3 sm:space-y-4">
 
       {/* ABOVE-THE-FOLD CONTAINER: FITS MOBILE VIEWPORT FROM HERO THROUGH TOP 5 CHART */}
-      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-8px)] flex flex-col max-sm:justify-between gap-[clamp(10px,1.8dvh,18px)] sm:gap-4">
+      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-22px)] flex flex-col max-sm:justify-between gap-[clamp(6px,1.1dvh,14px)] sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-        className="rounded-2xl bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 p-[clamp(12px,1.8dvh,18px)] sm:p-5 shadow-lg shadow-black/25 relative overflow-hidden"
+        className="rounded-2xl bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 p-[clamp(10px,1.5dvh,16px)] sm:p-5 shadow-lg shadow-black/25 relative overflow-hidden"
       >
         {/* Top Header of Hero Card: Month Filter, Day Count & Savings Rate */}
-        <div className="flex items-center justify-between pb-[clamp(8px,1.3dvh,12px)] mb-[clamp(6px,1dvh,10px)] sm:pb-3 sm:mb-2 gap-1.5">
+        <div className="flex items-center justify-between pb-[clamp(6px,1dvh,10px)] mb-[clamp(4px,0.8dvh,8px)] sm:pb-3 sm:mb-2 gap-1.5">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {globalFilterMode === 'month' ? (
               <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
@@ -772,17 +781,17 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
       {/* QUICK ACTION TILES: INCOME | EXPENSE | BUDGET (DIRECTLY ON BACKGROUND) */}
       {(onQuickEntry || onOpenBudget) && (
-        <div className="w-full max-w-md mx-auto grid grid-cols-3 gap-2.5 sm:gap-5 px-2 py-[clamp(4px,0.8dvh,8px)]">
+        <div className="w-full max-w-md mx-auto grid grid-cols-3 gap-2.5 sm:gap-5 px-2 py-[clamp(2px,0.5dvh,6px)]">
           {onQuickEntry && !isReadOnly && (
             <button
               type="button"
               onClick={() => onQuickEntry('Income')}
-              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
             >
-              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
-                <ArrowDown className="w-[clamp(19px,2.5dvh,22px)] h-[clamp(19px,2.5dvh,22px)] sm:w-5 sm:h-5 text-sky-400 stroke-[2.25]" />
+              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
+                <ArrowDown className="w-[clamp(18px,2.3dvh,21px)] h-[clamp(18px,2.3dvh,21px)] sm:w-5 sm:h-5 text-sky-400 stroke-[2.25]" />
               </div>
-              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Income', 'আয়')}
               </span>
             </button>
@@ -792,12 +801,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => onQuickEntry('Expense')}
-              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
             >
-              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
-                <ArrowUp className="w-[clamp(19px,2.5dvh,22px)] h-[clamp(19px,2.5dvh,22px)] sm:w-5 sm:h-5 text-[#FF6B4A] stroke-[2.25]" />
+              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
+                <ArrowUp className="w-[clamp(18px,2.3dvh,21px)] h-[clamp(18px,2.3dvh,21px)] sm:w-5 sm:h-5 text-[#FF6B4A] stroke-[2.25]" />
               </div>
-              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Expense', 'খরচ')}
               </span>
             </button>
@@ -807,12 +816,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenBudget}
-              className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform py-1"
+              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
             >
-              <div className="w-[clamp(42px,5.5dvh,50px)] h-[clamp(42px,5.5dvh,50px)] sm:w-12 sm:h-12 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
-                <SlidersHorizontal className="w-[clamp(18px,2.4dvh,21px)] h-[clamp(18px,2.4dvh,21px)] sm:w-5 sm:h-5 text-teal-300 stroke-[2.25]" />
+              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
+                <SlidersHorizontal className="w-[clamp(17px,2.2dvh,20px)] h-[clamp(17px,2.2dvh,20px)] sm:w-5 sm:h-5 text-teal-300 stroke-[2.25]" />
               </div>
-              <span className="text-[clamp(11px,1.5dvh,12.5px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Budget', 'বাজেট')}
               </span>
             </button>
@@ -823,8 +832,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ======================================================== */}
       {/* 3. CATEGORY DONUT CHART (FULL 100% CIRCLE, DYNAMIC FILTER, DEFAULT THIS MONTH TOP 5) */}
       {/* ======================================================== */}
-      <div className="flex flex-col gap-[clamp(8px,1.2dvh,14px)] sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-[clamp(10px,1.5dvh,16px)] sm:p-5 shadow-lg shadow-black/25">
-        <div className="flex items-center justify-between flex-nowrap sm:flex-wrap gap-1.5 pb-[clamp(6px,0.9dvh,10px)] sm:pb-2">
+      <div className="flex flex-col gap-[clamp(6px,1dvh,12px)] sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-[clamp(10px,1.4dvh,15px)] sm:p-5 shadow-lg shadow-black/25">
+        <div className="flex items-center justify-between flex-nowrap sm:flex-wrap gap-1.5 pb-[clamp(4px,0.7dvh,8px)] sm:pb-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className={`w-[clamp(26px,3.6dvh,32px)] h-[clamp(26px,3.6dvh,32px)] sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${
               chartType === 'Expense'
@@ -953,7 +962,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             </div>
 
             {/* Right: Category, Ratio, and Amount */}
-            <div className={`flex-1 min-w-0 space-y-[clamp(4px,0.7dvh,7px)] sm:space-y-1.5 ${
+            <div className={`flex-1 min-w-0 space-y-[clamp(3px,0.55dvh,6px)] sm:space-y-1.5 ${
               chartMode === 'all' ? 'max-h-[34dvh] sm:max-h-56 overflow-y-auto pr-0.5 no-scrollbar' : ''
             }`}>
               {filteredChartCategories.map((item, idx) => {
@@ -964,7 +973,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     key={item.cat}
                     type="button"
                     onClick={() => item.rawCat && setSelectedCategoryModal(item.rawCat || item.cat)}
-                    className="w-full px-1.5 py-[clamp(4px,0.75dvh,8px)] sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] transition-all flex items-center justify-between gap-1 text-[clamp(10px,min(2.9vw,1.5dvh),11.5px)] sm:text-[11px] cursor-pointer active:scale-98 text-left"
+                    className="w-full px-1.5 py-[clamp(3px,0.55dvh,6px)] sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] transition-all flex items-center justify-between gap-1 text-[clamp(10px,min(2.9vw,1.45dvh),11.5px)] sm:text-[11px] cursor-pointer active:scale-98 text-left"
                   >
                     {/* Category name & Dot */}
                     <div className="flex items-center gap-1.5 min-w-0 pr-1">

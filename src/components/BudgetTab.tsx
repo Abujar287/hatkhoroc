@@ -18,7 +18,9 @@ import {
   normalizeDate,
   formatNumberLocale,
   findMonthMapping,
-  getMonthKeyFromLabel
+  getMonthKeyFromLabel,
+  getTodayIsoDate,
+  isMonthMappingArrived
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
@@ -508,17 +510,22 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
     });
   }, [validExpenseCategories, modalSearch]);
 
-  // Month shift helper
+  // Month shift helper (clamped to arrived months up to today)
   const handleShiftMonth = (delta: number) => {
-    const mapping = findMonthMapping(monthMappings, selectedMonth);
+    const todayStr = getTodayIsoDate();
+    const currentMonthKey = todayStr.slice(0, 7);
+    const arrivedMappings = monthMappings.filter(m => isMonthMappingArrived(m, todayStr));
+
+    const mapping = findMonthMapping(arrivedMappings, selectedMonth);
     if (mapping) {
-      const mappingIdx = monthMappings.findIndex(m => m.id === mapping.id || m.label === mapping.label);
+      const mappingIdx = arrivedMappings.findIndex(m => m.id === mapping.id || m.label === mapping.label);
       if (mappingIdx !== -1) {
         const nextIdx = mappingIdx + delta;
-        if (nextIdx >= 0 && nextIdx < monthMappings.length) {
-          setSelectedMonth(monthMappings[nextIdx].label);
+        if (nextIdx >= 0 && nextIdx < arrivedMappings.length) {
+          setSelectedMonth(arrivedMappings[nextIdx].label);
           return;
         }
+        if (delta > 0) return;
       }
     }
 
@@ -530,19 +537,22 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
         const ny = d.getFullYear();
         const nm = String(d.getMonth() + 1).padStart(2, '0');
         const nextVal = `${ny}-${nm}`;
-        const targetMap = findMonthMapping(monthMappings, nextVal);
+        if (nextVal > currentMonthKey) return;
+        const targetMap = findMonthMapping(arrivedMappings, nextVal);
         setSelectedMonth(targetMap ? targetMap.label : nextVal);
         return;
       }
     }
   };
 
-  // Month dropdown options
+  // Month dropdown options (only months whose date has arrived)
   const monthOptions = useMemo(() => {
     const opts: { val: string; label: string }[] = [];
     const mappedMonthKeys = new Set<string>();
-    
+    const todayStr = getTodayIsoDate();
+
     monthMappings.forEach(m => {
+      if (!isMonthMappingArrived(m, todayStr)) return;
       opts.push({
         val: m.label,
         label: m.label
@@ -552,10 +562,10 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
     });
 
     const now = new Date();
-    for (let i = -12; i <= 6; i++) {
+    for (let i = -12; i <= 0; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      
+
       if (!mappedMonthKeys.has(val)) {
         const label = d.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', {
           month: 'short',
@@ -616,19 +626,19 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
         </button>
       </div>
 
-      {/* BUDGET OVERVIEW CARDS */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-white/[0.09] shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-zinc-400 font-semibold block mb-0.5 truncate w-full">
+      {/* BUDGET OVERVIEW SUMMARY (Borderless directly on background) */}
+      <div className="grid grid-cols-3 gap-2 py-1">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[9.5px] sm:text-[11px] text-zinc-400 font-bold uppercase tracking-tight block mb-0.5 truncate w-full">
             {t('Total Budget', 'মোট বাজেট')}
           </span>
-          <span className="text-sm sm:text-lg font-extrabold text-zinc-100 tabular-nums truncate w-full">
+          <span className="text-sm sm:text-lg font-black text-zinc-100 tabular-nums truncate w-full">
             {formatNumberLocale(totalBudget, lang)}
           </span>
         </div>
 
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-rose-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-zinc-300 font-bold block mb-0.5 truncate w-full">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[9.5px] sm:text-[11px] text-zinc-400 font-bold uppercase tracking-tight block mb-0.5 truncate w-full">
             {t('Total Spent', 'মোট খরচ')}
           </span>
           <span className="text-sm sm:text-lg font-black text-[#FF6B4A] tabular-nums truncate w-full">
@@ -636,8 +646,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
           </span>
         </div>
 
-        <div className="bg-emerald-500/10 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-emerald-500/25 shadow-lg shadow-black/25 flex flex-col items-center justify-center text-center min-w-0">
-          <span className="text-[10px] sm:text-xs text-emerald-300 font-semibold block mb-0.5 truncate w-full">
+        <div className="py-1.5 px-1 flex flex-col items-center justify-center text-center min-w-0">
+          <span className="text-[9.5px] sm:text-[11px] text-zinc-400 font-bold uppercase tracking-tight block mb-0.5 truncate w-full">
             {t('Remaining', 'অবশিষ্ট')}
           </span>
           <span className={`text-sm sm:text-lg font-black tabular-nums truncate w-full ${remainingBudget >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`}>

@@ -3837,7 +3837,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchMove={handleMainTouchMove}
           onTouchEnd={handleMainTouchEnd}
           onTouchCancel={handleMainTouchEnd}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 pt-2.5 pb-2.5 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
           {/* Pull-to-Sync Visual Indicator */}
           {(pullDistance > 0 || isSyncing) && (

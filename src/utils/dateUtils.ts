@@ -686,5 +686,30 @@ export function formatMonth2DigitYear(rawLabel: any): string {
   return s;
 }
 
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function isMonthMappingArrived(
+  mapping: { label?: string; startDate?: string; endDate?: string } | undefined | null,
+  todayStr: string = getTodayIsoDate()
+): boolean {
+  if (!mapping) return false;
+  const rawStart = mapping.startDate ? normalizeDate(mapping.startDate) : '';
+  const rawEnd = mapping.endDate ? normalizeDate(mapping.endDate) : '';
+  const effectiveStart =
+    rawStart && rawEnd ? (rawStart <= rawEnd ? rawStart : rawEnd) : rawStart;
+
+  if (effectiveStart) {
+    return effectiveStart <= todayStr;
+  }
+
+  const mKey = getMonthKeyFromLabel(mapping.label);
+  const currentMonthKey = todayStr.slice(0, 7);
+  return mKey ? mKey <= currentMonthKey : true;
+}
+
+
 
 
