@@ -8,7 +8,7 @@ export const GOOGLE_SCRIPT_URL = DIRECT_GOOGLE_SCRIPT_URL;
  * On Android APK (Capacitor/WebView), /api/sheet-proxy does not exist locally.
  * So this automatically uses direct Google Apps Script Web App URL!
  */
-async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 15000): Promise<Response> {
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 32000): Promise<Response> {
   if (options.signal) {
     return fetch(url, options);
   }
@@ -24,7 +24,7 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 1
 export async function fetchSheetApi(
   endpointOrQuery: string,
   options?: RequestInit,
-  timeoutMs = 15000
+  timeoutMs = 32000
 ): Promise<Response> {
   const isNativeApp =
     typeof window !== 'undefined' &&
@@ -74,14 +74,14 @@ export async function fetchSheetApi(
 
   try {
     const res = await fetchWithTimeout(targetUrl, finalOptions, timeoutMs);
-    if (res.ok) return res;
+    if (res.ok || res.status === 504) return res;
 
-    // Fallback to direct URL if web proxy returned non-ok error
+    // Fallback to direct URL if web proxy returned non-timeout error
     if (targetUrl !== DIRECT_GOOGLE_SCRIPT_URL) {
       const fallbackUrl = endpointOrQuery.includes('?')
         ? `${DIRECT_GOOGLE_SCRIPT_URL}?${endpointOrQuery.split('?')[1]}`
         : DIRECT_GOOGLE_SCRIPT_URL;
-      return await fetchWithTimeout(fallbackUrl, finalOptions, Math.min(timeoutMs, 8000));
+      return await fetchWithTimeout(fallbackUrl, finalOptions, Math.min(timeoutMs, 10000));
     }
     return res;
   } catch (err: any) {

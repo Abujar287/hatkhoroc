@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from "@google/genai";
 import fs from 'fs/promises';
+import zlib from 'zlib';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -34,6 +35,205 @@ async function startServer() {
   const GOOGLE_SCRIPT_TARGET = process.env.VITE_GOOGLE_SCRIPT_URL ||
     'https://script.google.com/macros/s/AKfycbwdR3oDJiUFWFopvUeLI-8r92-9uS-jRUdRKFW3CghmmIy84sQZjNEeEkY6yboG8g4z/exec';
 
+  const PROXY_TIMEOUT_MS = 30000;
+  const ENRICH_TIMEOUT_MS = 12000;
+  const CACHE_FRESH_TTL_MS = 30_000; // 30s fresh
+  const CACHE_STALE_TTL_MS = 10 * 60_000; // 10m stale-while-revalidate
+  const CACHE_MAX_ENTRIES = 30;
+
+  interface CachedProxyEntry {
+    text: string;
+    gzipBuf: Buffer | null;
+    rawBuf: Buffer;
+    updatedAt: number;
+    action: string;
+    sheetTab: string;
+  }
+
+  const inFlightGetRequests = new Map<string, Promise<{ ok: boolean; status: number; text: string }>>();
+  const proxyResponseCache = new Map<string, CachedProxyEntry>();
+
+  function setCacheEntry(key: string, entry: CachedProxyEntry) {
+    if (proxyResponseCache.size >= CACHE_MAX_ENTRIES && !proxyResponseCache.has(key)) {
+      const oldestKey = proxyResponseCache.keys().next().value;
+      if (oldestKey !== undefined) proxyResponseCache.delete(oldestKey);
+    }
+    proxyResponseCache.set(key, entry);
+  }
+
+  function invalidateCacheForMutation(action: string, sheetTabRaw?: string) {
+    const tab = String(sheetTabRaw || '').trim().toLowerCase();
+    const isUserMutation =
+      action.includes('user') || action.includes('login') || action.includes('permission') || action.includes('role');
+
+    for (const [key, entry] of proxyResponseCache.entries()) {
+      if (isUserMutation) {
+        if (entry.action === 'getusers' || entry.action === 'users') {
+          proxyResponseCache.delete(key);
+        }
+      }
+      if (!tab) {
+        // Mutation without specific sheetTab: clear matching details safely
+        if (entry.action === 'getdetails' || entry.action === 'getusers' || entry.action === 'users') {
+          proxyResponseCache.delete(key);
+        }
+      } else if (entry.sheetTab === tab) {
+        proxyResponseCache.delete(key);
+      }
+    }
+  }
+
+  function buildCachedEntry(text: string, action: string, sheetTab: string): CachedProxyEntry {
+    const rawBuf = Buffer.from(text, 'utf8');
+    let gzipBuf: Buffer | null = null;
+    if (rawBuf.length > 2048) {
+      try {
+        gzipBuf = zlib.gzipSync(rawBuf, { level: 6 });
+      } catch {
+        gzipBuf = null;
+      }
+    }
+    return {
+      text,
+      gzipBuf,
+      rawBuf,
+      updatedAt: Date.now(),
+      action,
+      sheetTab
+    };
+  }
+
+  function sendCachedOrCompressedJson(
+    req: express.Request,
+    res: express.Response,
+    entry: CachedProxyEntry,
+    cacheStatus: 'HIT' | 'STALE' | 'MISS' | 'BYPASS'
+  ) {
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('X-Proxy-Cache', cacheStatus);
+    if (entry.gzipBuf && acceptEnc.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(entry.gzipBuf.length));
+      return res.send(entry.gzipBuf);
+    }
+    res.setHeader('Content-Length', String(entry.rawBuf.length));
+    return res.send(entry.rawBuf);
+  }
+
+  function sendJsonCompressed(req: express.Request, res: express.Response, payload: any, statusCode = 200) {
+    const raw = JSON.stringify(payload);
+    const rawBuf = Buffer.from(raw, 'utf8');
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    res.status(statusCode);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Vary', 'Accept-Encoding');
+    if (rawBuf.length > 2048 && acceptEnc.includes('gzip')) {
+      try {
+        const gz = zlib.gzipSync(rawBuf, { level: 6 });
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Length', String(gz.length));
+        return res.send(gz);
+      } catch {}
+    }
+    res.setHeader('Content-Length', String(rawBuf.length));
+    return res.send(rawBuf);
+  }
+
+  function isTimeoutError(err: any): boolean {
+    const name = String(err?.name || '');
+    const msg = String(err?.message || '').toLowerCase();
+    return name === 'TimeoutError' || name === 'AbortError' || msg.includes('timed out') || msg.includes('aborted due to timeout');
+  }
+
+  async function fetchGasWithRetry(
+    url: string,
+    init: RequestInit,
+    timeoutMs: number,
+    retries = 0
+  ): Promise<Response> {
+    let lastErr: any;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      } catch (err: any) {
+        lastErr = err;
+        if (attempt < retries && (isTimeoutError(err) || err?.name === 'TypeError')) {
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  }
+
+  function fetchGasGetDedup(url: string, timeoutMs = PROXY_TIMEOUT_MS, retries = 1) {
+    let pending = inFlightGetRequests.get(url);
+    if (!pending) {
+      pending = fetchGasWithRetry(url, {}, timeoutMs, retries)
+        .then(async (response) => ({
+          ok: response.ok,
+          status: response.status,
+          text: await response.text()
+        }))
+        .finally(() => {
+          inFlightGetRequests.delete(url);
+        });
+      inFlightGetRequests.set(url, pending);
+    }
+    return pending;
+  }
+
+  async function processAndCacheGetResponse(
+    cacheKey: string,
+    action: string,
+    sheetTab: string,
+    skipEnrich: boolean,
+    rawText: string
+  ): Promise<{ entry?: CachedProxyEntry; errorStatus?: number; errorPayload?: any }> {
+    let json: any = null;
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      const refMatch = rawText.match(/ReferenceError:[^<\n]+|TypeError:[^<\n]+|Exception:[^<\n]+/);
+      return {
+        errorStatus: 502,
+        errorPayload: {
+          result: 'error',
+          error: 'Google Apps Script returned an error instead of JSON',
+          appsScriptError: refMatch ? refMatch[0].trim() : 'Invalid non-JSON response from Apps Script'
+        }
+      };
+    }
+
+    let finalText = rawText;
+    if (action === 'getusers' || action === 'users') {
+      if (json && Array.isArray(json.users)) {
+        if (!skipEnrich) {
+          json.users = await enrichUsersWithRecordCounts(json.users);
+          finalText = JSON.stringify(json);
+        }
+      } else {
+        finalText = JSON.stringify({
+          result: 'success',
+          users: [],
+          needsDeployUpdate: true,
+          message: 'Google Apps Script needs to be updated with New Version in Manage Deployments'
+        });
+      }
+    }
+
+    const entry = buildCachedEntry(finalText, action, sheetTab);
+    if (json && (json.result === 'success' || Array.isArray(json.users))) {
+      setCacheEntry(cacheKey, entry);
+    }
+    return { entry };
+  }
+
   async function enrichUsersWithRecordCounts(users: any[]): Promise<any[]> {
     if (!Array.isArray(users) || users.length === 0) return users;
     const needsEnrichment = users.some(
@@ -46,11 +246,12 @@ async function startServer() {
         if (typeof u?.recordCount === 'number') return u;
         const tabName = String(u?.sheetTab || u?.username || '').trim();
         if (!tabName) return { ...u, recordCount: 0 };
+        const url = `${GOOGLE_SCRIPT_TARGET}?action=getDetails&sheetTab=${encodeURIComponent(tabName)}`;
+        const cached = proxyResponseCache.get(url);
         try {
-          const url = `${GOOGLE_SCRIPT_TARGET}?action=getDetails&sheetTab=${encodeURIComponent(tabName)}`;
-          const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
-          if (!r.ok) return u;
-          const txt = await r.text();
+          const txt = cached && (Date.now() - cached.updatedAt) < CACHE_STALE_TTL_MS
+            ? cached.text
+            : (await fetchGasGetDedup(url, ENRICH_TIMEOUT_MS, 0)).text;
           const d = JSON.parse(txt);
           if (d && d.result === 'success') {
             const count = Array.isArray(d.transactions)
@@ -67,17 +268,31 @@ async function startServer() {
 
   app.all('/api/sheet-proxy', async (req, res) => {
     const action = String(req.query.action || req.body?.action || '').toLowerCase();
+    const forceFresh =
+      req.query.fresh === '1' || req.query.nocache === '1' || req.query.force === '1';
+    const isCacheableGet =
+      req.method === 'GET' && (action === 'getdetails' || action === 'getusers' || action === 'users');
+
     console.log(`[PROXY] Request: ${req.method} | Action: ${action} | Target: ${GOOGLE_SCRIPT_TARGET.slice(0, 45)}...`);
     
     try {
       if (req.method === 'POST') {
-        const response = await fetch(GOOGLE_SCRIPT_TARGET, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(req.body),
-          signal: AbortSignal.timeout(15000)
-        });
+        const isPureRead = action === 'getdetails' || action === 'getusers' || action === 'users';
+        const response = await fetchGasWithRetry(
+          GOOGLE_SCRIPT_TARGET,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(req.body)
+          },
+          PROXY_TIMEOUT_MS,
+          0
+        );
         const text = await response.text();
+        if (!isPureRead) {
+          invalidateCacheForMutation(action, req.body?.sheetTab || (req.query.sheetTab as string | undefined));
+        }
+
         let json: any = null;
         try {
           json = JSON.parse(text);
@@ -91,9 +306,9 @@ async function startServer() {
             if (!skipEnrich) {
               json.users = await enrichUsersWithRecordCounts(json.users);
             }
-            return res.json(json);
+            return sendJsonCompressed(req, res, json);
           }
-          return res.json({
+          return sendJsonCompressed(req, res, {
             result: 'success',
             users: [],
             needsDeployUpdate: true,
@@ -101,45 +316,54 @@ async function startServer() {
           });
         }
 
-        return res.json(json);
+        return sendJsonCompressed(req, res, json);
       } else {
-        const queryString = new URLSearchParams(req.query as any).toString();
+        const params = new URLSearchParams(req.query as any);
+        params.delete('fresh');
+        params.delete('nocache');
+        params.delete('force');
+        const queryString = params.toString();
         const url = queryString ? `${GOOGLE_SCRIPT_TARGET}?${queryString}` : GOOGLE_SCRIPT_TARGET;
-        const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-        const text = await response.text();
-        let json: any = null;
-        try {
-          json = JSON.parse(text);
-        } catch {
-          const refMatch = text.match(/ReferenceError:[^<\n]+|TypeError:[^<\n]+|Exception:[^<\n]+/);
-          return res.status(502).json({
-            result: 'error',
-            error: 'Google Apps Script returned an error instead of JSON',
-            appsScriptError: refMatch ? refMatch[0].trim() : 'Invalid non-JSON response from Apps Script'
-          });
-        }
+        const sheetTab = String(req.query.sheetTab || '').trim().toLowerCase();
+        const skipEnrich = req.query.fast === '1' || req.query.skipEnrich === '1';
 
-        if (action === 'getusers' || action === 'users') {
-          if (json && Array.isArray(json.users)) {
-            const skipEnrich = req.query.fast === '1' || req.query.skipEnrich === '1';
-            if (!skipEnrich) {
-              json.users = await enrichUsersWithRecordCounts(json.users);
+        if (isCacheableGet && !forceFresh) {
+          const cached = proxyResponseCache.get(url);
+          if (cached) {
+            const age = Date.now() - cached.updatedAt;
+            if (age < CACHE_FRESH_TTL_MS) {
+              return sendCachedOrCompressedJson(req, res, cached, 'HIT');
             }
-            return res.json(json);
+            if (age < CACHE_STALE_TTL_MS) {
+              // Serve stale immediately & kick off single non-blocking background refresh
+              if (!inFlightGetRequests.has(url)) {
+                fetchGasGetDedup(url, PROXY_TIMEOUT_MS, 1)
+                  .then((result) => processAndCacheGetResponse(url, action, sheetTab, skipEnrich, result.text))
+                  .catch(() => {});
+              }
+              return sendCachedOrCompressedJson(req, res, cached, 'STALE');
+            }
           }
-          return res.json({
-            result: 'success',
-            users: [],
-            needsDeployUpdate: true,
-            message: 'Google Apps Script needs to be updated with New Version in Manage Deployments'
-          });
         }
 
-        return res.json(json);
+        const { text } = await fetchGasGetDedup(url, PROXY_TIMEOUT_MS, 1);
+        const processed = await processAndCacheGetResponse(url, action, sheetTab, skipEnrich, text);
+        if (processed.errorPayload) {
+          return res.status(processed.errorStatus || 502).json(processed.errorPayload);
+        }
+        return sendCachedOrCompressedJson(req, res, processed.entry!, forceFresh ? 'BYPASS' : 'MISS');
       }
     } catch (error: any) {
-      console.error('[PROXY] Error:', error.message);
-      res.status(500).json({ error: error.message });
+      if (isTimeoutError(error)) {
+        console.warn(`[PROXY] Timeout on action "${action}" after ${PROXY_TIMEOUT_MS}ms`);
+        return res.status(504).json({
+          result: 'error',
+          error: 'Google Apps Script request timed out. Please try again.',
+          timedOut: true
+        });
+      }
+      console.error('[PROXY] Error:', error?.message || error);
+      res.status(502).json({ result: 'error', error: error?.message || 'Proxy request failed' });
     }
   });
 

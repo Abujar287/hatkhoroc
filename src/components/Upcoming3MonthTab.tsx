@@ -79,26 +79,146 @@ function normalizeBouMonthKey(raw: string): string {
   return `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
 }
 
+const BOU_START_YEAR = 2026;
+const BOU_START_MONTH = 2; // Feb (17-Feb-26)
+const BOU_CYCLE_DAY = 17;
+
 function formatBouMonthLabel(year: number, month1Based: number): string {
-  return `17-${MONTHS_SHORT[month1Based - 1] || ''}-${String(year).slice(-2)}`;
+  return `${BOU_CYCLE_DAY}-${MONTHS_SHORT[month1Based - 1] || ''}-${String(year).slice(-2)}`;
+}
+
+function getLatestArrivedBouTotalMonths(now: Date = new Date()): number {
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+  const total = y * 12 + (m - 1);
+  // Show the new month automatically as soon as the 17th arrives
+  return d >= BOU_CYCLE_DAY ? total : total - 1;
+}
+
+function monthKeyToTotalMonths(ymKey: string): number | null {
+  const match = ymKey.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  if (isNaN(y) || isNaN(m) || m < 1 || m > 12) return null;
+  return y * 12 + (m - 1);
+}
+
+function totalMonthsToYearMonth(total: number): { year: number; month: number } {
+  const year = Math.floor(total / 12);
+  const month = ((total % 12) + 12) % 12 + 1;
+  return { year, month };
+}
+
+function getMarriageDurationLabel(lang: 'en' | 'bn', now: Date = new Date()): { durationText: string; rangeText: string } {
+  const sy = BOU_START_YEAR;
+  const sm = BOU_START_MONTH;
+  const sd = BOU_CYCLE_DAY;
+
+  const ey = now.getFullYear();
+  const em = now.getMonth() + 1;
+  const ed = now.getDate();
+
+  const todayFormatted = `${String(ed).padStart(2, '0')}-${MONTHS_SHORT[em - 1]}-${String(ey).slice(-2)}`;
+  const startFormatted = formatBouMonthLabel(sy, sm);
+  const rangeText = `${startFormatted} – ${todayFormatted}`;
+
+  const startMs = new Date(sy, sm - 1, sd).getTime();
+  const endMs = new Date(ey, em - 1, ed).getTime();
+  if (endMs < startMs) {
+    return {
+      durationText: lang === 'en' ? '0 Days' : '০ দিন',
+      rangeText
+    };
+  }
+
+  let years = ey - sy;
+  let months = em - sm;
+  let days = ed - sd;
+
+  if (days < 0) {
+    const prevMonthDays = new Date(ey, em - 1, 0).getDate();
+    days += prevMonthDays;
+    months -= 1;
+  }
+  if (months < 0) {
+    months += 12;
+    years -= 1;
+  }
+
+  const parts: string[] = [];
+  if (years > 0) {
+    parts.push(
+      lang === 'en'
+        ? `${years} ${years === 1 ? 'Year' : 'Years'}`
+        : `${formatNumberLocale(years, 'bn')} বছর`
+    );
+  }
+  if (months > 0) {
+    parts.push(
+      lang === 'en'
+        ? `${months} ${months === 1 ? 'Month' : 'Months'}`
+        : `${formatNumberLocale(months, 'bn')} মাস`
+    );
+  }
+  if (days > 0 || parts.length === 0) {
+    parts.push(
+      lang === 'en'
+        ? `${days} ${days === 1 ? 'Day' : 'Days'}`
+        : `${formatNumberLocale(days, 'bn')} দিন`
+    );
+  }
+
+  return { durationText: parts.join(' '), rangeText };
 }
 
 function mergeBouGiftEntries(saved?: BouGiftEntry[]): BouGiftEntry[] {
-  if (!Array.isArray(saved) || saved.length === 0) return [];
   const seen = new Set<string>();
   const rows: BouGiftEntry[] = [];
-  saved.forEach(item => {
-    if (!item || !item.month) return;
-    const key = normalizeBouMonthKey(item.month) || item.month.trim().toLowerCase();
+  let maxExistingTotal: number | null = null;
+  const weddingStartTotal = BOU_START_YEAR * 12 + (BOU_START_MONTH - 1); // 2026-02 (excluded: month 1 completes on 17-Mar-26)
+  const firstGiftMonthTotal = weddingStartTotal + 1; // 2026-03 (17-Mar-26)
+
+  if (Array.isArray(saved) && saved.length > 0) {
+    saved.forEach(item => {
+      if (!item || !item.month) return;
+      const key = normalizeBouMonthKey(item.month) || item.month.trim().toLowerCase();
+      const total = monthKeyToTotalMonths(key);
+      // Skip wedding date row (17-Feb-26) since the first completed month is 17-Mar-26
+      if (total !== null && total <= weddingStartTotal) return;
+      if (!seen.has(key)) {
+        seen.add(key);
+        rows.push({
+          month: item.month,
+          budget: Number(item.budget) || 0,
+          give: Number(item.give) || 0
+        });
+        if (total !== null && (maxExistingTotal === null || total > maxExistingTotal)) {
+          maxExistingTotal = total;
+        }
+      }
+    });
+  }
+
+  // Auto-append missing months up to today's ongoing 17th-of-month cycle (starting 17-Mar-26, never wipes existing sheet rows)
+  const targetTotal = getLatestArrivedBouTotalMonths();
+  const startAppendTotal = maxExistingTotal !== null ? maxExistingTotal + 1 : firstGiftMonthTotal;
+  const fallbackBudget = rows.length > 0 ? (Number(rows[rows.length - 1]?.budget) || 0) : 0;
+
+  for (let t = startAppendTotal; t <= targetTotal; t++) {
+    const { year, month } = totalMonthsToYearMonth(t);
+    const key = `${year}-${String(month).padStart(2, '0')}`;
     if (!seen.has(key)) {
       seen.add(key);
       rows.push({
-        month: item.month,
-        budget: Number(item.budget) || 0,
-        give: Number(item.give) || 0
+        month: formatBouMonthLabel(year, month),
+        budget: fallbackBudget,
+        give: 0
       });
     }
-  });
+  }
+
   return rows;
 }
 
@@ -260,8 +380,17 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         const parsedBou = JSON.parse(savedBou);
         if (Array.isArray(parsedBou)) {
           const mergedBou = mergeBouGiftEntries(parsedBou);
+          const rawKeys = new Set(parsedBou.map((r: BouGiftEntry) => normalizeBouMonthKey(r.month)).filter(Boolean));
+          const appendedNewMonth = mergedBou.some(r => !rawKeys.has(normalizeBouMonthKey(r.month)));
           setBouGiftRows(mergedBou);
-          lastSavedBouJsonRef.current = JSON.stringify(mergedBou);
+          if (appendedNewMonth) {
+            bouDirtyRef.current = true;
+            try {
+              localStorage.setItem(bouStorageKey, JSON.stringify(mergedBou));
+            } catch {}
+          } else {
+            lastSavedBouJsonRef.current = JSON.stringify(mergedBou);
+          }
           return;
         }
       }
@@ -316,6 +445,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       localStorage.setItem(bouStorageKey, JSON.stringify(merged));
     } catch {}
   }, [remoteBouGift, remoteBouGiftVersion, bouStorageKey]);
+
+  const marriageCounter = useMemo(() => getMarriageDurationLabel(lang), [lang]);
 
   // Default month from Month Mapping -> compute default month + next 2 months (0, +1, +2)
   const { defaultMonthLabel, upcomingMonths } = useMemo(() => {
@@ -1327,16 +1458,17 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
         <div className="px-3 sm:px-4 py-2.5 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Gift className="w-4 h-4 text-rose-400 shrink-0" />
-            <h3 className="text-xs sm:text-sm font-black text-zinc-100">
+            <h3 className="text-xs sm:text-sm font-black text-zinc-100 shrink-0">
               {t('Bou Gift', 'বউ গিফট')}
             </h3>
+            <span className="text-[10.5px] sm:text-xs font-extrabold text-rose-300 truncate">
+              {marriageCounter.durationText}
+            </span>
           </div>
-          <span className="text-[10px] font-semibold text-zinc-400">
-            {calc.bouGiftRows.length > 0
-              ? `${calc.bouGiftRows[0]?.month || '—'} – ${calc.bouGiftRows[calc.bouGiftRows.length - 1]?.month || '—'}`
-              : '—'}
+          <span className="text-[9.5px] sm:text-[10px] font-mono font-semibold text-zinc-400 shrink-0">
+            {marriageCounter.rangeText}
           </span>
         </div>
 
@@ -1431,19 +1563,6 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
               );
             })}
           </tbody>
-          <tfoot>
-            <tr className="bg-white/[0.04] border-t-2 border-white/10 text-[11px] sm:text-xs font-black">
-              <td className="py-2 px-2.5 sm:px-4 border-r border-white/[0.08] text-zinc-100">
-                {t('Total', 'মোট')}
-              </td>
-              <td className="py-2 px-2.5 sm:px-4 text-center text-zinc-300 tabular-nums">
-                {formatNumberLocale(calc.bouTotalAmount, lang)}
-              </td>
-              <td className="py-2 px-2.5 sm:px-4 text-center text-white tabular-nums">
-                {formatNumberLocale(calc.bouTotalGive, lang)}
-              </td>
-            </tr>
-          </tfoot>
         </table>
       </div>
 

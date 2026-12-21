@@ -4,6 +4,7 @@ const cleanMappingCache = new Map<string, string>();
 const monthKeyCache = new Map<string, string>();
 const dayHeaderCache = new Map<string, string>();
 const dateShortDemoCache = new Map<string, string>();
+const cleanDateTimeCache = new Map<string, string>();
 
 function setBoundedCache(cache: Map<string, string>, key: string, val: string) {
   if (cache.size >= MAX_DATE_CACHE_SIZE) {
@@ -253,6 +254,10 @@ export function formatCleanDateTime(rawStr: string | undefined | null, lang: 'en
   const s = String(rawStr).trim();
   if (!s) return '';
 
+  const cacheKey = `${s}|${lang}`;
+  const cached = cleanDateTimeCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   // Clean bracketed timezone annotations like (Bangladesh Standard Time) or (孟加拉標準時間)
   const cleaned = s.replace(/\s*\([^)]*\)/g, '').trim();
 
@@ -287,23 +292,28 @@ export function formatCleanDateTime(rawStr: string | undefined | null, lang: 'en
     hours = hours % 12 || 12;
     const hrStr = String(hours).padStart(2, '0');
 
+    let out: string;
     if (lang === 'bn') {
       const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
       const toBn = (v: any) => String(v).replace(/\d/g, digit => bnDigits[Number(digit)]);
       const bnDays = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
       const bnMonths = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
       const period = parsed.getHours() >= 12 ? 'অপরাহ্ন' : 'পূর্বাহ্ন';
-      return `${bnDays[parsed.getDay()]} ${toBn(day)} ${bnMonths[parsed.getMonth()]} ${toBn(yr)}, ${toBn(hrStr)}:${toBn(mins)} ${period}`;
+      out = `${bnDays[parsed.getDay()]} ${toBn(day)} ${bnMonths[parsed.getMonth()]} ${toBn(yr)}, ${toBn(hrStr)}:${toBn(mins)} ${period}`;
+    } else {
+      out = `${wday} ${m} ${day} ${yr} ${hrStr}:${mins}${ampm}`;
     }
-
-    return `${wday} ${m} ${day} ${yr} ${hrStr}:${mins}${ampm}`;
+    setBoundedCache(cleanDateTimeCache, cacheKey, out);
+    return out;
   }
 
   // Fallback: strip GMT+... and parentheses via regex directly
-  return s
+  const fallback = s
     .replace(/\s*GMT[+-]\d{4}/gi, '')
     .replace(/\s*\([^)]*\)/g, '')
     .trim();
+  setBoundedCache(cleanDateTimeCache, cacheKey, fallback);
+  return fallback;
 }
 
 export function formatNumberLocale(num: number, lang: 'en' | 'bn'): string {
@@ -710,6 +720,41 @@ export function isMonthMappingArrived(
   return mKey ? mKey <= currentMonthKey : true;
 }
 
+export function addDaysIso(isoDate: string, days: number): string {
+  const clean = normalizeDate(isoDate);
+  const parts = clean.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return clean;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
+export function getDaysBetweenInclusive(startIso: string, endIso: string): number {
+  const s = normalizeDate(startIso).split('-').map(Number);
+  const e = normalizeDate(endIso).split('-').map(Number);
+  if (s.length !== 3 || e.length !== 3 || s.some(isNaN) || e.some(isNaN)) return 0;
+  const sMs = Date.UTC(s[0], s[1] - 1, s[2]);
+  const eMs = Date.UTC(e[0], e[1] - 1, e[2]);
+  if (eMs < sMs) return 0;
+  return Math.round((eMs - sMs) / 86_400_000) + 1;
+}
 
+export function getMappingMonthIndex(mapping: { label?: string; startDate?: string } | undefined | null): number | null {
+  if (!mapping) return null;
+  const key = getMonthKeyFromLabel(mapping.label) || (mapping.startDate ? normalizeDate(mapping.startDate).slice(0, 7) : '');
+  const match = key.match(/^(\d{4})-(\d{1,2})/);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const mo = Number(match[2]);
+  if (isNaN(y) || isNaN(mo) || mo < 1 || mo > 12) return null;
+  return y * 12 + (mo - 1);
+}
 
+export function monthLabelFromIndex(totalMonths: number): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const y = Math.floor(totalMonths / 12);
+  const m = ((totalMonths % 12) + 12) % 12;
+  return `${months[m]}-${y}`;
+}

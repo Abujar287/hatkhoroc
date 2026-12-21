@@ -40,6 +40,7 @@ export interface Transaction {
   date: string; // YYYY-MM-DD
   value: number;
   note?: string;
+  isAutoArrear?: boolean;
 }
 
 export interface DaySummary {

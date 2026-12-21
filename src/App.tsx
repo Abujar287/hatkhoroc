@@ -26,11 +26,14 @@ import {
   cleanMappingLabel,
   getMonthKeyFromLabel,
   findMonthMapping,
-  formatTaskCreatedAt
+  formatTaskCreatedAt,
+  addDaysIso,
+  getMappingMonthIndex
 } from './utils/dateUtils';
 import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
 import { fetchSheetApi } from './utils/sheetApi';
+import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue } from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
 import { ExportMonthModal } from './components/Modals';
@@ -124,7 +127,8 @@ import {
   ExitConfirmModal,
   SelfSignupModal,
   UserProfileModal,
-  AppUpdateModal
+  AppUpdateModal,
+  AppsScriptModal
 } from './components/Modals';
 import { usePWAInstall } from './usePWAInstall';
 import {
@@ -151,18 +155,16 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
   if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
   if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
+  if (!tabs.includes('budget')) tabs.push('budget');
+  if (!tabs.includes('settings')) tabs.push('settings');
   if (role !== 'super_admin_2') {
-    if (!tabs.includes('budget')) tabs.push('budget');
     if (!tabs.includes('upcoming_cost')) tabs.push('upcoming_cost');
   }
   if (isSuper) {
     if (!tabs.includes('users')) tabs.push('users');
     if (!tabs.includes('upcoming_3_month')) tabs.push('upcoming_3_month');
   } else {
-    tabs = tabs.filter(tab => tab !== 'upcoming_3_month');
-    if (role !== 'admin') {
-      tabs = tabs.filter(tab => tab !== 'users');
-    }
+    tabs = tabs.filter(tab => tab !== 'upcoming_3_month' && tab !== 'users');
   }
   return Array.from(new Set(tabs));
 }
@@ -246,17 +248,22 @@ export default function App() {
   const [showSelfSignupModal, setShowSelfSignupModal] = useState<boolean>(false);
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [showAppsScriptModal, setShowAppsScriptModal] = useState<boolean>(false);
 
   const handlePerformExportZip = async (params: { month: string; startDate?: string; endDate?: string }) => {
     setShowExportModal(false);
     setIsExportingZip(true);
     try {
       const { exportMonthlyReportZip } = await import('./utils/exportZipReport');
+      const exportTransactions =
+        !params.month || params.month === 'all'
+          ? transactions
+          : mergeTransactionsWithAutoArrears(transactions, monthMappings, isSuperAdmin);
       await exportMonthlyReportZip({
         month: params.month,
         startDate: params.startDate,
         endDate: params.endDate,
-        transactions,
+        transactions: exportTransactions,
         lang,
         userName: currentUser?.displayName || currentUser?.username || 'User',
         monthMappings
@@ -816,7 +823,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               if (isAuthenticated && mappedUsers.length > 0) {
                 window.setTimeout(() => {
                   refreshMissingUserRecordCounts(mappedUsers, activeTabKey, activeTxLen ?? 0, false);
-                }, 1500);
+                }, 4000);
               }
 
               // Auto-update active user profile if found in synced list (Case-Insensitive)
@@ -1201,11 +1208,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const [tabDirection, setTabDirection] = useState<number>(1);
   const [globalFilterMode, setGlobalFilterMode] = useState<'month' | 'all'>('month');
 
-  const handleSelectFooterTab = useCallback((nextTab: AppTab) => {
+  const handleSelectFooterTab = useCallback((nextTab: AppTab, directionOverride?: number) => {
     const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'];
     const prevIdx = order.indexOf(activeTab);
     const nextIdx = order.indexOf(nextTab);
-    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+    if (typeof directionOverride === 'number') {
+      setTabDirection(directionOverride);
+    } else if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
       setTabDirection(nextIdx > prevIdx ? 1 : -1);
     } else {
       setTabDirection(1);
@@ -1225,7 +1234,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'upcoming_3_month' && !isSuperAdmin) {
+    if ((activeTab === 'upcoming_3_month' || activeTab === 'users') && !isSuperAdmin) {
       setActiveTab('summary');
     }
   }, [activeTab, isSuperAdmin]);
@@ -1278,6 +1287,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showExportModal,
     showUpdateModal,
     showSelfSignupModal,
+    showAppsScriptModal,
     activeTab
   });
 
@@ -1297,6 +1307,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       showExportModal,
       showUpdateModal,
       showSelfSignupModal,
+      showAppsScriptModal,
       activeTab
     };
   }, [
@@ -1314,6 +1325,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showExportModal,
     showUpdateModal,
     showSelfSignupModal,
+    showAppsScriptModal,
     activeTab
   ]);
 
@@ -1359,6 +1371,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     if (modalStateRef.current.showCategoryManager) {
       setShowCategoryManager(false);
+      return;
+    }
+    if (modalStateRef.current.showAppsScriptModal) {
+      setShowAppsScriptModal(false);
       return;
     }
     if (modalStateRef.current.showCreateUserModal) {
@@ -1959,32 +1975,62 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     setLastSyncTime(formatSyncDateTime(lastSyncDate, lang));
   }, [lang, lastSyncDate]);
 
+  const effectiveTransactions = useMemo(() => {
+    return mergeTransactionsWithAutoArrears(transactions, monthMappings, isSuperAdmin);
+  }, [transactions, monthMappings, isSuperAdmin]);
+
   const filteredTransactions = useMemo(() => {
     if (globalFilterMode === 'all') return transactions;
     const mapping = findMonthMapping(monthMappings, selectedMonth);
-    return transactions.filter(tx => {
+    if (mapping) {
+      const rawS = normalizeDate(mapping.startDate);
+      const rawE = normalizeDate(mapping.endDate);
+      const start = rawS <= rawE ? rawS : rawE;
+      const end = rawS <= rawE ? rawE : rawS;
+      return effectiveTransactions.filter(tx => {
+        const txDate = normalizeDate(tx.date);
+        return txDate >= start && txDate <= end;
+      });
+    }
+    const monthKey = getMonthKeyFromLabel(selectedMonth);
+    return effectiveTransactions.filter(tx => {
       const txDate = normalizeDate(tx.date);
-      if (mapping) {
-        return txDate >= mapping.startDate && txDate <= mapping.endDate;
-      }
-      const monthKey = getMonthKeyFromLabel(selectedMonth);
       return txDate.startsWith(monthKey);
     });
-  }, [transactions, globalFilterMode, selectedMonth, monthMappings]);
+  }, [transactions, effectiveTransactions, globalFilterMode, selectedMonth, monthMappings]);
 
   // ----------------------------------------------------
   // 9. API & SYNC ACTIONS
   // ----------------------------------------------------
   const transactionsLengthRef = useRef(transactions.length);
   transactionsLengthRef.current = transactions.length;
+  const syncSeqRef = useRef(0);
+  const bgRefreshTimerRef = useRef<number | null>(null);
 
-  const handleManualSync = useCallback(async (tabToSync = currentTab) => {
-    setIsSyncing(true);
+  useEffect(() => {
+    return () => {
+      if (bgRefreshTimerRef.current !== null) {
+        window.clearTimeout(bgRefreshTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleManualSync = useCallback(async (tabToSync = currentTab, isSilent = false) => {
+    const mySeq = ++syncSeqRef.current;
+    if (!isSilent) {
+      if (bgRefreshTimerRef.current !== null) {
+        window.clearTimeout(bgRefreshTimerRef.current);
+        bgRefreshTimerRef.current = null;
+      }
+      setIsSyncing(true);
+    }
     try {
       let data: any = null;
       let appsScriptErrorMsg: string | null = null;
+      let proxyCacheStatus: string | null = null;
       try {
         const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
+        proxyCacheStatus = proxyRes.headers.get('X-Proxy-Cache');
         const text = await proxyRes.text();
         try {
           const parsed = JSON.parse(text);
@@ -2017,11 +2063,25 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         }
       }
 
+      if (mySeq !== syncSeqRef.current) {
+        return;
+      }
+
       if (data && data.result === 'success') {
+        // PHASE 1: Fast critical path (single pass over transactions, apply core state & finish sync immediately)
+        let finalTransactions: Transaction[] | null = null;
+        const dynamicCatTypeFromTx = new Map<string, 'Income' | 'Expense'>();
+        const aggregatedExpFromTx: string[] = [];
+        const aggregatedIncFromTx: string[] = [];
+
         if (Array.isArray(data.transactions)) {
           const seenTxIds = new Set<string>();
-          const formatted: Transaction[] = data.transactions.map((t: any, idx: number) => {
-            let rawId = String(t.id || `tx_${idx}_${Date.now()}`).trim();
+          const formatted: Transaction[] = new Array(data.transactions.length);
+          const nowFallback = Date.now();
+
+          for (let idx = 0; idx < data.transactions.length; idx++) {
+            const t = data.transactions[idx];
+            let rawId = String(t.id || `tx_${idx}_${nowFallback}`).trim();
             if (seenTxIds.has(rawId)) {
               rawId = `${rawId}_row${t.rowNumber || t.row || idx}`;
             }
@@ -2031,20 +2091,38 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             }
             const rawTypeStr = String(t.type || '').toLowerCase();
             const isIncome = rawTypeStr.includes('inc') || rawTypeStr.includes('আয়') || rawTypeStr.includes('আয়');
+            const isExp = rawTypeStr.includes('exp') || rawTypeStr.includes('খরচ') || rawTypeStr === 'expense';
             const rawNote = t.note ?? t.Note ?? t.notes ?? t.Notes ?? t.description ?? t.Description ?? t['নোট'] ?? '';
-            const rawCat = t.category ?? t.Category ?? t['ক্যাটাগরি'] ?? '';
+            const rawCat = String(t.category ?? t.Category ?? t['ক্যাটাগরি'] ?? '').trim();
             const cleanVal = Number(String(t.value ?? 0).replace(/,/g, '')) || 0;
-            return {
+
+            if (rawCat) {
+              const catLower = rawCat.toLowerCase();
+              if (!dynamicCatTypeFromTx.has(catLower)) {
+                if (isIncome) {
+                  dynamicCatTypeFromTx.set(catLower, 'Income');
+                } else if (isExp) {
+                  dynamicCatTypeFromTx.set(catLower, 'Expense');
+                }
+              }
+              if (isExp) {
+                aggregatedExpFromTx.push(rawCat);
+              } else {
+                aggregatedIncFromTx.push(rawCat);
+              }
+            }
+
+            formatted[idx] = {
               id: rawId,
               rowNumber: t.rowNumber || t.row || t.rowIndex,
               datetime: formatCleanDateTime(t.datetime, 'en') || t.datetime || '',
               type: isIncome ? 'Income' : 'Expense',
-              category: String(rawCat).trim(),
+              category: rawCat,
               date: normalizeDate(t.date),
               value: Math.abs(cleanVal),
               note: String(rawNote).trim()
             };
-          });
+          }
 
           const preservedPending: Transaction[] = [];
           pendingInsertMapRef.current.forEach((pendingTx, id) => {
@@ -2071,11 +2149,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             }
           });
 
-          saveTransactionsLocally(preservedPending.length > 0 ? [...preservedPending, ...formatted] : formatted);
+          finalTransactions = preservedPending.length > 0 ? [...preservedPending, ...formatted] : formatted;
+          setTransactions(finalTransactions);
         }
-        
+
+        let cloudTasksToPersist: CostTask[] = [];
         if (Array.isArray(data.tasks)) {
-          const cloudTasks: CostTask[] = data.tasks.map((t: any, idx: number) => {
+          cloudTasksToPersist = data.tasks.map((t: any, idx: number) => {
             const titleVal = String(
               t.title || t.Title || t.task || t.Task || t.name || t.Name ||
               t['Task Name'] || t['Task Title'] || t.description || t.Details || t['টাস্ক'] || t['নাম'] || ''
@@ -2083,14 +2163,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
             const dueDateRaw = t.dueDate || t['Due Date'] || t['Target Date'] || t.date || t.Date || t['তারিখ'] || normalizeDate(new Date());
             const dueTimeRaw = t.dueTime || t['Due Time'] || t.time || t.Time || t['সময়'] || '09:00';
-
             const amountVal = Number(t.amount || t.Amount || t.cost || t.Cost || t.expense || t.Expense || t['পরিমাণ'] || t['খরচ'] || 0);
-
             const categoryVal = String(t.category || t.Category || t['ক্যাটাগরি'] || 'General');
             const notesVal = String(t.notes || t.Notes || t.note || t.Note || t['নোট'] || '');
             const prioRaw = String(t.priority || t.Priority || t['গুরুত্ব'] || 'medium').toLowerCase();
             const priorityVal = prioRaw.includes('high') ? 'high' : prioRaw.includes('low') ? 'low' : 'medium';
-
             const statusRaw = String(t.status || t.Status || t.state || t.State || t.action || t['স্ট্যাটাস'] || 'pending').toLowerCase().trim();
             const isCompleted = statusRaw.includes('complete') || statusRaw.includes('paid') || statusRaw.includes('done') || statusRaw.includes('পরিশোধ') || statusRaw.includes('সম্পন্ন');
             const statusVal: 'pending' | 'completed' = isCompleted ? 'completed' : 'pending';
@@ -2112,20 +2189,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             };
           }).filter((t: CostTask) => Boolean(t.title));
 
-          if (Array.isArray(data.tasks)) {
-            setTasks(cloudTasks);
-            try {
-              localStorage.setItem(`app_tasks_${tabToSync}`, JSON.stringify(cloudTasks));
-            } catch {}
-          }
+          setTasks(cloudTasksToPersist);
         } else {
           setTasks([]);
-          try {
-            localStorage.setItem(`app_tasks_${tabToSync}`, JSON.stringify([]));
-          } catch {}
         }
-        
+
         const rawMappings = data.monthMappings || data.mappings;
+        let normalizedMappings: MonthMapping[] = [];
+        let defaultMonthLabelToPersist: string | null = null;
         if (Array.isArray(rawMappings)) {
           const mapDeduplicated = new Map<string, MonthMapping>();
           rawMappings.forEach((m: any, idx: number) => {
@@ -2159,298 +2230,326 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             }
           });
 
-          const normalized = Array.from(mapDeduplicated.values());
-
-          setMonthMappings(normalized);
-          localStorage.setItem(`app_month_mappings_${tabToSync}`, JSON.stringify(normalized));
+          normalizedMappings = Array.from(mapDeduplicated.values());
+          setMonthMappings(normalizedMappings);
 
           // Auto-sync default month if designated in sheet
-          const defMap = normalized.find(x => x.isDefault);
+          const defMap = normalizedMappings.find(x => x.isDefault);
           if (defMap) {
             setSelectedMonth(defMap.label);
-            localStorage.setItem(`app_default_selected_month_${tabToSync}`, defMap.label);
+            defaultMonthLabelToPersist = defMap.label;
           } else if (data.defaultMonth || data.default_month) {
             const sheetDefMonth = cleanMappingLabel(data.defaultMonth || data.default_month);
             if (sheetDefMonth) {
               setSelectedMonth(sheetDefMonth);
-              localStorage.setItem(`app_default_selected_month_${tabToSync}`, sheetDefMonth);
+              defaultMonthLabelToPersist = sheetDefMonth;
             }
           }
         } else {
           setMonthMappings([]);
-          try {
-            localStorage.setItem(`app_month_mappings_${tabToSync}`, JSON.stringify([]));
-          } catch {}
         }
 
-        if (data.categoryBudgets && typeof data.categoryBudgets === 'object') {
-          try {
-            const prefix = `app_category_budgets_${tabToSync}_`;
-            Object.keys(localStorage).forEach(k => {
-              if (k.startsWith(prefix)) localStorage.removeItem(k);
-            });
-          } catch {}
-          Object.keys(data.categoryBudgets).forEach(mKey => {
-            try {
-              localStorage.setItem(`app_category_budgets_${tabToSync}_${mKey}`, JSON.stringify(data.categoryBudgets[mKey]));
-              const cleanKey = cleanMappingLabel(mKey);
-              if (cleanKey && cleanKey !== mKey) {
-                localStorage.setItem(`app_category_budgets_${tabToSync}_${cleanKey}`, JSON.stringify(data.categoryBudgets[mKey]));
-              }
-            } catch {}
-          });
-          setBudgetVersion(v => v + 1);
+        // Stop sync indicator immediately so UI feels snappy (<5s)
+        setLastSyncDate(new Date());
+        if (!isSilent) {
+          setIsSyncing(false);
+          showToast(lang === 'en' ? 'Synced successfully!' : 'সফলভাবে সিঙ্ক হয়েছে!', 'success');
         }
 
-        if (data.upcoming3Month && typeof data.upcoming3Month === 'object' && Array.isArray(data.upcoming3Month.categories)) {
-          try {
-            localStorage.setItem(`app_upcoming_3m_plan_v2_${tabToSync}`, JSON.stringify(data.upcoming3Month));
-          } catch {}
-          setUpcoming3MonthRemotePlan(data.upcoming3Month as Upcoming3MonthPlan);
-          setUpcoming3MonthVersion(v => v + 1);
-        } else if (data.upcoming3Month === null) {
-          try {
-            localStorage.removeItem(`app_upcoming_3m_plan_v2_${tabToSync}`);
-          } catch {}
-          setUpcoming3MonthRemotePlan(null);
-          setUpcoming3MonthVersion(v => v + 1);
-        }
-
-        if (Array.isArray(data.bouGift)) {
-          try {
-            localStorage.setItem(`app_bou_gift_v1_${tabToSync}`, JSON.stringify(data.bouGift));
-          } catch {}
-          setBouGiftRemote(data.bouGift as BouGiftEntry[]);
-          setBouGiftVersion(v => v + 1);
-        }
-
-        if (data.pocketAudit && typeof data.pocketAudit === 'object') {
-          try {
-            localStorage.setItem(`app_pocket_audit_map_${tabToSync}`, JSON.stringify(data.pocketAudit));
-          } catch {}
-          setPocketAuditMap(data.pocketAudit as Record<string, PocketAuditMetrics>);
-          setPocketAuditVersion(v => v + 1);
-        }
-
-
-
-        // Load categories from Google Sheet; non-super-admin accounts fall back to default categories if sheet range is empty
+        // PHASE 2: Defer secondary calculations, category processing, budgets/plans, localStorage writes & user sync
+        const syncedTxCount = Array.isArray(data.transactions) ? data.transactions.length : transactionsLengthRef.current;
         const activeUser = currentUserRef.current;
-        const isSuperTab = tabToSync.trim().toLowerCase() === 'abujar287' || activeUser?.role === 'super_admin';
-        const isTabReadOnly = Boolean(activeUser?.isReadOnly || activeUser?.role === 'super_admin_2');
+        const txToPersist = finalTransactions;
 
-        const aggregatedExpFromSheet: string[] = [];
-        const aggregatedIncFromSheet: string[] = [];
-        const aggregatedExpFromTx: string[] = [];
-        const aggregatedIncFromTx: string[] = [];
+        window.setTimeout(() => {
+          if (mySeq !== syncSeqRef.current) return;
 
-        // Build dynamic category type map based on transactions present in sheet
-        const dynamicCatTypeFromTx = new Map<string, 'Income' | 'Expense'>();
-        if (Array.isArray(data.transactions)) {
-          data.transactions.forEach((tx: any) => {
-            const rawCat = String(tx.category || '').trim();
-            const cat = rawCat.toLowerCase();
-            const rawT = String(tx.type || '').toLowerCase();
-            const isIncTx = rawT.includes('inc') || rawT.includes('আয়') || rawT === 'income';
-            const isExpTx = rawT.includes('exp') || rawT.includes('খরচ') || rawT === 'expense';
-            if (cat && !dynamicCatTypeFromTx.has(cat)) {
-              if (isIncTx) {
-                dynamicCatTypeFromTx.set(cat, 'Income');
-              } else if (isExpTx) {
-                dynamicCatTypeFromTx.set(cat, 'Expense');
-              }
-            }
-            if (rawCat) {
-              if (isExpTx) {
-                aggregatedExpFromTx.push(rawCat);
-              } else if (isIncTx) {
-                aggregatedIncFromTx.push(rawCat);
-              } else {
-                aggregatedIncFromTx.push(rawCat);
-              }
-            }
-          });
-        }
+          // Persist core datasets asynchronously off the sync critical path
+          if (txToPersist) {
+            try {
+              localStorage.setItem(`app_transactions_${tabToSync}`, JSON.stringify(txToPersist));
+            } catch {}
+            const targetLower = tabToSync.toLowerCase();
+            setUsers(prevUsers => {
+              let changed = false;
+              const next = prevUsers.map(u => {
+                const uTab = (u.sheetTab || u.username || '').toLowerCase();
+                if (uTab === targetLower && u.recordCount !== txToPersist.length) {
+                  changed = true;
+                  return { ...u, recordCount: txToPersist.length };
+                }
+                return u;
+              });
+              return changed ? next : prevUsers;
+            });
+          }
 
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
-          data.categories.forEach((c: any) => {
-            if (typeof c === 'string' && c.trim()) {
-              const str = c.trim();
-              const lower = str.toLowerCase();
-              const txType = dynamicCatTypeFromTx.get(lower);
-              if (txType === 'Income' || lower.includes('income') || lower.includes('আয়')) {
-                aggregatedIncFromSheet.push(str);
-              } else {
-                aggregatedExpFromSheet.push(str);
-              }
-            } else if (typeof c === 'object' && c !== null) {
-              const catName = String(c.category || c.Category || c.name || c.Name || c.cName || '').trim();
-              const rawType = String(c.type || c.Type || c.cType || '').toLowerCase().trim();
+          try {
+            localStorage.setItem(`app_tasks_${tabToSync}`, JSON.stringify(cloudTasksToPersist));
+          } catch {}
+          try {
+            localStorage.setItem(`app_month_mappings_${tabToSync}`, JSON.stringify(normalizedMappings));
+          } catch {}
+          if (defaultMonthLabelToPersist) {
+            try {
+              localStorage.setItem(`app_default_selected_month_${tabToSync}`, defaultMonthLabelToPersist);
+            } catch {}
+          }
 
-              if (catName) {
-                if (rawType.includes('inc') || rawType.includes('আয়') || rawType === 'income') {
-                  aggregatedIncFromSheet.push(catName);
-                } else if (rawType.includes('exp') || rawType.includes('খরচ') || rawType === 'expense') {
-                  aggregatedExpFromSheet.push(catName);
-                } else {
-                  const txType = dynamicCatTypeFromTx.get(catName.toLowerCase());
-                  if (txType === 'Income') {
-                    aggregatedIncFromSheet.push(catName);
-                  } else {
-                    aggregatedExpFromSheet.push(catName);
+          React.startTransition(() => {
+            if (data.categoryBudgets && typeof data.categoryBudgets === 'object') {
+              try {
+                const prefix = `app_category_budgets_${tabToSync}_`;
+                Object.keys(localStorage).forEach(k => {
+                  if (k.startsWith(prefix)) localStorage.removeItem(k);
+                });
+              } catch {}
+              Object.keys(data.categoryBudgets).forEach(mKey => {
+                try {
+                  localStorage.setItem(`app_category_budgets_${tabToSync}_${mKey}`, JSON.stringify(data.categoryBudgets[mKey]));
+                  const cleanKey = cleanMappingLabel(mKey);
+                  if (cleanKey && cleanKey !== mKey) {
+                    localStorage.setItem(`app_category_budgets_${tabToSync}_${cleanKey}`, JSON.stringify(data.categoryBudgets[mKey]));
                   }
+                } catch {}
+              });
+              setBudgetVersion(v => v + 1);
+            }
+
+            if (data.upcoming3Month && typeof data.upcoming3Month === 'object' && Array.isArray(data.upcoming3Month.categories)) {
+              try {
+                localStorage.setItem(`app_upcoming_3m_plan_v2_${tabToSync}`, JSON.stringify(data.upcoming3Month));
+              } catch {}
+              setUpcoming3MonthRemotePlan(data.upcoming3Month as Upcoming3MonthPlan);
+              setUpcoming3MonthVersion(v => v + 1);
+            } else if (data.upcoming3Month === null) {
+              try {
+                localStorage.removeItem(`app_upcoming_3m_plan_v2_${tabToSync}`);
+              } catch {}
+              setUpcoming3MonthRemotePlan(null);
+              setUpcoming3MonthVersion(v => v + 1);
+            }
+
+            if (Array.isArray(data.bouGift)) {
+              try {
+                localStorage.setItem(`app_bou_gift_v1_${tabToSync}`, JSON.stringify(data.bouGift));
+              } catch {}
+              setBouGiftRemote(data.bouGift as BouGiftEntry[]);
+              setBouGiftVersion(v => v + 1);
+            }
+
+            if (data.pocketAudit && typeof data.pocketAudit === 'object') {
+              try {
+                localStorage.setItem(`app_pocket_audit_map_${tabToSync}`, JSON.stringify(data.pocketAudit));
+              } catch {}
+              setPocketAuditMap(data.pocketAudit as Record<string, PocketAuditMetrics>);
+              setPocketAuditVersion(v => v + 1);
+            }
+
+            // Load categories from Google Sheet; non-super-admin accounts fall back to default categories if sheet range is empty
+            const isSuperTab = tabToSync.trim().toLowerCase() === 'abujar287' || activeUser?.role === 'super_admin';
+            const isTabReadOnly = Boolean(activeUser?.isReadOnly || activeUser?.role === 'super_admin_2');
+
+            const aggregatedExpFromSheet: string[] = [];
+            const aggregatedIncFromSheet: string[] = [];
+
+            if (Array.isArray(data.categories) && data.categories.length > 0) {
+              data.categories.forEach((c: any) => {
+                if (typeof c === 'string' && c.trim()) {
+                  const str = c.trim();
+                  const lower = str.toLowerCase();
+                  const txType = dynamicCatTypeFromTx.get(lower);
+                  if (txType === 'Income' || lower.includes('income') || lower.includes('আয়')) {
+                    aggregatedIncFromSheet.push(str);
+                  } else {
+                    aggregatedExpFromSheet.push(str);
+                  }
+                } else if (typeof c === 'object' && c !== null) {
+                  const catName = String(c.category || c.Category || c.name || c.Name || c.cName || '').trim();
+                  const rawType = String(c.type || c.Type || c.cType || '').toLowerCase().trim();
+
+                  if (catName) {
+                    if (rawType.includes('inc') || rawType.includes('আয়') || rawType === 'income') {
+                      aggregatedIncFromSheet.push(catName);
+                    } else if (rawType.includes('exp') || rawType.includes('খরচ') || rawType === 'expense') {
+                      aggregatedExpFromSheet.push(catName);
+                    } else {
+                      const txType = dynamicCatTypeFromTx.get(catName.toLowerCase());
+                      if (txType === 'Income') {
+                        aggregatedIncFromSheet.push(catName);
+                      } else {
+                        aggregatedExpFromSheet.push(catName);
+                      }
+                    }
+                  }
+                }
+              });
+            }
+
+            let aggregatedExp: string[];
+            let aggregatedInc: string[];
+            let needExpDefaults = false;
+            let needIncDefaults = false;
+
+            if (isSuperTab) {
+              if (aggregatedExpFromSheet.length === 0 && aggregatedIncFromSheet.length === 0) {
+                aggregatedExp = aggregatedExpFromTx;
+                aggregatedInc = aggregatedIncFromTx;
+              } else {
+                aggregatedExp = aggregatedExpFromSheet;
+                aggregatedInc = aggregatedIncFromSheet;
+              }
+            } else {
+              needExpDefaults = aggregatedExpFromSheet.length === 0;
+              needIncDefaults = aggregatedIncFromSheet.length === 0;
+              aggregatedExp = needExpDefaults
+                ? [...DEFAULT_EXPENSE_CATEGORIES, ...aggregatedExpFromTx]
+                : aggregatedExpFromSheet;
+              aggregatedInc = needIncDefaults
+                ? [...DEFAULT_INCOME_CATEGORIES, ...aggregatedIncFromTx]
+                : aggregatedIncFromSheet;
+            }
+
+            const finalExpList = applySavedCategoryOrder(
+              deduplicateCategories(aggregatedExp),
+              tabToSync,
+              'Expense'
+            );
+
+            const finalIncList = applySavedCategoryOrder(
+              deduplicateCategories(aggregatedInc),
+              tabToSync,
+              'Income'
+            );
+
+            setExpenseCategories(finalExpList);
+            try {
+              localStorage.setItem(`app_expense_categories_${tabToSync}`, JSON.stringify(finalExpList));
+            } catch {}
+
+            setIncomeCategories(finalIncList);
+            try {
+              localStorage.setItem(`app_income_categories_${tabToSync}`, JSON.stringify(finalIncList));
+            } catch {}
+
+            if ((needExpDefaults || needIncDefaults) && !isSuperTab && !isTabReadOnly) {
+              const catsToSeed = [
+                ...(needIncDefaults ? finalIncList.map(category => ({ type: 'Income', category })) : []),
+                ...(needExpDefaults ? finalExpList.map(category => ({ type: 'Expense', category })) : [])
+              ];
+              if (catsToSeed.length > 0) {
+                const seedPayload = {
+                  action: 'savecategories',
+                  sheetTab: tabToSync,
+                  categories: catsToSeed,
+                  replace: false
+                };
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                  addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
+                } else {
+                  fetchSheetApi('/api/sheet-proxy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(seedPayload)
+                  })
+                    .then(res => {
+                      if (!res.ok) throw new Error('Default categories sync failed');
+                    })
+                    .catch(() => {
+                      addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
+                    });
                 }
               }
             }
           });
-        }
 
-        let aggregatedExp: string[];
-        let aggregatedInc: string[];
-        let needExpDefaults = false;
-        let needIncDefaults = false;
-
-        if (isSuperTab) {
-          // Super Admin keeps 100% dynamic Sheet-only categories
-          if (aggregatedExpFromSheet.length === 0 && aggregatedIncFromSheet.length === 0) {
-            aggregatedExp = aggregatedExpFromTx;
-            aggregatedInc = aggregatedIncFromTx;
-          } else {
-            aggregatedExp = aggregatedExpFromSheet;
-            aggregatedInc = aggregatedIncFromSheet;
-          }
-        } else {
-          needExpDefaults = aggregatedExpFromSheet.length === 0;
-          needIncDefaults = aggregatedIncFromSheet.length === 0;
-          aggregatedExp = needExpDefaults
-            ? [...DEFAULT_EXPENSE_CATEGORIES, ...aggregatedExpFromTx]
-            : aggregatedExpFromSheet;
-          aggregatedInc = needIncDefaults
-            ? [...DEFAULT_INCOME_CATEGORIES, ...aggregatedIncFromTx]
-            : aggregatedIncFromSheet;
-        }
-
-        const finalExpList = applySavedCategoryOrder(
-          deduplicateCategories(aggregatedExp),
-          tabToSync,
-          'Expense'
-        );
-
-        const finalIncList = applySavedCategoryOrder(
-          deduplicateCategories(aggregatedInc),
-          tabToSync,
-          'Income'
-        );
-
-        setExpenseCategories(finalExpList);
-        try {
-          localStorage.setItem(`app_expense_categories_${tabToSync}`, JSON.stringify(finalExpList));
-        } catch {}
-
-        setIncomeCategories(finalIncList);
-        try {
-          localStorage.setItem(`app_income_categories_${tabToSync}`, JSON.stringify(finalIncList));
-        } catch {}
-
-        if ((needExpDefaults || needIncDefaults) && !isSuperTab && !isTabReadOnly) {
-          const catsToSeed = [
-            ...(needIncDefaults ? finalIncList.map(category => ({ type: 'Income', category })) : []),
-            ...(needExpDefaults ? finalExpList.map(category => ({ type: 'Expense', category })) : [])
-          ];
-          if (catsToSeed.length > 0) {
-            const seedPayload = {
-              action: 'savecategories',
-              sheetTab: tabToSync,
-              categories: catsToSeed,
-              replace: false
-            };
-            if (typeof navigator !== 'undefined' && !navigator.onLine) {
-              addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
-            } else {
-              fetchSheetApi('/api/sheet-proxy', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(seedPayload)
-              })
-                .then(res => {
-                  if (!res.ok) throw new Error('Default categories sync failed');
-                })
-                .catch(() => {
-                  addToOfflineQueue({ action: 'savecategories', sheetTab: tabToSync, payload: seedPayload });
-                });
+          const applySyncedUsers = (rawUsersList: any[]) => {
+            const prevSnapshot = usersRef.current;
+            const pendingDeleteUsernames = getDeletedUsernamesSet();
+            const mappedUsers = rawUsersList
+              .map((rawU: any) =>
+                mapUserFromSheet(rawU, prevSnapshot, tabToSync, syncedTxCount)
+              )
+              .filter((u: AppUser) => !pendingDeleteUsernames.has(u.username.trim().toLowerCase()));
+            if (!mappedUsers.some((u: AppUser) => u.username.toLowerCase() === 'abujar287')) {
+              const superAdminRecordCount = typeof syncedTxCount === 'number' && tabToSync === 'abujar287' ? syncedTxCount : (DEFAULT_SUPERADMIN_USER.recordCount || 0);
+              mappedUsers.unshift({ ...DEFAULT_SUPERADMIN_USER, recordCount: superAdminRecordCount });
             }
-          }
-        }
-        const syncedTxCount = Array.isArray(data.transactions) ? data.transactions.length : transactionsLengthRef.current;
-        const applySyncedUsers = (rawUsersList: any[]) => {
-          const prevSnapshot = usersRef.current;
-          const pendingDeleteUsernames = getDeletedUsernamesSet();
-          const mappedUsers = rawUsersList
-            .map((rawU: any) =>
-              mapUserFromSheet(rawU, prevSnapshot, tabToSync, syncedTxCount)
-            )
-            .filter((u: AppUser) => !pendingDeleteUsernames.has(u.username.trim().toLowerCase()));
-          if (!mappedUsers.some((u: AppUser) => u.username.toLowerCase() === 'abujar287')) {
-            const superAdminRecordCount = typeof syncedTxCount === 'number' && tabToSync === 'abujar287' ? syncedTxCount : (DEFAULT_SUPERADMIN_USER.recordCount || 0);
-            mappedUsers.unshift({ ...DEFAULT_SUPERADMIN_USER, recordCount: superAdminRecordCount });
-          }
-          setUsers(mappedUsers);
-          try {
-            localStorage.setItem('app_registered_users_v2', JSON.stringify(mappedUsers));
-          } catch {}
+            setUsers(mappedUsers);
+            try {
+              localStorage.setItem('app_registered_users_v2', JSON.stringify(mappedUsers));
+            } catch {}
 
-          if (mappedUsers.length > 0) {
-            refreshMissingUserRecordCounts(mappedUsers, tabToSync, syncedTxCount, false);
-          }
-
-          if (activeUser && activeUser.username) {
-            const myLower = activeUser.username.toLowerCase();
-            const updatedMe = mappedUsers.find((u: AppUser) =>
-              u.username && u.username.toLowerCase() === myLower
-            );
-            if (updatedMe) {
-              setCurrentUser(updatedMe);
-              localStorage.setItem('active_user_v2', JSON.stringify(updatedMe));
+            if (mappedUsers.length > 0) {
+              window.setTimeout(() => {
+                refreshMissingUserRecordCounts(mappedUsers, tabToSync, syncedTxCount, false);
+              }, 3000);
             }
-          }
-        };
 
-        if (Array.isArray(data.users) && data.users.length > 0) {
-          applySyncedUsers(data.users);
-        } else {
-          fetchSheetApi('/api/sheet-proxy?action=getusers&fast=1', undefined, 8000)
-            .then(async uRes => {
-              if (!uRes.ok) return;
-              const uText = await uRes.text();
-              let uData: any = null;
-              try { uData = JSON.parse(uText); } catch {}
-              if (uData && Array.isArray(uData.users) && uData.users.length > 0) {
-                applySyncedUsers(uData.users);
+            if (activeUser && activeUser.username) {
+              const myLower = activeUser.username.toLowerCase();
+              const updatedMe = mappedUsers.find((u: AppUser) =>
+                u.username && u.username.toLowerCase() === myLower
+              );
+              if (updatedMe) {
+                setCurrentUser(updatedMe);
+                localStorage.setItem('active_user_v2', JSON.stringify(updatedMe));
               }
-            })
-            .catch(() => {});
-        }
+            }
+          };
 
-        setLastSyncDate(new Date());
-        showToast(lang === 'en' ? 'Synced successfully!' : 'সফলভাবে সিঙ্ক হয়েছে!', 'success');
+          if (Array.isArray(data.users) && data.users.length > 0) {
+            applySyncedUsers(data.users);
+          } else {
+            fetchSheetApi('/api/sheet-proxy?action=getusers&fast=1', undefined, 8000)
+              .then(async uRes => {
+                if (!uRes.ok) return;
+                const uText = await uRes.text();
+                let uData: any = null;
+                try { uData = JSON.parse(uText); } catch {}
+                if (uData && Array.isArray(uData.users) && uData.users.length > 0) {
+                  applySyncedUsers(uData.users);
+                }
+              })
+              .catch(() => {});
+          }
+        }, 0);
+
+        // If server served stale SWR cache, silently pull fresh data once its background refresh finishes
+        if (!isSilent && proxyCacheStatus === 'STALE') {
+          bgRefreshTimerRef.current = window.setTimeout(() => {
+            bgRefreshTimerRef.current = null;
+            if (mySeq === syncSeqRef.current) {
+              handleManualSyncRef.current(tabToSync, true);
+            }
+          }, 9500);
+        }
       } else if (appsScriptErrorMsg) {
-        showToast(
-          lang === 'en'
-            ? `Google Sheet Apps Script error (${appsScriptErrorMsg}). Redeploy Apps Script from Settings.`
-            : `গুগল শিট স্ক্রিপ্ট এরর (${appsScriptErrorMsg})। Settings থেকে Apps Script আপডেট করুন।`,
-          'error'
-        );
+        if (!isSilent) {
+          showToast(
+            lang === 'en'
+              ? `Google Sheet Apps Script error (${appsScriptErrorMsg}). Redeploy Apps Script from Settings.`
+              : `গুগল শিট স্ক্রিপ্ট এরর (${appsScriptErrorMsg})। Settings থেকে Apps Script আপডেট করুন।`,
+            'error'
+          );
+        }
       } else {
         setLastSyncDate(new Date());
-        showToast(lang === 'en' ? 'Synced with local device cache' : 'ডিভাইস ডাটা দিয়ে সিঙ্ক সম্পন্ন', 'info');
+        if (!isSilent) {
+          showToast(lang === 'en' ? 'Synced with local device cache' : 'ডিভাইস ডাটা দিয়ে সিঙ্ক সম্পন্ন', 'info');
+        }
       }
     } catch (err) {
       console.error('Sync Error:', err);
-      showToast(lang === 'en' ? 'Sync failed' : 'সিঙ্ক করা সম্ভব হয়নি', 'error');
+      if (!isSilent) {
+        showToast(lang === 'en' ? 'Sync failed' : 'সিঙ্ক করা সম্ভব হয়নি', 'error');
+      }
     } finally {
-      setIsSyncing(false);
+      if (!isSilent) {
+        setIsSyncing(false);
+      }
     }
-  }, [currentTab, lang, mapUserFromSheet, refreshMissingUserRecordCounts, saveTransactionsLocally, showToast]);
+  }, [currentTab, lang, mapUserFromSheet, refreshMissingUserRecordCounts, showToast]);
 
   const handleManualSyncRef = useRef(handleManualSync);
   useEffect(() => {
@@ -2651,16 +2750,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           return allowedTabs.includes(id);
         });
         const curIdx = footerTabs.indexOf(activeTab);
-        if (curIdx !== -1) {
-          const targetId =
-            dx < 0 && curIdx < footerTabs.length - 1
-              ? footerTabs[curIdx + 1]
-              : dx > 0 && curIdx > 0
-                ? footerTabs[curIdx - 1]
-                : null;
-          if (targetId) {
-            handleSelectFooterTab(targetId);
-          }
+        if (curIdx !== -1 && footerTabs.length > 1) {
+          const isNext = dx < 0;
+          const nextIdx = isNext
+            ? (curIdx + 1) % footerTabs.length
+            : (curIdx - 1 + footerTabs.length) % footerTabs.length;
+          handleSelectFooterTab(footerTabs[nextIdx], isNext ? 1 : -1);
         }
       }
     }
@@ -2842,6 +2937,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const handleUpdateTransaction = async (updatedTx: Transaction) => {
+    if (updatedTx.isAutoArrear) return;
     const updatedList = transactions.map(t => (t.id === updatedTx.id ? updatedTx : t));
     saveTransactionsLocally(updatedList);
 
@@ -2868,7 +2964,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const handleConfirmDelete = async (txToDelete: Transaction) => {
-    if (isReadOnly) return;
+    if (isReadOnly || txToDelete.isAutoArrear) return;
     saveTransactionsLocally(transactions.filter(t => t.id !== txToDelete.id));
     playSound('delete');
     setIsDeleting(false);
@@ -3629,11 +3725,51 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, []);
 
   const handleOpenCategoryManager = useCallback(() => {
-    setShowCategoryManager(true);
-  }, []);
+    setCatModalType(entryType);
+    setShowAddCatModal(true);
+  }, [entryType]);
 
   const handleAddMonthMapping = useCallback((m: MonthMapping) => {
-    saveMonthMappings([...monthMappings, m]);
+    const cleanNewLabel = cleanMappingLabel(m.label) || m.label.trim();
+    const normalizedNew: MonthMapping = {
+      ...m,
+      label: cleanNewLabel,
+      startDate: normalizeDate(m.startDate),
+      endDate: normalizeDate(m.endDate)
+    };
+
+    // Replace existing entry by id (handles label renames) or append
+    const withoutOld = monthMappings.filter(
+      x => x.id !== normalizedNew.id && cleanMappingLabel(x.label).toLowerCase() !== cleanNewLabel.toLowerCase()
+    );
+    const merged: MonthMapping[] = [...withoutOld, normalizedNew];
+
+    // Auto-chain subsequent month mappings: next start = prev end + 1 day (30-day cycle)
+    const indexed = merged
+      .map(item => ({ item: { ...item }, idx: getMappingMonthIndex(item) }))
+      .filter((entry): entry is { item: MonthMapping; idx: number } => entry.idx !== null)
+      .sort((a, b) => a.idx - b.idx);
+
+    const savedPos = indexed.findIndex(entry => entry.item.id === normalizedNew.id);
+    if (savedPos !== -1) {
+      for (let i = savedPos; i < indexed.length - 1; i++) {
+        const curr = indexed[i];
+        const next = indexed[i + 1];
+        if (next.idx !== curr.idx + 1) break;
+        const expectedNextStart = addDaysIso(curr.item.endDate, 1);
+        if (next.item.startDate !== expectedNextStart) {
+          next.item.startDate = expectedNextStart;
+          next.item.endDate = addDaysIso(expectedNextStart, 29);
+        } else {
+          break;
+        }
+      }
+      const updatedById = new Map(indexed.map(e => [e.item.id, e.item]));
+      saveMonthMappings(merged.map(item => updatedById.get(item.id) || item));
+      return;
+    }
+
+    saveMonthMappings(merged);
   }, [monthMappings, saveMonthMappings]);
 
   const handleDeleteMonthMapping = useCallback((id: string) => {
@@ -3825,6 +3961,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           dueTodayTask={dueTodayTask}
           onPayTask={handleConvertTaskToExpense}
           onProfileClick={handleOpenProfileModal}
+          onOpenScript={isSuperAdmin ? () => setShowAppsScriptModal(true) : undefined}
+          onCheckForUpdates={handleManualCheckUpdates}
+          isCheckingUpdates={isCheckingUpdates}
           onLogout={handleLogout}
           notifications={headerNotifications}
           onNotificationAction={handleNotificationAction}
@@ -3885,7 +4024,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             >
               {activeTab === 'summary' && (
                 <SummaryTab
-                  transactions={transactions}
+                  transactions={effectiveTransactions}
                   selectedMonth={selectedMonth}
                   setSelectedMonth={setSelectedMonth}
                   globalFilterMode={globalFilterMode}
@@ -3906,7 +4045,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
               {activeTab === 'monthly_summary' && (
                 <MonthlySummaryTab
-                  transactions={transactions}
+                  transactions={effectiveTransactions}
                   monthMappings={monthMappings}
                   onSelectMonth={handleSelectMonthFromSummary}
                   onExportZip={handleOpenExportModal}
@@ -3942,7 +4081,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
               {activeTab === 'lifetime_details' && (
                 <DetailsTab
-                  transactions={transactions} currentUser={currentUser}
+                  transactions={effectiveTransactions} currentUser={currentUser}
                   onEdit={setEditingTx} onDelete={setDeletingTx}
                   isReadOnly={isReadOnly} isLifetime lang={lang} t={t}
                 />
@@ -3978,7 +4117,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 <Upcoming3MonthTab
                   expenseCategories={expenseCategories}
                   monthMappings={monthMappings}
-                  transactions={transactions}
+                  transactions={effectiveTransactions}
                   selectedMonth={selectedMonth}
                   currentTab={currentTab}
                   remotePlan={upcoming3MonthRemotePlan}
@@ -3994,7 +4133,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
 
 
-              {activeTab === 'users' && (
+              {activeTab === 'users' && isSuperAdmin && (
                 <UsersTab
                   currentUser={currentUser}
                   users={users}
@@ -4031,7 +4170,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               {activeTab === 'pocket_audit' && (
                 <PocketAuditTab
                   currentUser={currentUser}
-                  transactions={transactions}
+                  transactions={effectiveTransactions}
                   selectedMonth={selectedMonth}
                   monthMappings={monthMappings}
                   lang={lang}
@@ -4133,7 +4272,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       </div>
 
       {/* MODALS */}
-      <DayDetailsModal dateStr={selectedDateModal} transactions={transactions} onClose={() => setSelectedDateModal(null)} onEdit={setEditingTx} onDelete={setDeletingTx} lang={lang} t={t} />
+      <DayDetailsModal dateStr={selectedDateModal} transactions={effectiveTransactions} onClose={() => setSelectedDateModal(null)} onEdit={setEditingTx} onDelete={setDeletingTx} isReadOnly={isReadOnly} lang={lang} t={t} />
       <EditTransactionModal tx={editingTx} onClose={() => setEditingTx(null)} onSave={handleUpdateTransaction} expenseCategories={expenseCategories} incomeCategories={incomeCategories} lang={lang} t={t} />
       <DeleteConfirmModal tx={deletingTx} onClose={() => setDeletingTx(null)} onConfirm={handleConfirmDelete} isDeleting={isDeleting} lang={lang} t={t} />
       <CreateUserModal isOpen={showCreateUserModal} onClose={() => setShowCreateUserModal(false)} onCreate={handleCreateUser} lang={lang} t={t} />
@@ -4145,6 +4284,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       <EditProfileModal user={editingUser} isOpen={editingUser !== null} onClose={() => setEditingUser(null)} onSave={handleSaveProfile} isAdmin={isSuperAdmin || currentUser?.role === 'admin'} lang={lang} t={t} />
       <ExitConfirmModal isOpen={showExitModal} onClose={handleCloseExitModal} onConfirm={handleConfirmExit} lang={lang} t={t} />
       <UserProfileModal user={currentUser} isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} lang={lang} t={t} onLogout={handleLogout} />
+      {isSuperAdmin && (
+        <AppsScriptModal
+          isOpen={showAppsScriptModal}
+          onClose={() => setShowAppsScriptModal(false)}
+          lang={lang}
+          t={t}
+        />
+      )}
       <AppUpdateModal 
         isOpen={showUpdateModal} 
         onClose={() => {

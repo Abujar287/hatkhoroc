@@ -3,13 +3,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users,
   Menu,
+  Calendar,
   CalendarRange,
   CalendarClock,
   Sliders,
   History,
   Check,
   LogOut,
-  Settings
+  FileSpreadsheet,
+  RefreshCw
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
 import { findMonthMapping, getMonthKeyFromLabel, formatMonth2DigitYear } from '../utils/dateUtils';
@@ -31,6 +33,9 @@ interface HeaderProps {
   dueTodayTask?: CostTask | null;
   onPayTask?: (task: CostTask) => void;
   onProfileClick?: () => void;
+  onOpenScript?: () => void;
+  onCheckForUpdates?: () => void;
+  isCheckingUpdates?: boolean;
   notifications?: AppNotification[];
   onNotificationAction?: (notification: AppNotification) => void;
 }
@@ -44,6 +49,9 @@ export const Header: React.FC<HeaderProps> = ({
   dueTodayTask,
   onPayTask,
   onLogout,
+  onOpenScript,
+  onCheckForUpdates,
+  isCheckingUpdates = false,
   activeTab,
   setActiveTab
 }) => {
@@ -102,43 +110,16 @@ export const Header: React.FC<HeaderProps> = ({
   const userDisplayName = currentUser?.displayName || currentUser?.username || 'User';
   const isSuperAdmin = currentUser?.role === 'super_admin' || currentUser?.username?.toLowerCase() === 'abujar287';
 
-  const userAllowedTabs: AppTab[] = React.useMemo(() => {
-    const baseTabs: AppTab[] = currentUser?.allowedTabs
-      ? [...currentUser.allowedTabs]
-      : ['summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings'];
-
-    if (!baseTabs.includes('monthly_summary')) {
-      baseTabs.push('monthly_summary');
-    }
-    if (!baseTabs.includes('lifetime_details')) {
-      baseTabs.push('lifetime_details');
-    }
-
-    if (isSuperAdmin) {
-      if (!baseTabs.includes('users')) baseTabs.push('users');
-      if (!baseTabs.includes('upcoming_3_month')) baseTabs.push('upcoming_3_month');
-      return baseTabs;
-    }
-
-    if (currentUser?.role === 'admin' && !baseTabs.includes('users')) {
-      baseTabs.push('users');
-    }
-
-    return baseTabs.filter(tab => tab !== 'upcoming_3_month');
-  }, [currentUser, isSuperAdmin]);
-
   const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean }[] = [
-    { id: 'monthly_summary', label: t('Monthly Summary', 'মাসিক সারসংক্ষেপ'), icon: CalendarRange },
-    { id: 'lifetime_details', label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত'), icon: History },
-    { id: 'budget', label: t('Budget', 'বাজেট'), icon: Sliders },
-    { id: 'upcoming_3_month', label: t('Upcoming 3 Month', 'আগামী ৩ মাস'), icon: CalendarClock },
-    { id: 'users', label: t('Users', 'ইউজার'), icon: Users },
-    { id: 'settings', label: t('Settings', 'সেটিংস'), icon: Settings },
+    { id: 'budget', label: t('Budget Planner', 'বাজেট প্ল্যানার'), icon: Sliders },
+    { id: 'monthly_summary', label: t('Monthly Overview', 'মাসিক ওভারভিউ'), icon: CalendarRange },
+    { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },
+    { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
+    { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: CalendarClock, superAdminOnly: true },
+    { id: 'users', label: t('User Management', 'ইউজার ম্যানেজমেন্ট'), icon: Users, superAdminOnly: true },
   ];
 
-  const visibleMenuItems = menuItems.filter(
-    item => userAllowedTabs.includes(item.id) && (!item.superAdminOnly || isSuperAdmin)
-  );
+  const visibleMenuItems = menuItems.filter(item => !item.superAdminOnly || isSuperAdmin);
 
   return (
     <header className="shrink-0 z-40 bg-[#16191E]/85 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.08] shadow-sm shadow-black/25 sticky top-0">
@@ -193,7 +174,7 @@ export const Header: React.FC<HeaderProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-2 w-60 bg-[#1B1F26]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 z-50 p-1.5 origin-top-left"
+                  className="absolute left-0 top-full mt-2 w-64 bg-[#1B1F26]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 z-50 p-1.5 origin-top-left"
                 >
                   <div className="px-3 py-1.5 border-b border-white/[0.08] mb-1 flex items-center justify-between">
                     <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
@@ -221,29 +202,60 @@ export const Header: React.FC<HeaderProps> = ({
                               : 'text-zinc-200 hover:bg-white/[0.06] hover:text-white'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
-                            <span>{item.label}</span>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
+                            <span className="truncate">{item.label}</span>
                           </div>
-                          {isActive && <Check className="w-3.5 h-3.5 text-zinc-950" />}
+                          {isActive && <Check className="w-3.5 h-3.5 text-zinc-950 shrink-0" />}
                         </button>
                       );
                     })}
-                  </div>
-
-                  {onLogout && (
-                    <div className="border-t border-white/[0.08] mt-1.5 pt-1.5">
+                    {isSuperAdmin && onOpenScript && (
                       <button
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onLogout();
+                          onOpenScript();
                         }}
-                        className="w-full min-h-[40px] px-3 py-2 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
-                        <LogOut className="w-4 h-4 text-rose-400" />
-                        <span>{t('Log Out', 'লগআউট')}</span>
+                        <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="truncate">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
                       </button>
+                    )}
+                  </div>
+
+                  {(onCheckForUpdates || onLogout) && (
+                    <div className="border-t border-white/[0.08] mt-1.5 pt-1.5 space-y-0.5">
+                      {onCheckForUpdates && (
+                        <button
+                          type="button"
+                          disabled={isCheckingUpdates}
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onCheckForUpdates();
+                          }}
+                          className="w-full min-h-[40px] px-3 py-2 text-xs font-semibold text-zinc-200 hover:text-white hover:bg-white/[0.06] disabled:opacity-70 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                        >
+                          <RefreshCw className={`w-4 h-4 text-zinc-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+                          <span>
+                            {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
+                          </span>
+                        </button>
+                      )}
+                      {onLogout && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onLogout();
+                          }}
+                          className="w-full min-h-[40px] px-3 py-2 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                        >
+                          <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
+                          <span>{t('Logout', 'লগআউট')}</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </motion.div>

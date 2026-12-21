@@ -118,7 +118,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
     const unmappedBuckets: Record<string, { income: number; expense: number; count: number }> = {};
     for (let i = 0; i < precomputed.length; i++) {
       const item = precomputed[i];
-      if (mappedTxIds.has(item.key)) continue;
+      if (mappedTxIds.has(item.key) || item.tx.isAutoArrear) continue;
       const ym = item.normDate.slice(0, 7);
       if (!ym || !ym.includes('-') || ym > currentMonthKey) continue;
       if (!unmappedBuckets[ym]) {
@@ -156,15 +156,17 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
   }, [transactions, monthMappings]);
 
   const grandTotals = useMemo(() => {
-    return monthlyRows.reduce(
-      (acc, r) => {
-        acc.income += r.income;
-        acc.expense += r.expense;
+    return transactions.reduce(
+      (acc, tx) => {
+        if (tx.isAutoArrear) return acc;
+        const val = Math.abs(typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value));
+        if (tx.type === 'Income') acc.income += val;
+        else acc.expense += val;
         return acc;
       },
       { income: 0, expense: 0 }
     );
-  }, [monthlyRows]);
+  }, [transactions]);
 
   const maxChartVal = useMemo(() => {
     let maxVal = 0;

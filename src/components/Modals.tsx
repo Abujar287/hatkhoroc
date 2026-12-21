@@ -140,15 +140,29 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0 pr-2">
                     <CategoryIcon category={tx.category} withBadge size="sm" />
-                    <span className="font-medium text-zinc-200 text-[11px] truncate">
-                      {cleanCategoryName(tx.category, lang)}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium text-zinc-200 text-[11px] truncate">
+                          {cleanCategoryName(tx.category, lang)}
+                        </span>
+                        {tx.isAutoArrear && (
+                          <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0">
+                            {t('Auto', 'অটো')}
+                          </span>
+                        )}
+                      </div>
+                      {tx.isAutoArrear && tx.note && (
+                        <p className="text-[9.5px] text-zinc-400 truncate mt-0.5">
+                          {tx.note}
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
                       {isExpense ? '-' : ''}{formatNumberLocale(tx.value, lang)}
                     </span>
-                    {!isReadOnly && (
+                    {!isReadOnly && !tx.isAutoArrear && (
                       <div className="flex items-center gap-1.5 ml-1">
                         <button
                           type="button"
@@ -809,7 +823,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
                 { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                 { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
                 { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
-                { id: 'settings' as AppTab, label: t('Settings', 'সেটিংস') }
+                { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
               ].map(tabItem => {
                 const checked = allowedTabs.includes(tabItem.id);
                 return (
@@ -1021,7 +1035,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
                 {DAILY_LIFE_ICON_PACK.find(i => i.id === selectedIconId)?.label}
               </span>
             </div>
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-48 overflow-y-auto p-2 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+            <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-48 overflow-y-auto p-2 rounded-xl bg-white/[0.04] border border-white/[0.08]">
               {DAILY_LIFE_ICON_PACK.map(item => {
                 const isSelected = selectedIconId === item.id;
                 return (
@@ -1029,20 +1043,18 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
                     key={item.id}
                     type="button"
                     title={item.label}
+                    aria-label={item.label}
                     onClick={() => {
                       setSelectedIconId(item.id);
                       setHasManualIcon(true);
                     }}
-                    className={`flex flex-col items-center justify-center p-1.5 rounded-xl border transition-all cursor-pointer active:scale-95 ${
+                    className={`aspect-square flex items-center justify-center p-2 rounded-xl border transition-all cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'bg-white/15 border-white text-white ring-1 ring-white/50'
                         : 'bg-white/[0.04] border-white/10 hover:border-white/40 text-zinc-200 hover:bg-white/[0.08]'
                     }`}
                   >
-                    <CategoryIcon iconId={item.id} size="sm" className={isSelected ? 'text-white' : item.textClass} />
-                    <span className="text-[8px] font-semibold truncate max-w-full mt-1 text-zinc-400">
-                      {item.label.split('/')[0].trim()}
-                    </span>
+                    <CategoryIcon iconId={item.id} size="md" className={isSelected ? 'text-white' : item.textClass} />
                   </button>
                 );
               })}
@@ -1365,7 +1377,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                     { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                     { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
                     { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
-                    { id: 'settings' as AppTab, label: t('Settings', 'সেটিংস') }
+                    { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
                   ].map(tabItem => {
                     const checked = allowedTabs.includes(tabItem.id);
                     return (
@@ -1512,6 +1524,11 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                         <span className="font-bold text-zinc-100 text-[11px] truncate">
                           {cleanCategoryName(tx.category, lang)}
                         </span>
+                        {tx.isAutoArrear && (
+                          <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0">
+                            {t('Auto', 'অটো')}
+                          </span>
+                        )}
                         <span className="text-[9.5px] text-zinc-400 shrink-0 font-medium">
                           {formatDateShortDemo(tx.date, lang)}
                         </span>
@@ -1533,7 +1550,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                       {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
                     </span>
 
-                    {!isReadOnly && onEdit && onDelete && (
+                    {!isReadOnly && !tx.isAutoArrear && onEdit && onDelete && (
                       <div className="flex items-center gap-1 ml-0.5">
                         <button
                           type="button"

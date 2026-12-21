@@ -222,6 +222,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     const entries: Array<{ tx: Transaction; normDate: string; val: number }> = [];
     for (let i = 0; i < transactions.length; i++) {
       const tx = transactions[i];
+      if (globalFilterMode === 'all' && tx.isAutoArrear) continue;
       const clean = normalizeDate(tx.date);
       if (dateRange.start && clean < dateRange.start) continue;
       if (dateRange.end && clean > dateRange.end) continue;
@@ -230,7 +231,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       entries.push({ tx, normDate: clean, val });
     }
     return { displayTransactions: txs, normalizedEntries: entries };
-  }, [transactions, dateRange]);
+  }, [transactions, dateRange, globalFilterMode]);
 
   // 4. COMPUTE UNIFIED STATS
   const stats = useMemo(() => {
@@ -580,6 +581,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     const catByMonth: Record<string, Record<string, number>> = {};
 
     transactions.forEach(tx => {
+      if (tx.isAutoArrear) return;
       const clean = normalizeDate(tx.date);
       const [y, m] = clean.split('-');
       const monthKey = `${y}-${m}`;

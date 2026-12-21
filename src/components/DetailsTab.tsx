@@ -173,11 +173,16 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       }
       map[d].txs.push(tx);
 
+      if (!(isLifetime && tx.isAutoArrear)) {
+        if (tx.type === 'Expense') {
+          exp += val;
+        } else {
+          inc += val;
+        }
+      }
       if (tx.type === 'Expense') {
-        exp += val;
         map[d].totalExpense += val;
       } else {
-        inc += val;
         map[d].totalIncome += val;
       }
     }
@@ -202,11 +207,15 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       };
     });
 
+    const totalCount = isLifetime
+      ? filteredTransactions.filter(tx => !tx.isAutoArrear).length
+      : filteredTransactions.length;
+
     return {
-      filteredTotals: { inc, exp, net: inc - exp, count: filteredTransactions.length },
+      filteredTotals: { inc, exp, net: inc - exp, count: totalCount },
       dateGroups: groups
     };
-  }, [filteredTransactions, lang]);
+  }, [filteredTransactions, lang, isLifetime]);
 
 
 
@@ -314,20 +323,20 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       </div>
 
       {/* Main Ledger List */}
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         {visibleDateGroups.map(group => (
           <div key={group.dateStr} className="space-y-1">
             {/* Header: Date and Daily Summary */}
-            <div className="flex items-center justify-between px-1 text-[11px] font-bold text-zinc-400 tracking-tight border-b border-white/[0.08] pb-1.5 mb-1 mt-2 uppercase">
+            <div className="flex items-center justify-between px-1 text-[10.5px] font-bold text-zinc-400 tracking-tight pb-0.5 mt-1 uppercase">
               <div className="flex items-center gap-1.5">
                 <span className="text-zinc-100 font-extrabold">
                   {formatDayHeader(group.dateStr, lang)}
                 </span>
                 <span className="text-zinc-500 font-semibold">
-                  ({group.transactions.length} {t('Records', 'টি রেকর্ড')})
+                  ({group.transactions.length})
                 </span>
               </div>
-              <div className="flex items-center gap-3 tabular-nums">
+              <div className="flex items-center gap-2.5 tabular-nums">
                 {group.totalExpense > 0 && (
                   <span className="text-zinc-400">
                     {t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(group.totalExpense, lang)}</span>
@@ -341,40 +350,43 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
               </div>
             </div>
 
-            {/* Transaction Rows */}
-            <div className="space-y-1.5">
+            {/* Compact Transaction Rows */}
+            <div className="bg-[#1B1F26]/90 border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.06] shadow-sm">
               {group.transactions.map((tx, idx) => {
                 const isExpense = tx.type === 'Expense';
                 return (
                   <div
                     key={tx.id ? `dt_tx_${tx.id}_${group.dateStr}_${idx}` : `dt_tx_idx_${group.dateStr}_${idx}`}
-                    onClick={() => !isReadOnly && onEdit(tx)}
-                    className="flex items-center justify-between py-2.5 px-3 bg-[#1B1F26]/95 border border-white/[0.08] hover:border-white/25 hover:bg-[#222730] rounded-xl transition-colors duration-150 active:scale-[0.99] cursor-pointer group shadow-sm"
+                    onClick={() => !isReadOnly && !tx.isAutoArrear && onEdit(tx)}
+                    className={`flex items-center justify-between py-1.5 px-2.5 transition-colors duration-150 group ${
+                      tx.isAutoArrear
+                        ? 'cursor-default bg-purple-500/[0.05]'
+                        : 'hover:bg-[#222730] active:bg-[#252B36] cursor-pointer'
+                    }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <CategoryIcon category={tx.category} withBadge size="md" className="group-hover:scale-105 transition-transform" />
-                      <div className="min-w-0">
-                        <span className="font-bold text-zinc-100 text-xs block truncate transition-colors">
-                          {cleanCategoryName(tx.category, lang)}
+                    <div className="flex items-center gap-2 min-w-0 pr-2">
+                      <CategoryIcon category={tx.category} withBadge size="xs" className="shrink-0" />
+                      <span className="font-semibold text-zinc-100 text-xs truncate">
+                        {cleanCategoryName(tx.category, lang)}
+                      </span>
+                      {tx.isAutoArrear && (
+                        <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0 leading-none">
+                          {t('Auto', 'অটো')}
                         </span>
-                        {tx.note && (
-                          <span className="text-[10px] text-zinc-400 block truncate">
-                            {tx.note}
-                          </span>
-                        )}
-                      </div>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className={`font-black text-xs sm:text-sm tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`font-extrabold text-xs tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
                         {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
                       </span>
-                      {!isReadOnly && (
+                      {!isReadOnly && !tx.isAutoArrear && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onDelete(tx); }}
-                          className="w-8 h-8 flex items-center justify-center text-zinc-500 hover:text-[#FF6B4A] opacity-90 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                          aria-label={t('Delete', 'মুছুন')}
+                          className="w-6 h-6 flex items-center justify-center rounded-md text-zinc-500 hover:text-[#FF6B4A] hover:bg-white/[0.06] opacity-80 sm:opacity-50 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
                         </button>
                       )}
                     </div>
