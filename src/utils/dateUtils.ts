@@ -5,6 +5,20 @@ const monthKeyCache = new Map<string, string>();
 const dayHeaderCache = new Map<string, string>();
 const dateShortDemoCache = new Map<string, string>();
 const cleanDateTimeCache = new Map<string, string>();
+const month2DigitCache = new Map<string, string>();
+const normalizeTimeCache = new Map<string, string>();
+
+const enNumberFormatter = new Intl.NumberFormat('en-US');
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+const MONTHS_PROPER = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LOWER = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const DAY_NAMES_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const BN_DAYS_SHORT = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
+const BN_MONTHS_SHORT = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+
+function toBnDigitsStr(v: number | string): string {
+  return String(v).replace(/\d/g, d => BN_DIGITS[Number(d)]);
+}
 
 function setBoundedCache(cache: Map<string, string>, key: string, val: string) {
   if (cache.size >= MAX_DATE_CACHE_SIZE) {
@@ -170,6 +184,9 @@ export function normalizeTime(rawTime: any): string {
   const s = String(rawTime).trim();
   if (!s) return '09:00';
 
+  const cached = normalizeTimeCache.get(s);
+  if (cached !== undefined) return cached;
+
   // Extract HH:MM from strings like "21:00", "09:30 AM", "Sat Dec 30 1899 21:00:00 GMT+0553 (孟加拉標準時間)"
   const timeMatch = s.match(/(?:^|\s|T)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/);
   if (timeMatch) {
@@ -182,9 +199,12 @@ export function normalizeTime(rawTime: any): string {
 
     const hrStr = String(hours % 24).padStart(2, '0');
     const minStr = String(minutes % 60).padStart(2, '0');
-    return `${hrStr}:${minStr}`;
+    const out = `${hrStr}:${minStr}`;
+    setBoundedCache(normalizeTimeCache, s, out);
+    return out;
   }
 
+  setBoundedCache(normalizeTimeCache, s, '09:00');
   return '09:00';
 }
 
@@ -318,16 +338,15 @@ export function formatCleanDateTime(rawStr: string | undefined | null, lang: 'en
 
 export function formatNumberLocale(num: number, lang: 'en' | 'bn'): string {
   if (isNaN(num)) return '0';
-  const formatted = num.toLocaleString('en-US');
+  const formatted = enNumberFormatter.format(num);
   if (lang === 'en') return formatted;
-  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  return formatted.replace(/\d/g, d => bnDigits[Number(d)]);
+  return formatted.replace(/\d/g, d => BN_DIGITS[Number(d)]);
 }
 
 export function formatDayDisplay(dayNum: number, lang: 'en' | 'bn'): string {
-  if (lang === 'en') return String(dayNum).padStart(2, '0');
-  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  return String(dayNum).padStart(2, '0').replace(/\d/g, d => bnDigits[Number(d)]);
+  const s = String(dayNum).padStart(2, '0');
+  if (lang === 'en') return s;
+  return toBnDigitsStr(s);
 }
 
 export function formatDateFull(dateStr: string, lang: 'en' | 'bn'): string {
@@ -361,20 +380,13 @@ export function formatDateShortDemo(dateStr: string, lang: 'en' | 'bn'): string 
     if (cached !== undefined) return cached;
 
     const [y, m, d] = clean.split('-').map(Number);
-    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const dayStr = String(d).padStart(2, '0');
     const yr2 = String(y).slice(-2);
-    const monStr = monthsEn[m - 1] || 'Oct';
+    const monStr = MONTHS_PROPER[m - 1] || 'Oct';
 
-    let out: string;
-    if (lang === 'bn') {
-      const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-      const toBn = (n: number | string) => String(n).replace(/\d/g, digit => bnDigits[Number(digit)]);
-      const bnMonths = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-      out = `${toBn(dayStr)}-${bnMonths[m - 1] || 'অক্টো'}-${toBn(yr2)}`;
-    } else {
-      out = `${dayStr}-${monStr}-${yr2}`;
-    }
+    const out = lang === 'bn'
+      ? `${toBnDigitsStr(dayStr)}-${BN_MONTHS_SHORT[m - 1] || 'অক্টো'}-${toBnDigitsStr(yr2)}`
+      : `${dayStr}-${monStr}-${yr2}`;
     setBoundedCache(dateShortDemoCache, cacheKey, out);
     return out;
   } catch {
@@ -393,23 +405,14 @@ export function formatDayHeader(dateStr: string, lang: 'en' | 'bn'): string {
     const date = new Date(y, m - 1, d);
     if (isNaN(date.getTime())) return dateStr;
 
-    const dayNamesEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const wday = dayNamesEn[date.getDay()];
-    const mon = monthNamesEn[m - 1];
+    const wday = DAY_NAMES_EN[date.getDay()];
+    const mon = MONTHS_PROPER[m - 1];
     const dayStr = String(d).padStart(2, '0');
     const yrStr = String(y).slice(-2);
 
-    let out: string;
-    if (lang === 'bn') {
-      const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-      const toBn = (n: number | string) => String(n).replace(/\d/g, digit => bnDigits[Number(digit)]);
-      const bnDays = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
-      const bnMonths = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-      out = `${bnDays[date.getDay()]}, ${toBn(dayStr)}-${bnMonths[m - 1]}-${toBn(yrStr)}`;
-    } else {
-      out = `${wday}, ${dayStr}-${mon}-${yrStr}`;
-    }
+    const out = lang === 'bn'
+      ? `${BN_DAYS_SHORT[date.getDay()]}, ${toBnDigitsStr(dayStr)}-${BN_MONTHS_SHORT[m - 1]}-${toBnDigitsStr(yrStr)}`
+      : `${wday}, ${dayStr}-${mon}-${yrStr}`;
     setBoundedCache(dayHeaderCache, cacheKey, out);
     return out;
   } catch {
@@ -641,17 +644,19 @@ export function formatMonth2DigitYear(rawLabel: any): string {
   const s = String(rawLabel).trim();
   if (!s) return '';
 
-  const monthsProper = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthsLower = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const cached = month2DigitCache.get(s);
+  if (cached !== undefined) return cached;
 
   // 1. GMT / ISO / Full Date String (e.g. "Thu Oct 01 2026 00:00:00 GMT+0600...") or "Oct 01 2026"
   const gmtTextMatch = s.match(/(?:[A-Za-z]{3}\s+)?([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})/);
   if (gmtTextMatch) {
     const mStr = gmtTextMatch[1].toLowerCase();
     const y2 = gmtTextMatch[3].slice(-2);
-    const idx = monthsLower.findIndex(m => mStr.startsWith(m));
+    const idx = MONTHS_LOWER.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${monthsProper[idx]}-${y2}`;
+      const out = `${MONTHS_PROPER[idx]}-${y2}`;
+      setBoundedCache(month2DigitCache, s, out);
+      return out;
     }
   }
 
@@ -661,7 +666,9 @@ export function formatMonth2DigitYear(rawLabel: any): string {
     const y2 = ymMatch[1].slice(-2);
     const m = parseInt(ymMatch[2], 10);
     if (m >= 1 && m <= 12) {
-      return `${monthsProper[m - 1]}-${y2}`;
+      const out = `${MONTHS_PROPER[m - 1]}-${y2}`;
+      setBoundedCache(month2DigitCache, s, out);
+      return out;
     }
   }
 
@@ -669,11 +676,12 @@ export function formatMonth2DigitYear(rawLabel: any): string {
   const alphaMatch = s.match(/^([A-Za-z]{3,9})[-\s/]?(\d{2,4})$/i);
   if (alphaMatch) {
     const mStr = alphaMatch[1].toLowerCase();
-    let y = alphaMatch[2];
-    const y2 = y.slice(-2);
-    const idx = monthsLower.findIndex(m => mStr.startsWith(m));
+    const y2 = alphaMatch[2].slice(-2);
+    const idx = MONTHS_LOWER.findIndex(m => mStr.startsWith(m));
     if (idx !== -1) {
-      return `${monthsProper[idx]}-${y2}`;
+      const out = `${MONTHS_PROPER[idx]}-${y2}`;
+      setBoundedCache(month2DigitCache, s, out);
+      return out;
     }
   }
 
@@ -683,16 +691,21 @@ export function formatMonth2DigitYear(rawLabel: any): string {
     const m = parseInt(myNumericMatch[1], 10);
     const y2 = myNumericMatch[2].slice(-2);
     if (m >= 1 && m <= 12) {
-      return `${monthsProper[m - 1]}-${y2}`;
+      const out = `${MONTHS_PROPER[m - 1]}-${y2}`;
+      setBoundedCache(month2DigitCache, s, out);
+      return out;
     }
   }
 
   // Fallback: check if cleanMappingLabel can parse it first
   const cleaned = cleanMappingLabel(s);
   if (cleaned && cleaned !== s) {
-    return formatMonth2DigitYear(cleaned);
+    const out = formatMonth2DigitYear(cleaned);
+    setBoundedCache(month2DigitCache, s, out);
+    return out;
   }
 
+  setBoundedCache(month2DigitCache, s, s);
   return s;
 }
 

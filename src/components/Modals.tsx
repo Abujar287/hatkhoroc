@@ -36,7 +36,6 @@ import {
   saveCategoryIcon
 } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
-import { GOOGLE_APPS_SCRIPT_CODE_V7 } from '../constants/appsScriptCode';
 import {
   forceAppUpdateRefresh,
   getAppLastUpdateTime,
@@ -1608,10 +1607,24 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
   t
 }) => {
   const [copied, setCopied] = useState(false);
+  const [appsScriptCode, setAppsScriptCode] = useState<string>('');
 
-  const appsScriptCode = GOOGLE_APPS_SCRIPT_CODE_V7;
+  useEffect(() => {
+    let active = true;
+    import('../constants/appsScriptCode')
+      .then(mod => {
+        if (active) setAppsScriptCode(mod.GOOGLE_APPS_SCRIPT_CODE_V7);
+      })
+      .catch(() => {
+        if (active) setAppsScriptCode('');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleCopy = () => {
+    if (!appsScriptCode) return;
     navigator.clipboard.writeText(appsScriptCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -1658,14 +1671,15 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
 
         <div className="relative">
           <pre className="p-2.5 rounded-xl bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 overflow-x-auto max-h-48 no-scrollbar">
-            {appsScriptCode}
+            {appsScriptCode || t('Loading Apps Script code...', 'অ্যাপস স্ক্রিপ্ট কোড লোড হচ্ছে...')}
           </pre>
         </div>
 
         <button
           type="button"
           onClick={handleCopy}
-          className="w-full py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 text-xs transition-colors"
+          disabled={!appsScriptCode}
+          className="w-full py-2 bg-white hover:bg-zinc-200 disabled:opacity-50 text-zinc-950 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98 text-xs transition-colors"
         >
           {copied ? <CheckCheck className="w-3.5 h-3.5 text-zinc-950" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copied ? t('Copied!', 'কপি হয়েছে!') : t('Copy Code', 'কোড কপি করুন')}</span>

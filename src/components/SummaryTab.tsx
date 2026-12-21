@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Globe,
@@ -28,9 +28,12 @@ import {
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
-import { CategoryDetailsModal } from './Modals';
 
-const DONUT_PALETTE = ['#FF6B4A', '#FB923C', '#FACC15', '#60A5FA', '#A78BFA', '#F472B6', '#E4E4E7', '#38BDF8', '#94A3B8'];
+const CategoryDetailsModal = React.lazy(() =>
+  import('./Modals').then(m => ({ default: m.CategoryDetailsModal }))
+);
+
+const DONUT_PALETTE = ['#FF0000', '#CF16C9', '#3D7FD4', '#18C250', '#8730BD', '#F472B6', '#E4E4E7', '#38BDF8', '#94A3B8'];
 
 interface SummaryTabProps {
   transactions: Transaction[];
@@ -72,7 +75,6 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(true);
   const [dayFilterMode] = useState<'active' | 'all'>('active');
   const [chartType, setChartType] = useState<'Expense' | 'Income'>('Expense');
-  const [chartMode, setChartMode] = useState<'top5' | 'all'>('top5');
   const [categoryBreakdownType, setCategoryBreakdownType] = useState<'Expense' | 'Income'>('Expense');
   const [selectedCategoryModal, setSelectedCategoryModal] = useState<string | null>(null);
 
@@ -445,18 +447,24 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     );
   };
 
-  // Filtered Chart Categories based on active filter, chartType and chartMode (Top 5 normalized to 100% with no dummy slices)
+  // Filtered Chart Categories: strictly Top 5 for active chartType (reuses pre-normalized entries)
   const filteredChartCategories = useMemo(() => {
     const catMap: Record<string, { val: number; rawCat: string }> = {};
 
-    displayTransactions.forEach(tx => {
-      if (tx.type !== chartType) return;
-      const c = cleanCategoryName(tx.category || '', lang);
-      if (!catMap[c]) catMap[c] = { val: 0, rawCat: tx.category || c };
-      catMap[c].val += Math.abs(typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value));
-    });
+    for (let i = 0; i < normalizedEntries.length; i++) {
+      const { tx, val } = normalizedEntries[i];
+      if (tx.type !== chartType) continue;
+      const rawCat = tx.category || '';
+      const c = cleanCategoryName(rawCat, lang);
+      let entry = catMap[c];
+      if (!entry) {
+        entry = { val: 0, rawCat: rawCat || c };
+        catMap[c] = entry;
+      }
+      entry.val += Math.abs(val);
+    }
 
-    const allSorted = Object.entries(catMap)
+    const top5 = Object.entries(catMap)
       .map(([cat, info]) => ({
         cat,
         rawCat: info.rawCat,
@@ -464,20 +472,34 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         percent: '0',
         isOthers: false
       }))
-      .sort((a, b) => b.val - a.val);
+      .sort((a, b) => b.val - a.val)
+      .slice(0, 5);
 
-    // If 'top5' mode, strictly take the Top 5 categories
-    const categoriesToShow = chartMode === 'top5' ? allSorted.slice(0, 5) : allSorted;
+    const baseTotal = top5.reduce((sum, item) => sum + item.val, 0) || 1;
 
-    // Normalize percentage strictly based on the categories shown so that they represent 100% of the chart
-    const baseTotal = categoriesToShow.reduce((sum, item) => sum + item.val, 0) || 1;
-
-    return categoriesToShow.map(item => ({
+    return top5.map(item => ({
       ...item,
       percent: ((item.val / baseTotal) * 100).toFixed(1),
       isOthers: false
     }));
-  }, [displayTransactions, chartType, chartMode, lang]);
+  }, [normalizedEntries, chartType, lang]);
+
+  const donutSegments = useMemo(() => {
+    const circumference = 326.72; // 2 * pi * 52
+    let offset = 0;
+    return filteredChartCategories.map((item, idx) => {
+      const pct = Math.max(0, Math.min(100, Number(item.percent) || 0));
+      const arcLength = (pct / 100) * circumference;
+      const seg = {
+        cat: item.cat,
+        color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+        strokeDasharray: `${arcLength} ${circumference}`,
+        strokeDashoffset: -offset
+      };
+      offset += arcLength;
+      return seg;
+    });
+  }, [filteredChartCategories]);
 
   const chartDisplayedTotal = useMemo(() => {
     return filteredChartCategories.reduce((sum, item) => sum + item.val, 0);
@@ -537,18 +559,23 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     return 0;
   };
 
-  // All Categories Breakdown (Expense & Income) for filtered range
+  // All Categories Breakdown (Expense & Income) for filtered range (reuses pre-normalized entries)
   const filteredAllCategoryBreakdown = useMemo(() => {
     const catMap: Record<string, { total: number; count: number; rawCat: string }> = {};
 
-    displayTransactions.forEach(tx => {
-      if (tx.type !== categoryBreakdownType) return;
-      const c = cleanCategoryName(tx.category || '', lang);
-      if (!catMap[c]) catMap[c] = { total: 0, count: 0, rawCat: tx.category || c };
-      const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
-      catMap[c].total += Math.abs(val);
-      catMap[c].count += 1;
-    });
+    for (let i = 0; i < normalizedEntries.length; i++) {
+      const { tx, val } = normalizedEntries[i];
+      if (tx.type !== categoryBreakdownType) continue;
+      const rawCat = tx.category || '';
+      const c = cleanCategoryName(rawCat, lang);
+      let entry = catMap[c];
+      if (!entry) {
+        entry = { total: 0, count: 0, rawCat: rawCat || c };
+        catMap[c] = entry;
+      }
+      entry.total += Math.abs(val);
+      entry.count += 1;
+    }
 
     const targetTotal = categoryBreakdownType === 'Expense' ? stats.exp : stats.inc;
     const baseTotal = targetTotal || 1;
@@ -572,7 +599,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         };
       })
       .sort((a, b) => b.total - a.total);
-  }, [displayTransactions, categoryBreakdownType, stats.exp, stats.inc, lang, activeCategoryBudgets]);
+  }, [normalizedEntries, categoryBreakdownType, stats.exp, stats.inc, lang, activeCategoryBudgets]);
 
   // Monthly History Comparison
   const monthlyHistory = useMemo(() => {
@@ -649,8 +676,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ON-SCREEN DASHBOARD VIEW (HIDDEN IN PRINT) */}
       <div className="print:hidden space-y-3 sm:space-y-4">
 
-      {/* ABOVE-THE-FOLD CONTAINER: FITS MOBILE VIEWPORT FROM HERO THROUGH TOP 5 CHART */}
-      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-22px)] flex flex-col max-sm:justify-between gap-[clamp(6px,1.1dvh,14px)] sm:gap-4">
+      {/* ABOVE-THE-FOLD CONTAINER: FITS MOBILE VIEWPORT FROM HERO THROUGH BREAKDOWN WITH ZERO EMPTY GAPS */}
+      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-20px)] flex flex-col gap-3 sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
       <motion.div
@@ -832,141 +859,99 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       )}
 
       {/* ======================================================== */}
-      {/* 3. CATEGORY DONUT CHART (FULL 100% CIRCLE, DYNAMIC FILTER, DEFAULT THIS MONTH TOP 5) */}
+      {/* 3. CATEGORY DONUT CHART (LEFT CIRCLE, RIGHT TOP 5) */}
       {/* ======================================================== */}
-      <div className="flex flex-col gap-[clamp(6px,1dvh,12px)] sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-[clamp(10px,1.4dvh,15px)] sm:p-5 shadow-lg shadow-black/25">
-        <div className="flex items-center justify-between flex-nowrap sm:flex-wrap gap-1.5 pb-[clamp(4px,0.7dvh,8px)] sm:pb-2">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className={`w-[clamp(26px,3.6dvh,32px)] h-[clamp(26px,3.6dvh,32px)] sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${
+      <div className="max-sm:flex-1 flex flex-col gap-3 sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-3.5 sm:p-5 shadow-lg shadow-black/25">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
               chartType === 'Expense'
                 ? 'bg-rose-500/15 text-[#FF6B4A]'
                 : 'bg-sky-500/15 text-sky-400'
             }`}>
-              <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <PieChart className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-[clamp(11px,min(3.3vw,1.65dvh),13.5px)] sm:text-sm font-bold text-zinc-100 flex items-center gap-1.5 truncate">
-                <span className="truncate">{chartType === 'Expense' ? t('Expense Breakdown Chart', 'ব্যয় বিশ্লেষণ চার্ট') : t('Income Breakdown Chart', 'আয় বিশ্লেষণ চার্ট')}</span>
+              <h3 className="text-[13px] sm:text-sm font-bold text-zinc-100 leading-tight truncate">
+                {chartType === 'Expense' ? t('Expense Breakdown Chart', 'ব্যয় বিশ্লেষণ চার্ট') : t('Income Breakdown Chart', 'আয় বিশ্লেষণ চার্ট')}
               </h3>
-              <span className="text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] text-zinc-400 font-medium block truncate">
-                {dateRange.label} · {chartMode === 'top5' ? t('Top 5 Categories', 'শীর্ষ ৫টি খাত') : t('All Categories', 'সকল খাত')}
+              <span className="text-[10.5px] sm:text-[11px] text-zinc-400 font-medium block truncate mt-0.5">
+                {dateRange.label} · {t('Top 5 Category', 'শীর্ষ ৫টি খাত')}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Top 5 vs All toggle */}
-            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setChartMode('top5')}
-                className={`px-1.5 sm:px-2 py-0.5 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
-                  chartMode === 'top5' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {t('Top 5', 'শীর্ষ ৫')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode('all')}
-                className={`px-1.5 sm:px-2 py-0.5 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
-                  chartMode === 'all' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {t('All', 'সব')}
-              </button>
-            </div>
-
-            {/* Expense vs Income toggle */}
-            <div className="flex items-center bg-white/[0.05] p-0.5 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setChartType('Expense')}
-                className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
-                  chartType === 'Expense' ? 'bg-[#E04F33] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {t('Exp', 'খরচ')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartType('Income')}
-                className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded text-[clamp(9px,1.25dvh,10.5px)] sm:text-[10px] font-bold transition-all cursor-pointer ${
-                  chartType === 'Income' ? 'bg-[#0EA5E9] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {t('Inc', 'আয়')}
-              </button>
-            </div>
+          {/* Expense vs Income toggle */}
+          <div className="grid grid-cols-2 sm:flex items-center bg-white/[0.06] p-0.5 rounded-xl shrink-0">
+            <button
+              type="button"
+              onClick={() => setChartType('Expense')}
+              className={`px-3 sm:px-3.5 py-1.5 sm:py-1 rounded-[10px] text-[11px] font-bold transition-all cursor-pointer ${
+                chartType === 'Expense' ? 'bg-[#E04F33] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              {t('Expense', 'খরচ')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartType('Income')}
+              className={`px-3 sm:px-3.5 py-1.5 sm:py-1 rounded-[10px] text-[11px] font-bold transition-all cursor-pointer ${
+                chartType === 'Income' ? 'bg-[#0EA5E9] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              {t('Income', 'আয়')}
+            </button>
           </div>
         </div>
 
         {filteredChartCategories.length === 0 ? (
-          <div className="py-6 text-center text-zinc-400 text-xs">
+          <div className="flex-1 flex items-center justify-center py-8 text-center text-zinc-400 text-xs">
             {chartType === 'Expense'
               ? t('No expense records found for this period.', 'এই সময়ের জন্য কোনো খরচের রেকর্ড পাওয়া যায়নি।')
               : t('No income records found for this period.', 'এই সময়ের জন্য কোনো আয়ের রেকর্ড পাওয়া যায়নি।')}
           </div>
         ) : (
-          <div className="flex flex-row items-center gap-2.5 sm:gap-6 p-0.5 sm:p-2">
-            {/* Left: Round Donut Chart (Full 100% Complete Circle) */}
+          <div className="flex-1 flex flex-row items-center gap-3.5 sm:gap-7 py-1 sm:p-2">
+            {/* Left Side: Circle Donut Chart */}
             <div className="relative flex items-center justify-center shrink-0">
-              <svg viewBox="0 0 160 160" className="w-[clamp(86px,min(24vw,12.5dvh),118px)] h-[clamp(86px,min(24vw,12.5dvh),118px)] sm:w-36 sm:h-36 -rotate-90">
-                {/* Background Ring */}
+              <svg viewBox="0 0 160 160" className="w-[114px] h-[114px] min-[380px]:w-[126px] min-[380px]:h-[126px] sm:w-40 sm:h-40 -rotate-90">
                 <circle
                   cx="80"
                   cy="80"
                   r="52"
-                  strokeWidth="20"
+                  strokeWidth="22"
                   fill="none"
                   stroke="rgba(255,255,255,0.08)"
                 />
-                {/* Segment Arcs */}
-                {(() => {
-                  const circumference = 326.72; // 2 * pi * 52
-                  let offset = 0;
-                  return filteredChartCategories.map((item, idx) => {
-                    const pct = Math.max(0, Math.min(100, Number(item.percent) || 0));
-                    const arcLength = (pct / 100) * circumference;
-                    const strokeDasharray = `${arcLength} ${circumference}`;
-                    const strokeDashoffset = -offset;
-                    offset += arcLength;
-                    const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
-
-                    return (
-                      <circle
-                        key={item.cat}
-                        cx="80"
-                        cy="80"
-                        r="52"
-                        strokeWidth="20"
-                        fill="none"
-                        stroke={color}
-                        strokeDasharray={strokeDasharray}
-                        strokeDashoffset={strokeDashoffset}
-                        className="transition-all duration-700"
-                      />
-                    );
-                  });
-                })()}
+                {donutSegments.map(seg => (
+                  <circle
+                    key={seg.cat}
+                    cx="80"
+                    cy="80"
+                    r="52"
+                    strokeWidth="22"
+                    fill="none"
+                    stroke={seg.color}
+                    strokeDasharray={seg.strokeDasharray}
+                    strokeDashoffset={seg.strokeDashoffset}
+                    className="transition-all duration-700"
+                  />
+                ))}
               </svg>
-              {/* Center of Donut: Value and Ratio without label */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className={`text-[clamp(10.5px,min(3vw,1.6dvh),13px)] sm:text-sm font-black tabular-nums leading-tight ${
+                <span className={`text-[13px] sm:text-base font-black tabular-nums leading-tight ${
                   chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                 }`}>
                   {formatNumberLocale(chartDisplayedTotal, lang)}
                 </span>
-                <span className="text-[clamp(9px,min(2.6vw,1.35dvh),11px)] sm:text-[11px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
+                <span className="text-[10px] sm:text-[11px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
                   {top5Ratio}%
                 </span>
               </div>
             </div>
 
-            {/* Right: Category, Ratio, and Amount */}
-            <div className={`flex-1 min-w-0 space-y-[clamp(3px,0.55dvh,6px)] sm:space-y-1.5 ${
-              chartMode === 'all' ? 'max-h-[34dvh] sm:max-h-56 overflow-y-auto pr-0.5 no-scrollbar' : ''
-            }`}>
+            {/* Right Side: Only Top 5 Categories */}
+            <div className="flex-1 min-w-0 space-y-2.5 sm:space-y-3">
               {filteredChartCategories.map((item, idx) => {
                 const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
 
@@ -975,25 +960,23 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     key={item.cat}
                     type="button"
                     onClick={() => item.rawCat && setSelectedCategoryModal(item.rawCat || item.cat)}
-                    className="w-full px-1.5 py-[clamp(3px,0.55dvh,6px)] sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] transition-all flex items-center justify-between gap-1 text-[clamp(10px,min(2.9vw,1.45dvh),11.5px)] sm:text-[11px] cursor-pointer active:scale-98 text-left"
+                    className="w-full flex items-center justify-between gap-2 text-[11px] sm:text-xs hover:bg-white/[0.05] px-1.5 py-1 rounded-lg transition-colors cursor-pointer active:scale-[0.99]"
                   >
-                    {/* Category name & Dot */}
-                    <div className="flex items-center gap-1.5 min-w-0 pr-1">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-2 h-2 rounded-full shrink-0 shadow-xs"
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: color }}
                       />
-                      <span className="font-semibold text-zinc-200 truncate">
+                      <span className="font-semibold text-zinc-100 truncate">
                         {item.cat}
                       </span>
                     </div>
 
-                    {/* Ratio & Amount */}
-                    <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                      <span className="text-[clamp(8.5px,min(2.4vw,1.25dvh),10px)] sm:text-[9px] font-bold text-zinc-400">
+                    <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 tabular-nums">
+                      <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-400">
                         {item.percent}%
                       </span>
-                      <span className={`font-bold text-right ${
+                      <span className={`font-extrabold text-right ${
                         chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                       }`}>
                         {chartType === 'Expense' ? '-' : '+'}{formatNumberLocale(item.val, lang)}
@@ -1391,17 +1374,21 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         </div>
       </div>
 
-      {/* Category Details Popup Modal */}
-      <CategoryDetailsModal
-        categoryName={selectedCategoryModal}
-        transactions={categoryModalTransactions}
-        onClose={() => setSelectedCategoryModal(null)}
-        onEdit={onEdit}
-        onDelete={onDelete}
-        lang={lang}
-        t={t}
-        isReadOnly={isReadOnly}
-      />
+      {/* Category Details Popup Modal (lazy-loaded on demand) */}
+      {selectedCategoryModal && (
+        <Suspense fallback={null}>
+          <CategoryDetailsModal
+            categoryName={selectedCategoryModal}
+            transactions={categoryModalTransactions}
+            onClose={() => setSelectedCategoryModal(null)}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            lang={lang}
+            t={t}
+            isReadOnly={isReadOnly}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

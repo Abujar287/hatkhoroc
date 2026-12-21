@@ -349,13 +349,25 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const cleanCategoryCache = new Map<string, string>();
+const MAX_CLEAN_CATEGORY_CACHE = 1000;
+
 export function cleanCategoryName(cat: string, _targetLang: 'en' | 'bn' = 'en'): string {
   if (!cat) return '';
-  let cleaned = String(cat).trim();
+  const raw = String(cat);
+  const cached = cleanCategoryCache.get(raw);
+  if (cached !== undefined) return cached;
+
+  let cleaned = raw.trim();
 
   // Strip trailing redundant type suffixes like "- Expense", "(Expense)", "- Income", "(Income)" if present
   cleaned = cleaned.replace(/\s*[-:(]\s*(?:expense|income|খরচ|ব্যয়|আয়)\s*\)?$/gi, '').trim();
 
+  if (cleanCategoryCache.size >= MAX_CLEAN_CATEGORY_CACHE) {
+    const firstKey = cleanCategoryCache.keys().next().value;
+    if (firstKey !== undefined) cleanCategoryCache.delete(firstKey);
+  }
+  cleanCategoryCache.set(raw, cleaned);
   return cleaned;
 }
 
@@ -386,8 +398,13 @@ export function saveCategoryIcon(catName: string, iconId: DailyIconId): void {
   } catch {}
 }
 
+const ICON_META_MAP = new Map<DailyIconId, DailyIconMeta>(
+  DAILY_LIFE_ICON_PACK.map(item => [item.id, item])
+);
+const FALLBACK_ICON_META = DAILY_LIFE_ICON_PACK[DAILY_LIFE_ICON_PACK.length - 1];
+
 export function getIconMetaById(iconId: DailyIconId): DailyIconMeta {
-  return DAILY_LIFE_ICON_PACK.find(item => item.id === iconId) || DAILY_LIFE_ICON_PACK[DAILY_LIFE_ICON_PACK.length - 1];
+  return ICON_META_MAP.get(iconId) || FALLBACK_ICON_META;
 }
 
 export function resolveCategoryIconId(catName: string): DailyIconId {

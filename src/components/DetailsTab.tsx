@@ -38,7 +38,19 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
   const [typeFilter, setTypeFilter] = useState<'All' | 'Expense' | 'Income'>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [visibleGroupCount, setVisibleGroupCount] = useState<number>(30);
+  const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
 
   // Extract deduplicated clean categories across transactions based on selected type filter
   const uniqueCategories = useMemo(() => {
@@ -191,16 +203,8 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
 
     const groups = sortedDates.map(dateStr => {
       const bucket = map[dateStr];
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const dateObj = (!isNaN(y) && !isNaN(m) && !isNaN(d)) ? new Date(y, m - 1, d) : new Date(dateStr);
-      const monStr = dateObj.toLocaleDateString('en-US', { month: 'short' });
-      const dayNum = dateObj.getDate();
-      const weekDay = dateObj.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', { weekday: 'long' });
-
       return {
         dateStr,
-        displayDate: `${monStr} ${dayNum}`,
-        displayWeekDay: weekDay,
         transactions: bucket.txs,
         totalIncome: bucket.totalIncome,
         totalExpense: bucket.totalExpense
@@ -215,7 +219,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       filteredTotals: { inc, exp, net: inc - exp, count: totalCount },
       dateGroups: groups
     };
-  }, [filteredTransactions, lang, isLifetime]);
+  }, [filteredTransactions, isLifetime]);
 
 
 
@@ -416,8 +420,9 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         )}
       </div>
 
-      {/* Hidden Print Layout (A4 optimized) */}
-      <div id="printable-details-report" className="hidden print:block printable-container text-slate-900 bg-white">
+      {/* Hidden Print Layout (A4 optimized, mounted only while printing to avoid thousands of idle DOM nodes) */}
+      {isPrinting && (
+        <div id="printable-details-report" className="hidden print:block printable-container text-slate-900 bg-white">
           <div className="border-b-2 border-slate-900 pb-3 mb-6 flex justify-between items-center">
             <h1 className="text-xl font-black uppercase italic">হাত খরচ Ledger</h1>
             <span className="text-xs">{new Date().toLocaleDateString()}</span>
@@ -442,7 +447,8 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
               ))}
             </tbody>
           </table>
-      </div>
+        </div>
+      )}
     </div>
   );
 });

@@ -36,7 +36,6 @@ import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue } from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
-import { ExportMonthModal } from './components/Modals';
 
 // Modular Components
 import { Header } from './components/Header';
@@ -114,22 +113,22 @@ const UsersTab = lazyWithRetry(() =>
 const PocketAuditTab = lazyWithRetry(() =>
   import('./components/PocketAuditTab').then(m => ({ default: m.PocketAuditTab }))
 );
-import {
-  DayDetailsModal,
-  EditTransactionModal,
-  DeleteConfirmModal,
-  CreateUserModal,
-  DeleteUserModal,
-  AddCategoryModal,
-  CategoryManagerModal,
-  MobileInstallModal,
-  EditProfileModal,
-  ExitConfirmModal,
-  SelfSignupModal,
-  UserProfileModal,
-  AppUpdateModal,
-  AppsScriptModal
-} from './components/Modals';
+const loadModals = () => import('./components/Modals');
+const DayDetailsModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DayDetailsModal })));
+const EditTransactionModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.EditTransactionModal })));
+const DeleteConfirmModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DeleteConfirmModal })));
+const CreateUserModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.CreateUserModal })));
+const DeleteUserModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DeleteUserModal })));
+const AddCategoryModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.AddCategoryModal })));
+const CategoryManagerModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.CategoryManagerModal })));
+const ExportMonthModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.ExportMonthModal })));
+const MobileInstallModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.MobileInstallModal })));
+const EditProfileModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.EditProfileModal })));
+const ExitConfirmModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.ExitConfirmModal })));
+const SelfSignupModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.SelfSignupModal })));
+const UserProfileModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.UserProfileModal })));
+const AppUpdateModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.AppUpdateModal })));
+const AppsScriptModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.AppsScriptModal })));
 import { usePWAInstall } from './usePWAInstall';
 import {
   checkGitHubForUpdates,
@@ -249,6 +248,7 @@ export default function App() {
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [showAppsScriptModal, setShowAppsScriptModal] = useState<boolean>(false);
+  const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 
   const handlePerformExportZip = async (params: { month: string; startDate?: string; endDate?: string }) => {
     setShowExportModal(false);
@@ -457,6 +457,7 @@ export default function App() {
       void import('./components/PocketAuditTab');
       void import('./components/MonthlySummaryTab');
       void import('./components/UsersTab');
+      void loadModals();
       if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
         void import('./components/Upcoming3MonthTab');
       }
@@ -1288,6 +1289,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showUpdateModal,
     showSelfSignupModal,
     showAppsScriptModal,
+    isMenuOpen,
     activeTab
   });
 
@@ -1308,6 +1310,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       showUpdateModal,
       showSelfSignupModal,
       showAppsScriptModal,
+      isMenuOpen,
       activeTab
     };
   }, [
@@ -1326,6 +1329,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     showUpdateModal,
     showSelfSignupModal,
     showAppsScriptModal,
+    isMenuOpen,
     activeTab
   ]);
 
@@ -1371,6 +1375,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     if (modalStateRef.current.showCategoryManager) {
       setShowCategoryManager(false);
+      return;
+    }
+    if (modalStateRef.current.isMenuOpen) {
+      setIsMenuOpen(false);
       return;
     }
     if (modalStateRef.current.showAppsScriptModal) {
@@ -2737,7 +2745,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (!blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
       const dx = e.changedTouches[0].clientX - startX;
-      if (Math.abs(dx) >= 40) {
+      if (startX <= 38 && dx >= 40 && !modalStateRef.current.isMenuOpen) {
+        setIsMenuOpen(true);
+      } else if (Math.abs(dx) >= 40) {
         const footerTabs: AppTab[] = (
           ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'] as AppTab[]
         ).filter(id => {
@@ -3909,14 +3919,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           </form>
         </div>
 
-        {/* Self Signup Modal */}
-        <SelfSignupModal
-          isOpen={showSelfSignupModal}
-          onClose={() => setShowSelfSignupModal(false)}
-          onSignup={handleSelfSignupSubmit}
-          lang={lang}
-          t={t}
-        />
+        {/* Self Signup Modal (lazy-loaded on demand) */}
+        {showSelfSignupModal && (
+          <Suspense fallback={null}>
+            <SelfSignupModal
+              isOpen={showSelfSignupModal}
+              onClose={() => setShowSelfSignupModal(false)}
+              onSignup={handleSelfSignupSubmit}
+              lang={lang}
+              t={t}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
@@ -3967,6 +3981,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onLogout={handleLogout}
           notifications={headerNotifications}
           onNotificationAction={handleNotificationAction}
+          isMenuOpen={isMenuOpen}
+          onMenuOpenChange={setIsMenuOpen}
         />
 
         <main
@@ -4190,7 +4206,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-between sm:justify-around gap-0.5 sm:gap-2 relative">
             {[
               { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), icon: BarChart3 },
-              { id: 'details' as const, label: t('Details', 'বিস্তারিত'), title: t('Details', 'বিস্তারিত'), icon: ListOrdered },
+              { id: 'details' as const, label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), title: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
               { id: 'entry' as const, label: t('Entry', 'এন্ট্রি'), title: t('Entry', 'এন্ট্রি'), icon: Plus },
               { id: 'upcoming_cost' as const, label: t('Upcoming Cost', 'আপকামিং'), title: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
               { id: 'pocket_audit' as const, label: t('Pocket Audit', 'পকেট অডিট'), title: t('Pocket Balance Audit', 'পকেট ব্যালেন্স অডিট'), icon: Calculator }
@@ -4214,7 +4230,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   title={item.title}
                   aria-label={item.title}
                   onClick={() => handleSelectFooterTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center py-1.5 px-2 sm:px-3.5 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent shrink-0 ${
+                  className={`relative flex flex-col items-center justify-center py-1.5 px-1.5 sm:px-3.5 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent shrink-0 ${
                     !isActive ? 'hover:bg-white/[0.05]' : ''
                   }`}
                 >
@@ -4253,7 +4269,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     )}
                   </motion.div>
 
-                  <span className={`text-[9.5px] min-[370px]:text-[10px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 whitespace-nowrap ${
+                  <span className={`text-[8.5px] min-[380px]:text-[9.5px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 whitespace-nowrap ${
                     isEntry
                       ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-white font-bold')
                       : (isActive ? 'text-white font-extrabold' : 'text-zinc-400 font-bold')
@@ -4271,40 +4287,68 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         </nav>
       </div>
 
-      {/* MODALS */}
-      <DayDetailsModal dateStr={selectedDateModal} transactions={effectiveTransactions} onClose={() => setSelectedDateModal(null)} onEdit={setEditingTx} onDelete={setDeletingTx} isReadOnly={isReadOnly} lang={lang} t={t} />
-      <EditTransactionModal tx={editingTx} onClose={() => setEditingTx(null)} onSave={handleUpdateTransaction} expenseCategories={expenseCategories} incomeCategories={incomeCategories} lang={lang} t={t} />
-      <DeleteConfirmModal tx={deletingTx} onClose={() => setDeletingTx(null)} onConfirm={handleConfirmDelete} isDeleting={isDeleting} lang={lang} t={t} />
-      <CreateUserModal isOpen={showCreateUserModal} onClose={() => setShowCreateUserModal(false)} onCreate={handleCreateUser} lang={lang} t={t} />
-      <DeleteUserModal user={userToDelete} onClose={() => setUserToDelete(null)} onConfirm={handleConfirmDeleteUser} lang={lang} t={t} />
-      <AddCategoryModal isOpen={showAddCatModal} type={catModalType} onClose={() => setShowAddCatModal(false)} onAdd={handleAddCategory} lang={lang} t={t} />
-      <CategoryManagerModal isOpen={showCategoryManager} onClose={() => setShowCategoryManager(false)} expenseCategories={expenseCategories} incomeCategories={incomeCategories} onUpdateCategories={handleUpdateCategories} onOpenAddModal={t => { setCatModalType(t); setShowAddCatModal(true); }} lang={lang} t={t} />
-      <ExportMonthModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} onExport={handlePerformExportZip} currentMonth={selectedMonth} monthMappings={monthMappings} lang={lang} t={t} />
-      <MobileInstallModal isOpen={showMobileModal} onClose={() => setShowMobileModal(false)} isInstallable={isInstallable} onInstall={install} lang={lang} t={t} />
-      <EditProfileModal user={editingUser} isOpen={editingUser !== null} onClose={() => setEditingUser(null)} onSave={handleSaveProfile} isAdmin={isSuperAdmin || currentUser?.role === 'admin'} lang={lang} t={t} />
-      <ExitConfirmModal isOpen={showExitModal} onClose={handleCloseExitModal} onConfirm={handleConfirmExit} lang={lang} t={t} />
-      <UserProfileModal user={currentUser} isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} lang={lang} t={t} onLogout={handleLogout} />
-      {isSuperAdmin && (
-        <AppsScriptModal
-          isOpen={showAppsScriptModal}
-          onClose={() => setShowAppsScriptModal(false)}
-          lang={lang}
-          t={t}
-        />
-      )}
-      <AppUpdateModal 
-        isOpen={showUpdateModal} 
-        onClose={() => {
-          if (updateInfoModal?.latestSha || updateInfoModal?.releaseUpdatedAt) {
-            recordUpdateDismissed(updateInfoModal.latestSha, updateInfoModal.releaseUpdatedAt);
-          }
-          setUpdateAutoStart(false);
-          setShowUpdateModal(false);
-        }} 
-        updateInfo={updateInfoModal}
-        autoStartDownload={updateAutoStart}
-        t={t} 
-      />
+      {/* MODALS (lazy-loaded on demand & prefetched in idle time) */}
+      <Suspense fallback={null}>
+        {selectedDateModal && (
+          <DayDetailsModal dateStr={selectedDateModal} transactions={effectiveTransactions} onClose={() => setSelectedDateModal(null)} onEdit={setEditingTx} onDelete={setDeletingTx} isReadOnly={isReadOnly} lang={lang} t={t} />
+        )}
+        {editingTx && (
+          <EditTransactionModal tx={editingTx} onClose={() => setEditingTx(null)} onSave={handleUpdateTransaction} expenseCategories={expenseCategories} incomeCategories={incomeCategories} lang={lang} t={t} />
+        )}
+        {deletingTx && (
+          <DeleteConfirmModal tx={deletingTx} onClose={() => setDeletingTx(null)} onConfirm={handleConfirmDelete} isDeleting={isDeleting} lang={lang} t={t} />
+        )}
+        {showCreateUserModal && (
+          <CreateUserModal isOpen={showCreateUserModal} onClose={() => setShowCreateUserModal(false)} onCreate={handleCreateUser} lang={lang} t={t} />
+        )}
+        {userToDelete && (
+          <DeleteUserModal user={userToDelete} onClose={() => setUserToDelete(null)} onConfirm={handleConfirmDeleteUser} lang={lang} t={t} />
+        )}
+        {showAddCatModal && (
+          <AddCategoryModal isOpen={showAddCatModal} type={catModalType} onClose={() => setShowAddCatModal(false)} onAdd={handleAddCategory} lang={lang} t={t} />
+        )}
+        {showCategoryManager && (
+          <CategoryManagerModal isOpen={showCategoryManager} onClose={() => setShowCategoryManager(false)} expenseCategories={expenseCategories} incomeCategories={incomeCategories} onUpdateCategories={handleUpdateCategories} onOpenAddModal={t => { setCatModalType(t); setShowAddCatModal(true); }} lang={lang} t={t} />
+        )}
+        {showExportModal && (
+          <ExportMonthModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} onExport={handlePerformExportZip} currentMonth={selectedMonth} monthMappings={monthMappings} lang={lang} t={t} />
+        )}
+        {showMobileModal && (
+          <MobileInstallModal isOpen={showMobileModal} onClose={() => setShowMobileModal(false)} isInstallable={isInstallable} onInstall={install} lang={lang} t={t} />
+        )}
+        {editingUser !== null && (
+          <EditProfileModal user={editingUser} isOpen={editingUser !== null} onClose={() => setEditingUser(null)} onSave={handleSaveProfile} isAdmin={isSuperAdmin || currentUser?.role === 'admin'} lang={lang} t={t} />
+        )}
+        {showExitModal && (
+          <ExitConfirmModal isOpen={showExitModal} onClose={handleCloseExitModal} onConfirm={handleConfirmExit} lang={lang} t={t} />
+        )}
+        {showProfileModal && (
+          <UserProfileModal user={currentUser} isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} lang={lang} t={t} onLogout={handleLogout} />
+        )}
+        {isSuperAdmin && showAppsScriptModal && (
+          <AppsScriptModal
+            isOpen={showAppsScriptModal}
+            onClose={() => setShowAppsScriptModal(false)}
+            lang={lang}
+            t={t}
+          />
+        )}
+        {showUpdateModal && (
+          <AppUpdateModal
+            isOpen={showUpdateModal}
+            onClose={() => {
+              if (updateInfoModal?.latestSha || updateInfoModal?.releaseUpdatedAt) {
+                recordUpdateDismissed(updateInfoModal.latestSha, updateInfoModal.releaseUpdatedAt);
+              }
+              setUpdateAutoStart(false);
+              setShowUpdateModal(false);
+            }}
+            updateInfo={updateInfoModal}
+            autoStartDownload={updateAutoStart}
+            t={t}
+          />
+        )}
+      </Suspense>
 
       {isAppExited && (
         <div className="fixed inset-0 z-[9999999] bg-[#121417]/95 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-center animate-fadeIn text-zinc-100">
