@@ -9,7 +9,7 @@ import {
   Plus
 } from 'lucide-react';
 import { Transaction, TransactionType } from '../types';
-import { cleanCategoryName } from '../utils/categoryUtils';
+import { cleanCategoryName, resolveEntryCategoryColor } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import { formatNumberLocale } from '../utils/dateUtils';
 import { CategoryIcon } from './CategoryIcon';
@@ -58,6 +58,8 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   t
 }) => {
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
+  const [lastAddedType, setLastAddedType] = useState<TransactionType | null>(null);
+  const lastAddedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Listen for back button / external close events
   useEffect(() => {
@@ -65,7 +67,10 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
       setIsCalculatorOpen(false);
     };
     window.addEventListener('close-calc-modal', handleCloseEvent);
-    return () => window.removeEventListener('close-calc-modal', handleCloseEvent);
+    return () => {
+      window.removeEventListener('close-calc-modal', handleCloseEvent);
+      if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
+    };
   }, []);
 
   const handleKeyClickRef = React.useRef<(key: string) => void>(() => {});
@@ -324,7 +329,16 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
       setCalcDisplay(String(evaluated));
     }
     setIsCalculatorOpen(false);
+    const submittedType = entryType;
     await onSubmit(evaluated > 0 ? evaluated : undefined);
+    if (evaluated > 0) {
+      if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
+      setLastAddedType(submittedType);
+      lastAddedTimerRef.current = setTimeout(() => {
+        setLastAddedType(null);
+        lastAddedTimerRef.current = null;
+      }, 3200);
+    }
   };
 
   handleKeyClickRef.current = handleKeyClick;
@@ -388,11 +402,18 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               className="bg-[#1B1F26]/85 backdrop-blur-md border border-white/10 p-3.5 rounded-2xl shadow-lg shadow-black/25 flex items-center justify-between cursor-pointer hover:bg-[#222730]/90 transition-all active:scale-98"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
-                }`}>
-                  <CategoryIcon category={entryCategory} size="md" />
-                </div>
+                {(() => {
+                  const selectedColor = resolveEntryCategoryColor(entryCategory);
+                  return (
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      selectedColor
+                        ? selectedColor.solidClass
+                        : entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
+                    }`}>
+                      <CategoryIcon category={entryCategory} size="md" />
+                    </div>
+                  );
+                })()}
                 <div className="min-w-0">
                   <span className="text-[9.5px] font-bold text-zinc-400 uppercase tracking-wider block">
                     {t('Selected Category', 'নির্বাচিত ক্যাটাগরি')}
@@ -417,6 +438,29 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                 <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white/[0.12]">
                   <Plus className="w-4 h-4" />
                 </div>
+              </div>
+            </m.div>
+          ) : lastAddedType ? (
+            <m.div
+              key={`added-${lastAddedType}`}
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              className="flex justify-center py-1"
+            >
+              <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-extrabold shadow-sm ${
+                lastAddedType === 'Expense'
+                  ? 'bg-rose-500/15 border-rose-500/40 text-[#FF6B4A]'
+                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${
+                  lastAddedType === 'Expense' ? 'bg-[#E04F33]' : 'bg-emerald-400'
+                }`} />
+                <span>
+                  {lastAddedType === 'Expense'
+                    ? 'Added New Expense'
+                    : 'Added New Income'}
+                </span>
               </div>
             </m.div>
           ) : (
@@ -461,6 +505,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
             const isSelected = entryCategory === cat;
             const isDragging = draggingCat === cat;
             const label = cleanCategoryName(cat, lang);
+            const customColor = resolveEntryCategoryColor(cat);
             return (
               <m.button
                 key={cat}
@@ -485,18 +530,20 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                   isDragging
                     ? 'bg-[#252A34] text-zinc-100 ring-2 ring-amber-400 scale-105 shadow-xl z-20 opacity-95'
                     : isSelected
-                    ? 'bg-white/15 text-white'
+                    ? (customColor ? customColor.ringClass : 'bg-white/15 text-white')
                     : 'bg-transparent hover:bg-white/[0.06] text-zinc-200 active:scale-95'
                 }`}
               >
-                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors ${
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center mb-1.5 pointer-events-none transition-colors border ${
                   isSelected
-                    ? (entryType === 'Expense' ? 'bg-[#E04F33] text-white shadow-md' : 'bg-[#0EA5E9] text-white shadow-md')
-                    : 'bg-[#1D2129]/85 border border-white/10 text-zinc-200 shadow-sm'
+                    ? (customColor ? `${customColor.solidClass} border-transparent` : entryType === 'Expense' ? 'bg-[#E04F33] border-transparent text-white shadow-md' : 'bg-[#0EA5E9] border-transparent text-white shadow-md')
+                    : (customColor ? `${customColor.bgClass} ${customColor.textClass} shadow-sm` : 'bg-[#1D2129]/85 border-white/10 text-zinc-200 shadow-sm')
                 }`}>
                   <CategoryIcon category={cat} size="md" className="shrink-0 pointer-events-none" />
                 </div>
-                <span className="text-[11px] sm:text-xs font-semibold text-center leading-tight tracking-tight line-clamp-2 break-words w-full pointer-events-none">
+                <span className={`text-[11px] sm:text-xs font-semibold text-center leading-tight tracking-tight line-clamp-2 break-words w-full pointer-events-none ${
+                  customColor && !isSelected ? customColor.textClass : ''
+                }`}>
                   {label}
                 </span>
               </m.button>
@@ -543,11 +590,18 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               {/* Header: Category + Date + Close */}
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                    entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
-                  }`}>
-                    <CategoryIcon category={entryCategory} size="md" />
-                  </div>
+                  {(() => {
+                    const modalColor = resolveEntryCategoryColor(entryCategory);
+                    return (
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                        modalColor
+                          ? modalColor.solidClass
+                          : entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
+                      }`}>
+                        <CategoryIcon category={entryCategory} size="md" />
+                      </div>
+                    );
+                  })()}
                   <div className="min-w-0">
                     <span className="text-xs sm:text-sm font-extrabold text-zinc-100 truncate block max-w-[140px]">
                       {cleanCategoryName(entryCategory, lang)}

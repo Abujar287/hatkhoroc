@@ -24,15 +24,21 @@ import {
   CheckCircle2,
   PackageCheck,
   RefreshCw,
-  AlertTriangle
+  AlertTriangle,
+  Camera
 } from 'lucide-react';
 import { Transaction, AppUser, TransactionType, AppTab, UserRole } from '../types';
 import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel, getTodayIsoDate, isMonthMappingArrived } from '../utils/dateUtils';
 import {
+  CATEGORY_COLOR_PRESETS,
+  CATEGORY_ICON_GROUPS,
+  CategoryColorId,
   cleanCategoryName,
-  DAILY_LIFE_ICON_PACK,
   DailyIconId,
+  getIconMetaById,
+  getSavedCategoryColorId,
   resolveCategoryIconId,
+  saveCategoryColor,
   saveCategoryIcon
 } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
@@ -945,6 +951,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [selectedIconId, setSelectedIconId] = useState<DailyIconId>('wallet_cash');
+  const [selectedColorId, setSelectedColorId] = useState<CategoryColorId>('auto');
   const [hasManualIcon, setHasManualIcon] = useState(false);
 
   const handleNameChange = (val: string) => {
@@ -959,6 +966,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
     if (!name.trim()) return;
     const cleanName = cleanCategoryName(name.trim(), lang) || name.trim();
     saveCategoryIcon(cleanName, selectedIconId);
+    saveCategoryColor(cleanName, selectedColorId);
     onAdd(cleanName, type);
     onClose();
   };
@@ -966,18 +974,25 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4 animate-fadeIn"
+        className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-2.5 sm:p-4 animate-fadeIn"
         onClick={onClose}
       >
         <div
-          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-md rounded-2xl p-4 sm:p-5 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[92vh] overflow-y-auto overscroll-contain my-auto"
+          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-lg sm:max-w-2xl rounded-2xl p-3.5 sm:p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[94vh] overflow-y-auto overscroll-contain my-auto"
           onClick={e => e.stopPropagation()}
         >
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5 mb-3">
+        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
           <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-white" />
-            <h3 className="text-xs font-bold text-zinc-100">
-              {t('Add New Category', 'নতুন ক্যাটাগরি যোগ')} ({type === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')})
+            <Tag className={`w-4 h-4 ${type === 'Expense' ? 'text-[#FF6B4A]' : 'text-emerald-400'}`} />
+            <h3 className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
+              <span>{t('Add New Category', 'নতুন ক্যাটাগরি যোগ')}</span>
+              <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                type === 'Expense'
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              }`}>
+                {type === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')}
+              </span>
             </h3>
           </div>
           <button
@@ -989,18 +1004,16 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div className="flex items-center gap-3">
-            <CategoryIcon iconId={selectedIconId} withBadge size="md" />
+        <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
+          {/* Category Name + Live Icon/Color Preview */}
+          <div className="flex items-center gap-2.5">
+            <CategoryIcon iconId={selectedIconId} colorId={selectedColorId} withBadge size="md" />
             <div className="flex-1 min-w-0">
-              <label className="text-[11px] font-semibold text-zinc-300 block mb-1">
-                {t('Category Name', 'ক্যাটাগরির নাম')}
-              </label>
               <input
                 type="text"
                 value={name}
                 onChange={e => handleNameChange(e.target.value)}
-                placeholder={t('e.g., Room Rent, Bajar, Electricity', 'যেমন: রুম ভাড়া, বাজার, বিদ্যুৎ')}
+                placeholder={t('Category Name (e.g., Room Rent, Bajar, Electricity)', 'ক্যাটাগরির নাম (যেমন: রুম ভাড়া, বাজার, বিদ্যুৎ)')}
                 className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
                 required
                 autoFocus
@@ -1008,46 +1021,97 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[10.5px] font-bold text-zinc-300 uppercase tracking-wider">
-                {t('Select Realistic Daily Icon', 'বাস্তবসম্মত আইকন বাছুন')}
-              </label>
-              <span className="text-[10px] font-semibold text-white">
-                {DAILY_LIFE_ICON_PACK.find(i => i.id === selectedIconId)?.label}
-              </span>
-            </div>
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-48 overflow-y-auto p-2 rounded-xl bg-white/[0.04] border border-white/[0.08]">
-              {DAILY_LIFE_ICON_PACK.map(item => {
-                const isSelected = selectedIconId === item.id;
+          {/* Category Input Color Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07]">
+            <span className="text-[10.5px] font-bold text-zinc-300">
+              {t('Input Color:', 'ইনপুট কালার:')}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CATEGORY_COLOR_PRESETS.map(preset => {
+                const isSelected = selectedColorId === preset.id;
                 return (
                   <button
-                    key={item.id}
+                    key={preset.id}
                     type="button"
-                    title={item.label}
-                    aria-label={item.label}
-                    onClick={() => {
-                      setSelectedIconId(item.id);
-                      setHasManualIcon(true);
-                    }}
-                    className={`aspect-square flex items-center justify-center p-2 rounded-xl border transition-all cursor-pointer active:scale-95 ${
-                      isSelected
-                        ? 'bg-white/15 border-white text-white ring-1 ring-white/50'
-                        : 'bg-white/[0.04] border-white/10 hover:border-white/40 text-zinc-200 hover:bg-white/[0.08]'
+                    title={lang === 'bn' ? preset.bnLabel : preset.label}
+                    aria-label={lang === 'bn' ? preset.bnLabel : preset.label}
+                    onClick={() => setSelectedColorId(preset.id)}
+                    className={`w-5 h-5 rounded-full transition-all cursor-pointer flex items-center justify-center ${preset.swatchClass} ${
+                      isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1B1F26] scale-110' : 'opacity-80 hover:opacity-100 hover:scale-105'
                     }`}
                   >
-                    <CategoryIcon iconId={item.id} size="md" className={isSelected ? 'text-white' : item.textClass} />
+                    {isSelected && <Check className={`w-2.5 h-2.5 stroke-[3] ${preset.id === 'zinc' || preset.id === 'amber' || preset.id === 'cyan' ? 'text-zinc-950' : 'text-white'}`} />}
                   </button>
                 );
               })}
             </div>
           </div>
 
+          {/* Compact 1-Page Category-Wise Icon Library (9 Cards, 3x3 Grid) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <label className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">
+                {t('Category-Wise Icon Library', 'ক্যাটাগরি ভিত্তিক আইকন লাইব্রেরি')}
+              </label>
+              <span className="text-[10px] font-semibold text-zinc-200">
+                {(() => {
+                  const meta = getIconMetaById(selectedIconId);
+                  return lang === 'bn' ? meta.bnLabel : meta.label;
+                })()}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-white/[0.02] border border-white/[0.07]">
+              {CATEGORY_ICON_GROUPS.map(group => (
+                <div
+                  key={group.id}
+                  className="rounded-lg bg-[#131720]/90 border border-white/[0.07] p-1.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-1 px-0.5">
+                    <p className="text-[9.5px] font-bold text-zinc-200 truncate leading-tight">
+                      {lang === 'bn' ? group.titleBn : group.titleEn}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {group.iconIds.map(id => {
+                      const item = getIconMetaById(id);
+                      const isSelected = selectedIconId === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          title={lang === 'bn' ? item.bnLabel : item.label}
+                          aria-label={lang === 'bn' ? item.bnLabel : item.label}
+                          onClick={() => {
+                            setSelectedIconId(id);
+                            setHasManualIcon(true);
+                          }}
+                          className={`h-7 flex items-center justify-center rounded-md border transition-all cursor-pointer active:scale-95 ${
+                            isSelected
+                              ? 'bg-white/20 border-white text-white ring-1 ring-white/50'
+                              : 'bg-white/[0.03] border-white/[0.08] hover:border-white/35 text-zinc-300 hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <CategoryIcon iconId={id} size="xs" className={isSelected ? 'text-white' : item.textClass} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <button
             type="submit"
-            className="w-full py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-bold shadow-sm cursor-pointer active:scale-98 text-xs transition-all"
+            className={`w-full py-2.5 rounded-xl font-bold shadow-sm cursor-pointer active:scale-98 text-xs transition-all ${
+              type === 'Expense'
+                ? 'bg-[#E04F33] hover:bg-[#c93e24] text-white'
+                : 'bg-[#0EA5E9] hover:bg-[#0284C7] text-white'
+            }`}
           >
-            {t('Add Category', 'ক্যাটাগরি যোগ করুন')}
+            {type === 'Expense'
+              ? t('Add Expense Category', 'খরচ ক্যাটাগরি যোগ করুন')
+              : t('Add Income Category', 'আয় ক্যাটাগরি যোগ করুন')}
           </button>
         </form>
       </div>
@@ -1399,177 +1463,8 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
 // ========================================================
 // 9. CATEGORY DETAILS MODAL (POPUP WHEN TAPPING A CATEGORY)
 // ========================================================
-export interface CategoryDetailsModalProps {
-  categoryName: string | null;
-  transactions: Transaction[];
-  onClose: () => void;
-  onEdit?: (tx: Transaction) => void;
-  onDelete?: (tx: Transaction) => void;
-  lang: 'en' | 'bn';
-  t: (en: string, bn: string) => string;
-  isReadOnly?: boolean;
-}
-
-export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
-  categoryName,
-  transactions,
-  onClose,
-  onEdit,
-  onDelete,
-  lang,
-  t,
-  isReadOnly
-}) => {
-  if (!categoryName) return null;
-
-  const catTxs = transactions.filter(tx => {
-    if (!categoryName) return false;
-    const c1 = cleanCategoryName(tx.category, 'en').toLowerCase();
-    const c2 = cleanCategoryName(categoryName, 'en').toLowerCase();
-    if (c1 === c2) return true;
-    const b1 = cleanCategoryName(tx.category, 'bn').toLowerCase();
-    const b2 = cleanCategoryName(categoryName, 'bn').toLowerCase();
-    if (b1 === b2) return true;
-    return c1.includes(c2) || c2.includes(c1) || b1.includes(b2) || b2.includes(b1);
-  });
-  const totalVal = catTxs.reduce((sum, tx) => sum + Math.abs(evaluateExpression(tx.value)), 0);
-  const isExpense = catTxs.length > 0 ? catTxs[0].type === 'Expense' : true;
-
-  return (
-    <ModalPortal>
-      <div
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4 animate-fadeIn"
-        onClick={onClose}
-      >
-        <div
-          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-[360px] rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[85vh] overflow-y-auto overscroll-contain my-auto"
-          onClick={e => e.stopPropagation()}
-        >
-        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Tag className="w-3.5 h-3.5 text-white shrink-0" />
-            <h3 className="text-xs font-bold text-zinc-100 truncate max-w-[220px]">
-              {cleanCategoryName(categoryName, lang)} {t('Details', 'এর হিসাব')}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-zinc-100 rounded-full bg-white/[0.06] hover:bg-white/[0.12] cursor-pointer shrink-0 border border-white/10 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Category Total Header */}
-        <div className="p-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl flex items-center justify-between mb-2.5">
-          <div>
-            <span className="text-[9.5px] text-zinc-400 block font-semibold">
-              {t('Total Records', 'মোট সংখ্যা')}
-            </span>
-            <span className="text-xs font-bold text-zinc-100">
-              {catTxs.length} {t('items', 'টি')}
-            </span>
-          </div>
-          <div className="text-right">
-            <span className="text-[9.5px] text-zinc-400 block font-semibold">
-              {isExpense ? t('Total Spent', 'মোট খরচ') : t('Total Income', 'মোট আয়')}
-            </span>
-            <span
-              className={`text-xs font-extrabold tabular-nums ${
-                isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
-              }`}
-            >
-              {isExpense ? '-' : '+'}
-              {formatNumberLocale(totalVal, lang)}
-            </span>
-          </div>
-        </div>
-
-        {/* Transactions List */}
-        {catTxs.length === 0 ? (
-          <p className="text-[11px] text-zinc-500 text-center py-6">
-            {t('No transactions found in this category.', 'এই ক্যাটাগরিতে কোনো হিসাব নেই।')}
-          </p>
-        ) : (
-          <div className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-0.5">
-            {catTxs.map((tx, idx) => {
-              const isExpense = tx.type === 'Expense';
-              return (
-                <div
-                  key={tx.id ? `cat_tx_${tx.id}_${idx}` : `cat_tx_idx_${idx}`}
-                  className="flex items-center justify-between p-2 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] rounded-xl transition-all group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                    <CategoryIcon category={tx.category} withBadge size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-zinc-100 text-[11px] truncate">
-                          {cleanCategoryName(tx.category, lang)}
-                        </span>
-                        {tx.isAutoArrear && (
-                          <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0">
-                            {t('Auto', 'অটো')}
-                          </span>
-                        )}
-                        <span className="text-[9.5px] text-zinc-400 shrink-0 font-medium">
-                          {formatDateShortDemo(tx.date, lang)}
-                        </span>
-                      </div>
-                      {tx.note && (
-                        <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                          {tx.note}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`font-extrabold text-[11px] tabular-nums ${
-                        isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
-                      }`}
-                    >
-                      {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
-                    </span>
-
-                    {!isReadOnly && !tx.isAutoArrear && onEdit && onDelete && (
-                      <div className="flex items-center gap-1 ml-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onEdit(tx);
-                          }}
-                          className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-white rounded hover:bg-white/[0.08] cursor-pointer transition-colors"
-                          title={t('Edit', 'এডিট')}
-                        >
-                          <Edit3 className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onDelete(tx);
-                          }}
-                          className="w-6 h-6 flex items-center justify-center text-zinc-400 hover:text-[#FF6B4A] rounded hover:bg-white/[0.08] cursor-pointer transition-colors"
-                          title={t('Delete', 'মুছুন')}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-    </ModalPortal>
-  );
-};
+export { CategoryDetailsModal } from './CategoryDetailsModal';
+export type { CategoryDetailsModalProps } from './CategoryDetailsModal';
 
 // ========================================================
 // 10. GOOGLE APPS SCRIPT CODE MODAL
@@ -1706,6 +1601,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
   const [editIconId, setEditIconId] = useState<DailyIconId>('wallet_cash');
+  const [editColorId, setEditColorId] = useState<CategoryColorId>('auto');
   const [warningMsg, setWarningMsg] = useState('');
 
   const categories = activeType === 'Expense' ? expenseCategories : incomeCategories;
@@ -1861,6 +1757,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
     setEditingIndex(index);
     setEditValue(cat);
     setEditIconId(resolveCategoryIconId(cat));
+    setEditColorId(getSavedCategoryColorId(cat));
   };
 
   const handleSaveEdit = (index: number) => {
@@ -1872,6 +1769,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
     const cats = [...orderedCats];
     cats[index] = trimmed;
     saveCategoryIcon(trimmed, editIconId);
+    saveCategoryColor(trimmed, editColorId);
     setOrderedCats(cats);
     orderedRef.current = cats;
     onUpdateCategories(cats, activeType);
@@ -1899,7 +1797,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
         onClick={onClose}
       >
         <div
-          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-md rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[85vh] flex flex-col my-auto"
+          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-lg sm:max-w-xl rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[88vh] flex flex-col my-auto"
           onClick={e => e.stopPropagation()}
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3 shrink-0">
@@ -2000,7 +1898,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                       >
                         <GripVertical className="w-3.5 h-3.5" />
                       </div>
-                      <CategoryIcon category={cat} iconId={isEditing ? editIconId : undefined} withBadge size="sm" />
+                      <CategoryIcon category={cat} iconId={isEditing ? editIconId : undefined} colorId={isEditing ? editColorId : undefined} withBadge size="sm" />
                       {isEditing ? (
                         <input
                           type="text"
@@ -2060,22 +1958,60 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                   </div>
 
                   {isEditing && (
-                    <div className="grid grid-cols-8 gap-1 pt-1.5 border-t border-white/10">
-                      {DAILY_LIFE_ICON_PACK.map(item => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          title={item.label}
-                          onClick={() => setEditIconId(item.id)}
-                          className={`p-1 rounded-lg border flex items-center justify-center cursor-pointer transition-all ${
-                            editIconId === item.id
-                              ? 'bg-white/15 border-white text-white'
-                              : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:border-white/40'
-                          }`}
-                        >
-                          <CategoryIcon iconId={item.id} size="xs" />
-                        </button>
-                      ))}
+                    <div className="space-y-2 pt-2 border-t border-white/10">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 px-1.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+                        <span className="text-[10px] font-bold text-zinc-300">
+                          {t('Input Color:', 'ইনপুট কালার:')}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {CATEGORY_COLOR_PRESETS.map(preset => {
+                            const isSelected = editColorId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                title={lang === 'bn' ? preset.bnLabel : preset.label}
+                                onClick={() => setEditColorId(preset.id)}
+                                className={`w-4 h-4 rounded-full transition-all cursor-pointer flex items-center justify-center ${preset.swatchClass} ${
+                                  isSelected ? 'ring-2 ring-white ring-offset-1 ring-offset-[#1B1F26] scale-110' : 'opacity-80 hover:opacity-100'
+                                }`}
+                              >
+                                {isSelected && <Check className={`w-2.5 h-2.5 stroke-[3] ${preset.id === 'zinc' || preset.id === 'amber' || preset.id === 'cyan' ? 'text-zinc-950' : 'text-white'}`} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        {CATEGORY_ICON_GROUPS.map(group => (
+                          <div key={group.id} className="rounded-lg bg-[#131720]/90 border border-white/[0.07] p-1.5 space-y-1">
+                            <div className="text-[9px] font-bold text-zinc-300 truncate px-0.5">
+                              {lang === 'bn' ? group.titleBn : group.titleEn}
+                            </div>
+                            <div className="grid grid-cols-4 gap-0.5">
+                              {group.iconIds.map(id => {
+                                const item = getIconMetaById(id);
+                                const isSelected = editIconId === id;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    title={lang === 'bn' ? item.bnLabel : item.label}
+                                    onClick={() => setEditIconId(id)}
+                                    className={`h-6 rounded-md border flex items-center justify-center cursor-pointer transition-all ${
+                                      isSelected
+                                        ? 'bg-white/20 border-white text-white'
+                                        : 'bg-white/[0.03] border-white/[0.08] text-zinc-300 hover:border-white/40'
+                                    }`}
+                                  >
+                                    <CategoryIcon iconId={id} size="xs" className={isSelected ? 'text-white' : item.textClass} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2535,10 +2471,55 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   user,
   isOpen,
   onClose,
-  lang,
   t,
   onLogout
 }) => {
+  const [avatarUrl, setAvatarUrl] = useState<string>('/avatar-default.png');
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !user?.username) return;
+    try {
+      const saved = localStorage.getItem(`app_user_avatar_${user.username}`);
+      setAvatarUrl(saved || '/avatar-default.png');
+    } catch {
+      setAvatarUrl('/avatar-default.png');
+    }
+  }, [isOpen, user?.username]);
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.username) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        try {
+          localStorage.setItem(`app_user_avatar_${user.username}`, dataUrl);
+          setAvatarUrl(dataUrl);
+          window.dispatchEvent(new CustomEvent('app-avatar-updated'));
+        } catch {
+          // ignore storage quota errors
+        }
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   if (!isOpen || !user) return null;
 
   return (
@@ -2554,9 +2535,30 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/20">
-                <User className="w-5 h-5" />
-              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="relative w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border border-white/25 overflow-hidden cursor-pointer group shrink-0"
+                title={t('Change profile photo', 'প্রোফাইল ছবি পরিবর্তন করুন')}
+              >
+                <img
+                  src={avatarUrl}
+                  alt={user.displayName}
+                  className="w-full h-full object-cover object-top"
+                  onError={() => setAvatarUrl('')}
+                />
+                {!avatarUrl && <User className="w-5 h-5" />}
+                <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Camera className="w-4 h-4 text-white" />
+                </span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarUpload}
+                className="hidden"
+              />
               <div>
                 <h3 className="text-sm font-bold text-zinc-100">{user.displayName}</h3>
                 <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">

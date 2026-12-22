@@ -83,7 +83,7 @@ export async function renderBajarMemoToBlob(params: {
   } catch {}
 
   const { date, items, totalAmount, boughtCount, pendingCount, boughtAmount, lang } = params;
-  const fontStack = '"Plus Jakarta Sans", "Hind Siliguri", "Anek Bangla", system-ui, -apple-system, sans-serif';
+  const fontStack = '"Hind Siliguri", system-ui, -apple-system, sans-serif';
 
   const pad = 12;
   const cardWidth = 440;

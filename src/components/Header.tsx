@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { m, AnimatePresence } from 'framer-motion';
 import {
   Users,
-  Menu,
   Calendar,
   CalendarRange,
   CalendarClock,
@@ -14,10 +13,17 @@ import {
   FileSpreadsheet,
   RefreshCw,
   ShoppingBasket,
+  BarChart3,
+  ListOrdered,
+  PlusCircle,
+  Calculator,
+  TrendingUp,
+  User,
   X
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
-import { findMonthMapping, getMonthKeyFromLabel, formatMonth2DigitYear } from '../utils/dateUtils';
+import { cleanMappingLabel } from '../utils/dateUtils';
+import { MenuGridDotsIcon } from './NavIcons';
 
 interface HeaderProps {
   currentUser: AppUser | null;
@@ -43,6 +49,7 @@ interface HeaderProps {
   onNotificationAction?: (notification: AppNotification) => void;
   isMenuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
+  onDefaultMonthClick?: (defaultMonth: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -54,15 +61,19 @@ export const Header: React.FC<HeaderProps> = ({
   dueTodayTask,
   onPayTask,
   onLogout,
+  onProfileClick,
   onOpenScript,
   onCheckForUpdates,
   isCheckingUpdates = false,
   activeTab,
   setActiveTab,
   isMenuOpen: controlledMenuOpen,
-  onMenuOpenChange
+  onMenuOpenChange,
+  onDefaultMonthClick
 }) => {
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
   const isMenuOpen = controlledMenuOpen !== undefined ? controlledMenuOpen : internalMenuOpen;
   const setIsMenuOpen = (next: boolean | ((prev: boolean) => boolean)) => {
     const resolved = typeof next === 'function' ? next(isMenuOpen) : next;
@@ -76,63 +87,66 @@ export const Header: React.FC<HeaderProps> = ({
   const drawerTouchStartY = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!isMenuOpen) return;
+    if (!isMenuOpen && !showLogoutConfirm) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsMenuOpen(false);
+        if (showLogoutConfirm) {
+          setShowLogoutConfirm(false);
+        } else {
+          setIsMenuOpen(false);
+        }
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isMenuOpen]);
-
-  const activeMonthLabel = React.useMemo(() => {
-    const mapping = findMonthMapping(monthMappings, selectedMonth);
-    if (mapping && mapping.label) {
-      return mapping.label;
-    }
-
-    try {
-      const monthKey = getMonthKeyFromLabel(selectedMonth) || selectedMonth;
-      if (monthKey.includes('-')) {
-        const parts = monthKey.split('-');
-        if (parts.length === 2) {
-          const y = Number(parts[0]);
-          const m = Number(parts[1]);
-          if (!isNaN(y) && !isNaN(m)) {
-            const d = new Date(y, m - 1, 1);
-            return d.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', {
-              month: 'short',
-              year: 'numeric'
-            });
-          }
-        }
-      }
-      return selectedMonth;
-    } catch {
-      return selectedMonth;
-    }
-  }, [selectedMonth, lang, monthMappings]);
+  }, [isMenuOpen, showLogoutConfirm]);
 
   const userDisplayName = currentUser?.displayName || currentUser?.username || 'User';
   const isSuperAdmin = currentUser?.role === 'super_admin' || currentUser?.username?.toLowerCase() === 'abujar287';
+  const isReadOnlyUser = Boolean(currentUser?.isReadOnly || currentUser?.role === 'super_admin_2');
 
-  const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean }[] = [
+  const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean; hideIfReadOnly?: boolean }[] = [
+    { id: 'summary', label: t('Summary', 'সারাংশ'), icon: BarChart3 },
+    { id: 'details', label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
+    { id: 'entry', label: t('Entry', 'এন্ট্রি'), icon: PlusCircle, hideIfReadOnly: true },
+    { id: 'upcoming_cost', label: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
+    { id: 'pocket_audit', label: t('Pocket Audit', 'পকেট অডিট'), icon: Calculator },
     { id: 'bajar_list', label: t('Bajar List', 'বাজার লিস্ট'), icon: ShoppingBasket },
     { id: 'budget', label: t('Budget Planner', 'বাজেট প্ল্যানার'), icon: Sliders },
     { id: 'monthly_summary', label: t('Monthly Overview', 'মাসিক ওভারভিউ'), icon: CalendarRange },
     { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },
     { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
-    { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: CalendarClock, superAdminOnly: true },
+    { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: TrendingUp, superAdminOnly: true },
     { id: 'users', label: t('User Management', 'ইউজার ম্যানেজমেন্ট'), icon: Users, superAdminOnly: true },
   ];
 
-  const visibleMenuItems = menuItems.filter(item => !item.superAdminOnly || isSuperAdmin);
+  const visibleMenuItems = menuItems.filter(item => {
+    if (item.superAdminOnly && !isSuperAdmin) return false;
+    if (item.hideIfReadOnly && isReadOnlyUser) return false;
+    return true;
+  });
+
+  const defaultMonthMapping = React.useMemo(
+    () => monthMappings.find(m => m.isDefault),
+    [monthMappings]
+  );
+  const rawDefaultMonth = defaultMonthMapping?.label || selectedMonth;
+  const displayDefaultMonth = React.useMemo(() => {
+    const cleaned = cleanMappingLabel(rawDefaultMonth);
+    if (cleaned) return cleaned;
+    if (/^\d{4}-\d{2}$/.test(rawDefaultMonth)) {
+      const [y, m] = rawDefaultMonth.split('-').map(Number);
+      const d = new Date(y, m - 1, 1);
+      return d.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', { month: 'short', year: '2-digit' });
+    }
+    return rawDefaultMonth;
+  }, [rawDefaultMonth, lang]);
 
   return (
-    <header className="shrink-0 z-40 bg-[#16191E]/85 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.08] shadow-sm shadow-black/25 sticky top-0">
+    <header className="shrink-0 z-40 bg-[#0D131E]/95 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.06] shadow-sm shadow-black/30 sticky top-0 relative overflow-hidden">
+      <div className="pointer-events-none absolute -top-10 right-2 w-52 h-28 rounded-full bg-teal-500/12 blur-2xl" />
       <AnimatePresence>
         {dueTodayTask && (
           <m.div
@@ -140,7 +154,7 @@ export const Header: React.FC<HeaderProps> = ({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="bg-[#D95338] text-white px-3.5 py-1.5 flex items-center justify-between border-b border-white/15 overflow-hidden"
+            className="relative z-10 bg-[#D95338] text-white px-3.5 py-1.5 flex items-center justify-between border-b border-white/15 overflow-hidden"
           >
             <span className="truncate mr-2 text-[11px] font-semibold tabular-nums">
               {dueTodayTask.title} : {dueTodayTask.amount.toLocaleString()}
@@ -156,30 +170,37 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-6">
-        {/* Left Zone: Flat 3-line Menu, Logo & Stacked App Name + User Name */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
-          <div className="relative shrink-0">
-            <m.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={() => setIsMenuOpen(prev => !prev)}
-              className={`p-1 sm:p-1.5 bg-transparent border-0 transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
-                isMenuOpen
-                  ? 'text-white'
-                  : 'text-zinc-300 hover:text-white'
-              }`}
-              title={t('Menu', 'মেনু')}
-              aria-label={t('Menu', 'মেনু')}
-            >
-              <Menu className="w-5 h-5" />
-            </m.button>
+      <div className="relative z-10 w-full max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-5">
+        {/* Left Zone: Squircle App Logo & Stacked App Name + User Name */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('summary')}
+          className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 shrink text-left cursor-pointer select-none group"
+        >
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[13px] bg-[#1C2027]/95 border border-white/15 p-1 flex items-center justify-center shrink-0 shadow-md shadow-black/35 transition-transform duration-150 group-hover:scale-105">
+            <img
+              src="/logo-header.png"
+              alt="হাত খরচ Logo"
+              width={40}
+              height={40}
+              decoding="async"
+              className="w-full h-full object-contain rounded-full"
+            />
           </div>
+          <div className="min-w-0">
+            <h1 className="text-[18px] sm:text-[20px] font-bold tracking-tight leading-none text-white whitespace-nowrap group-hover:text-zinc-100 transition-colors">
+              হাত খরচ
+            </h1>
+            <p className="text-[11.5px] sm:text-[12.5px] font-medium text-[#8B97AB] truncate leading-tight mt-0.5 max-w-[140px] sm:max-w-[240px]">
+              {userDisplayName}
+            </p>
+          </div>
+        </button>
 
           {typeof document !== 'undefined' && createPortal(
             <AnimatePresence>
               {isMenuOpen && (
-                <div className="fixed inset-0 z-[99999] flex">
+                <div className="fixed inset-0 z-[99999] flex justify-end">
                   <m.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -189,9 +210,9 @@ export const Header: React.FC<HeaderProps> = ({
                     className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
                   />
                   <m.aside
-                    initial={{ x: '-100%' }}
+                    initial={{ x: '100%' }}
                     animate={{ x: 0 }}
-                    exit={{ x: '-100%' }}
+                    exit={{ x: '100%' }}
                     transition={{ type: 'spring', stiffness: 420, damping: 38 }}
                     onTouchStart={e => {
                       if (e.touches.length === 1) {
@@ -203,34 +224,37 @@ export const Header: React.FC<HeaderProps> = ({
                       if (drawerTouchStartX.current !== null && drawerTouchStartY.current !== null && e.changedTouches.length > 0) {
                         const dx = e.changedTouches[0].clientX - drawerTouchStartX.current;
                         const dy = e.changedTouches[0].clientY - drawerTouchStartY.current;
-                        if (dx < -45 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                        if (dx > 45 && Math.abs(dx) > Math.abs(dy) * 1.1) {
                           setIsMenuOpen(false);
                         }
                       }
                       drawerTouchStartX.current = null;
                       drawerTouchStartY.current = null;
                     }}
-                    className="relative z-10 w-[264px] max-w-[82vw] h-full bg-[#16191E]/98 backdrop-blur-xl border-r border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe"
+                    className="relative z-10 w-[276px] max-w-[84vw] h-full bg-[#16191E]/98 backdrop-blur-xl border-l border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe"
                   >
-                    <div className="px-3.5 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <img
-                          src="/logo.png"
-                          alt="হাত খরচ Logo"
-                          width={28}
-                          height={28}
-                          decoding="async"
-                          className="w-7 h-7 object-contain rounded-lg shrink-0 border border-white/10 bg-white/[0.05] p-0.5"
-                        />
+                    <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onProfileClick?.();
+                        }}
+                        className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+                        title={t('Profile Details', 'প্রোফাইল বিস্তারিত')}
+                      >
+                        <div className="w-9 h-9 rounded-xl border border-white/15 bg-white/[0.06] text-zinc-200 group-hover:text-white group-hover:bg-white/[0.1] flex items-center justify-center shrink-0 transition-colors">
+                          <User className="w-4.5 h-4.5" />
+                        </div>
                         <div className="min-w-0">
-                          <span className="text-xs font-extrabold text-zinc-100 block leading-tight truncate">
-                            হাত খরচ
-                          </span>
-                          <span className="text-[10px] font-medium text-zinc-400 block truncate">
+                          <span className="text-[13px] font-bold text-zinc-100 group-hover:text-white block leading-tight truncate">
                             {userDisplayName}
                           </span>
+                          <span className="text-[11px] font-medium text-zinc-400 block truncate mt-0.5">
+                            @{currentUser?.username || 'user'} · {t('Profile', 'প্রোফাইল')}
+                          </span>
                         </div>
-                      </div>
+                      </button>
                       <button
                         type="button"
                         onClick={() => setIsMenuOpen(false)}
@@ -241,49 +265,51 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
-                      {visibleMenuItems.map(item => {
-                        const Icon = item.icon;
-                        const isActive = activeTab === item.id;
-                        return (
+                    <div className="flex-1 min-h-0 overflow-y-auto px-3 py-1.5 flex flex-col justify-between">
+                      <div className="my-auto flex flex-col gap-[clamp(3px,0.85dvh,7px)] w-full">
+                        {visibleMenuItems.map(item => {
+                          const Icon = item.icon;
+                          const isActive = activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab(item.id);
+                                setIsMenuOpen(false);
+                              }}
+                              className={`w-full h-[clamp(29px,4.8dvh,38px)] px-3 text-[12.5px] sm:text-[13px] font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
+                                isActive
+                                  ? 'bg-white text-zinc-950 font-bold shadow-sm'
+                                  : 'text-zinc-200 hover:bg-white/[0.07] hover:text-white'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
+                                <span className="truncate">{item.label}</span>
+                              </div>
+                              {isActive && <Check className="w-4 h-4 text-zinc-950 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                        {isSuperAdmin && onOpenScript && (
                           <button
-                            key={item.id}
                             type="button"
                             onClick={() => {
-                              setActiveTab(item.id);
                               setIsMenuOpen(false);
+                              onOpenScript();
                             }}
-                            className={`w-full min-h-[42px] px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
-                              isActive
-                                ? 'bg-white text-zinc-950 font-bold shadow-sm'
-                                : 'text-zinc-200 hover:bg-white/[0.06] hover:text-white'
-                            }`}
+                            className="w-full h-[clamp(29px,4.8dvh,38px)] px-3 text-[12.5px] sm:text-[13px] font-semibold flex items-center gap-3 transition-colors cursor-pointer rounded-xl text-zinc-200 hover:bg-white/[0.07] hover:text-white"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
-                              <span className="truncate">{item.label}</span>
-                            </div>
-                            {isActive && <Check className="w-3.5 h-3.5 text-zinc-950 shrink-0" />}
+                            <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
+                            <span className="truncate">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
                           </button>
-                        );
-                      })}
-                      {isSuperAdmin && onOpenScript && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsMenuOpen(false);
-                            onOpenScript();
-                          }}
-                          className="w-full min-h-[42px] px-3 py-2 text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl text-zinc-200 hover:bg-white/[0.06] hover:text-white"
-                        >
-                          <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span className="truncate">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
-                        </button>
-                      )}
+                        )}
+                      </div>
                     </div>
 
                     {(onCheckForUpdates || onLogout) && (
-                      <div className="border-t border-white/[0.08] p-2 space-y-0.5 shrink-0">
+                      <div className={`border-t border-white/[0.08] p-2.5 shrink-0 ${onCheckForUpdates && onLogout ? 'grid grid-cols-2 gap-2' : ''}`}>
                         {onCheckForUpdates && (
                           <button
                             type="button"
@@ -292,10 +318,10 @@ export const Header: React.FC<HeaderProps> = ({
                               setIsMenuOpen(false);
                               onCheckForUpdates();
                             }}
-                            className="w-full min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-200 hover:text-white hover:bg-white/[0.06] disabled:opacity-70 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                            className="w-full h-9 px-2 text-[11px] font-semibold text-zinc-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] disabled:opacity-70 flex items-center justify-center gap-1.5 transition-colors cursor-pointer rounded-xl whitespace-nowrap"
                           >
-                            <RefreshCw className={`w-4 h-4 text-zinc-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
-                            <span>
+                            <RefreshCw className={`w-3.5 h-3.5 text-zinc-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+                            <span className="truncate">
                               {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
                             </span>
                           </button>
@@ -305,12 +331,12 @@ export const Header: React.FC<HeaderProps> = ({
                             type="button"
                             onClick={() => {
                               setIsMenuOpen(false);
-                              onLogout();
+                              setShowLogoutConfirm(true);
                             }}
-                            className="w-full min-h-[42px] px-3 py-2 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors cursor-pointer rounded-xl"
+                            className="w-full h-9 px-2 text-[11px] font-bold text-rose-400 hover:text-rose-300 bg-rose-500/[0.08] hover:bg-rose-500/15 border border-rose-500/20 flex items-center justify-center gap-1.5 transition-colors cursor-pointer rounded-xl whitespace-nowrap"
                           >
-                            <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
-                            <span>{t('Logout', 'লগআউট')}</span>
+                            <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                            <span className="truncate">{t('Logout', 'লগআউট')}</span>
                           </button>
                         )}
                       </div>
@@ -322,40 +348,97 @@ export const Header: React.FC<HeaderProps> = ({
             document.body
           )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('summary')}
-            className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-left cursor-pointer select-none group"
-          >
-            <img
-              src="/logo.png"
-              alt="হাত খরচ Logo"
-              width={32}
-              height={32}
-              decoding="async"
-              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-white/10 bg-white/[0.05] p-0.5 transition-transform duration-150 group-hover:scale-105"
-            />
-            <div className="min-w-0">
-              <h1 className="text-[12.5px] sm:text-sm font-bold tracking-tight leading-tight text-zinc-100 whitespace-nowrap">
-                হাত খরচ
-              </h1>
-              <p className="text-[9.5px] sm:text-[11px] font-medium text-zinc-400 truncate leading-tight mt-0.5 max-w-[115px] sm:max-w-[180px]">
-                {userDisplayName}
-              </p>
-            </div>
-          </button>
-        </div>
+          {typeof document !== 'undefined' && createPortal(
+            <AnimatePresence>
+              {showLogoutConfirm && (
+                <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4">
+                  <m.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    onClick={() => setShowLogoutConfirm(false)}
+                    className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+                  />
+                  <m.div
+                    initial={{ opacity: 0, scale: 0.94, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative z-10 w-full max-w-[330px] rounded-2xl bg-[#1A2029] border border-white/12 p-5 shadow-2xl shadow-black/70 text-center space-y-4"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center mx-auto">
+                      <LogOut className="w-5.5 h-5.5" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="text-base font-bold text-white leading-snug">
+                        {t('Are you sure to log out?', 'আপনি কি নিশ্চিত যে লগআউট করতে চান?')}
+                      </h3>
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        {t('You can sign back in anytime using your account.', 'পরবর্তীতে আপনার অ্যাকাউন্ট দিয়ে আবার লগইন করতে পারবেন।')}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowLogoutConfirm(false)}
+                        className="h-10 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-xs font-bold cursor-pointer active:scale-95 transition-all"
+                      >
+                        {t('Cancel', 'বাতিল')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowLogoutConfirm(false);
+                          onLogout?.();
+                        }}
+                        className="h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-950/50 cursor-pointer active:scale-95 transition-all"
+                      >
+                        {t('Log Out', 'লগআউট')}
+                      </button>
+                    </div>
+                  </m.div>
+                </div>
+              )}
+            </AnimatePresence>,
+            document.body
+          )}
 
         {/* Center Breathing Space */}
-        <div className="flex-1 min-w-[16px] sm:min-w-[32px]" aria-hidden="true" />
+        <div className="flex-1 min-w-[6px] sm:min-w-[24px]" aria-hidden="true" />
 
-        {/* Right Zone: Month Name */}
-        <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
-          <span className="h-7 sm:h-8 inline-flex items-center text-[10.5px] sm:text-xs font-bold text-zinc-200 px-2 sm:px-2.5 rounded-lg sm:rounded-xl bg-white/[0.06] border border-white/10 whitespace-nowrap tabular-nums">
-            {activeTab === 'lifetime_details'
-              ? t('Lifetime', 'লাইফটাইম')
-              : (formatMonth2DigitYear(activeMonthLabel) || activeMonthLabel)}
-          </span>
+        {/* Right Zone: Default Month (middle-aligned left of Menu Icon) + 3x5 Grid Menu Icon */}
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 shrink-0">
+          {displayDefaultMonth && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onDefaultMonthClick) {
+                  onDefaultMonthClick(rawDefaultMonth);
+                } else {
+                  setActiveTab('summary');
+                }
+              }}
+              title={t('Default Month', 'ডিফল্ট মাস')}
+              className="min-h-[38px] px-2 py-1 rounded-lg flex items-center justify-center text-[12.5px] sm:text-[13.5px] font-semibold text-[#DCE5F2] hover:text-white hover:bg-white/[0.06] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+            >
+              {displayDefaultMonth}
+            </button>
+          )}
+          <m.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={() => setIsMenuOpen(prev => !prev)}
+            className={`w-10 h-10 min-w-[44px] min-h-[44px] sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+              isMenuOpen
+                ? 'bg-white/[0.1] text-white'
+                : 'bg-transparent text-[#DCE5F2] hover:bg-white/[0.06] hover:text-white'
+            }`}
+            title={t('Menu', 'মেনু')}
+            aria-label={t('Menu', 'মেনু')}
+          >
+            <MenuGridDotsIcon className="w-[22px] h-[16px] sm:w-[24px] sm:h-[17px]" />
+          </m.button>
         </div>
       </div>
     </header>

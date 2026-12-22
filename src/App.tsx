@@ -3,14 +3,10 @@ import { LazyMotion, m, AnimatePresence, MotionConfig } from 'framer-motion';
 
 const loadMotionFeatures = () => import('framer-motion').then(mod => mod.domMax);
 import {
-  ListOrdered,
   Lock,
   Eye,
   EyeOff,
-  BarChart3,
   Plus,
-  CalendarClock,
-  Calculator,
   RefreshCw
 } from 'lucide-react';
 import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem, BajarCatalogItem } from './types';
@@ -42,6 +38,12 @@ import {
 
 // Modular Components
 import { Header } from './components/Header';
+import {
+  SummaryNavIcon,
+  EntryDetailsNavIcon,
+  UpcomingCostNavIcon,
+  PocketAuditNavIcon
+} from './components/NavIcons';
 
 const loadSummaryTab = () => import('./components/SummaryTab');
 const loadEntryTab = () => import('./components/EntryTab');
@@ -124,7 +126,11 @@ const UsersTab = lazyWithRetry(() => loadUsersTab().then(m => ({ default: m.User
 const PocketAuditTab = lazyWithRetry(() => loadPocketAuditTab().then(m => ({ default: m.PocketAuditTab })));
 const loadModals = () => import('./components/Modals');
 
+const preloadedTabs = new Set<AppTab>();
+
 function preloadAppTab(tab: AppTab) {
+  if (preloadedTabs.has(tab)) return;
+  preloadedTabs.add(tab);
   switch (tab) {
     case 'summary': void loadSummaryTab(); break;
     case 'entry': void loadEntryTab(); break;
@@ -253,7 +259,7 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const [toast, setToast] = useState<{ show: boolean; message: string; type: 'success' | 'error' | 'info' }>({
+  const [toast, setToast] = useState<{ show: boolean; message: string; type: 'success' | 'error' | 'info' | 'expense' | 'income' }>({
     show: false,
     message: '',
     type: 'success'
@@ -354,7 +360,7 @@ export default function App() {
     };
   }, []);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' | 'expense' | 'income' = 'success') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ show: true, message, type });
     toastTimerRef.current = setTimeout(() => {
@@ -373,10 +379,10 @@ export default function App() {
   const [isCheckingUpdates, setIsCheckingUpdates] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isNativeCapacitorRuntime()) return;
     const timer = window.setTimeout(() => {
       void loadUpdateChecker().then(async (uc) => {
         setAppLastUpdateTime(uc.getAppLastUpdateTime());
-        if (!isNativeCapacitorRuntime()) return;
         const nativeInfo = await uc.getNativeInstalledInfo();
         if (nativeInfo.buildNumber > 0) {
           uc.reconcilePendingUpdateInstall(nativeInfo.buildNumber);
@@ -509,26 +515,14 @@ export default function App() {
     };
 
     scheduleIdle(() => {
-      void loadEntryTab();
-      void loadDetailsTab();
-      void loadUpcomingCostTab();
-      void loadBajarListTab();
-    }, 2200);
+      preloadAppTab('entry');
+      preloadAppTab('details');
+    }, 3200);
 
     scheduleIdle(() => {
-      void loadPocketAuditTab();
-      void loadBudgetTab();
-      void loadMonthlySummaryTab();
-      void loadSettingsTab();
-      if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
-        void loadUsersTab();
-        void loadUpcoming3MonthTab();
-      }
-    }, 4200);
-
-    scheduleIdle(() => {
-      void loadModals();
-    }, 5500);
+      preloadAppTab('upcoming_cost');
+      preloadAppTab('pocket_audit');
+    }, 5200);
 
     return () => {
       cancelled = true;
@@ -3154,7 +3148,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (!blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
       const dx = e.changedTouches[0].clientX - startX;
-      if (startX <= 38 && dx >= 40 && !modalStateRef.current.isMenuOpen) {
+      if (typeof window !== 'undefined' && startX >= window.innerWidth - 38 && dx <= -40 && !modalStateRef.current.isMenuOpen) {
         setIsMenuOpen(true);
       } else if (Math.abs(dx) >= 40) {
         const footerTabs: AppTab[] = (
@@ -3294,7 +3288,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       return;
     }
 
-    showToast(lang === 'en' ? 'Saved!' : 'সেভ হয়েছে!', 'success');
+    showToast(
+      newTx.type === 'Expense'
+        ? (lang === 'en' ? 'Added New Expense' : 'Added New Expense • নতুন খরচ যুক্ত হয়েছে')
+        : (lang === 'en' ? 'Added New Income' : 'Added New Income • নতুন আয় যুক্ত হয়েছে'),
+      newTx.type === 'Expense' ? 'expense' : 'income'
+    );
 
     // Non-blocking background sync with offline queue fallback
     fetchSheetApi('/api/sheet-proxy', {
@@ -3516,7 +3515,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       localStorage.setItem(`app_${type.toLowerCase()}_categories_${currentTab}`, JSON.stringify(deduped));
     } catch {}
 
-    showToast(lang === 'en' ? `Category '${cleanCat}' added!` : `'${cleanCat}' ক্যাটাগরি গুগল শিটে যুক্ত হয়েছে!`, 'success');
+    showToast(
+      type === 'Expense'
+        ? (lang === 'en' ? `Added New Expense Category: '${cleanCat}'` : `'${cleanCat}' নতুন খরচ ক্যাটাগরি যুক্ত হয়েছে!`)
+        : (lang === 'en' ? `Added New Income Category: '${cleanCat}'` : `'${cleanCat}' নতুন আয় ক্যাটাগরি যুক্ত হয়েছে!`),
+      type === 'Expense' ? 'expense' : 'income'
+    );
 
     const payload = {
       action: 'addcategory',
@@ -4343,7 +4347,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       <div className="min-h-screen bg-[#121417] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.05),transparent_65%)] flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-[#1B1F26]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl shadow-black/50 text-zinc-100 animate-scaleUp">
           <div className="text-center mb-6">
-            <img src="/logo.png" alt="হাত খরচ Logo" width={96} height={96} decoding="async" fetchPriority="high" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-md border border-white/10 bg-white/[0.04]" />
+            <img src="/logo-header.png" alt="হাত খরচ Logo" width={96} height={96} decoding="async" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-md border border-white/10 bg-white/[0.04]" />
             <h1 className="text-2xl font-extrabold text-zinc-100">হাত খরচ</h1>
             <p className="text-xs text-zinc-400 mt-1">Smart Expense, Task Reminder & Budget Manager</p>
           </div>
@@ -4440,10 +4444,24 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#1E222A]/95 backdrop-blur-xl rounded-xl shadow-2xl shadow-black/50 border border-white/10 text-xs font-bold text-zinc-100 flex items-center gap-2 max-w-[90vw]"
+              className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 backdrop-blur-xl rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-[90vw] ${
+                toast.type === 'expense'
+                  ? 'bg-[#2A1416]/95 border-rose-500/45 text-[#FF7B61] shadow-rose-950/50'
+                  : toast.type === 'income'
+                  ? 'bg-[#0F2720]/95 border-emerald-500/45 text-emerald-300 shadow-emerald-950/50'
+                  : 'bg-[#1E222A]/95 border-white/10 text-zinc-100 shadow-black/50'
+              }`}
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${
-                toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-400' : 'bg-white'
+                toast.type === 'expense'
+                  ? 'bg-[#E04F33]'
+                  : toast.type === 'income'
+                  ? 'bg-emerald-400'
+                  : toast.type === 'error'
+                  ? 'bg-rose-400'
+                  : toast.type === 'info'
+                  ? 'bg-amber-400'
+                  : 'bg-white'
               }`} />
               <span className="leading-snug text-center">{toast.message}</span>
             </m.div>
@@ -4473,6 +4491,17 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onNotificationAction={handleNotificationAction}
           isMenuOpen={isMenuOpen}
           onMenuOpenChange={setIsMenuOpen}
+          onDefaultMonthClick={(defMonth) => {
+            if (selectedMonth !== defMonth) {
+              setSelectedMonth(defMonth);
+              setGlobalFilterMode('month');
+              setActiveTab('summary');
+            } else if (activeTab !== 'summary') {
+              setActiveTab('summary');
+            } else if (allowedTabs.includes('settings')) {
+              setActiveTab('settings');
+            }
+          }}
         />
 
         <main
@@ -4708,92 +4737,130 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           </div>
         </main>
 
-        <nav className="shrink-0 bg-[#15181D]/85 backdrop-blur-xl px-2 sm:px-4 py-1.5 pb-safe flex justify-center items-center z-40 w-full min-h-[66px] border-t border-white/[0.08] shadow-[0_-4px_20px_rgba(0,0,0,0.35)]">
-          <div className="w-full max-w-3xl lg:max-w-4xl flex items-center justify-between sm:justify-around gap-0.5 sm:gap-2 relative">
-            {[
-              { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), icon: BarChart3 },
-              { id: 'details' as const, label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), title: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
-              { id: 'entry' as const, label: t('Entry', 'এন্ট্রি'), title: t('Entry', 'এন্ট্রি'), icon: Plus },
-              { id: 'upcoming_cost' as const, label: t('Upcoming Cost', 'আপকামিং'), title: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
-              { id: 'pocket_audit' as const, label: t('Pocket Audit', 'পকেট অডিট'), title: t('Pocket Balance Audit', 'পকেট ব্যালেন্স অডিট'), icon: Calculator }
-            ].filter(x => {
-              if (x.id === 'entry') {
-                return allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
-              }
-              if (x.id === 'pocket_audit') {
-                return true;
-              }
-              return allowedTabs.includes(x.id);
-            }).map(item => {
-              const isActive = activeTab === item.id;
-              const isEntry = item.id === 'entry';
+        {(() => {
+          const showCenterEntry = allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
+          const footerItems = [
+            { id: 'summary' as const, label: t('Summary', 'সারাংশ'), title: t('Summary', 'সারাংশ'), renderIcon: (active: boolean) => <SummaryNavIcon active={active} className="w-[21px] h-[21px] sm:w-[23px] sm:h-[23px]" /> },
+            { id: 'details' as const, label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), title: t('Entry Details', 'এন্ট্রি বিস্তারিত'), renderIcon: (active: boolean) => <EntryDetailsNavIcon active={active} className="w-[21px] h-[21px] sm:w-[23px] sm:h-[23px]" /> },
+            { id: 'entry' as const, label: t('Entry', 'এন্ট্রি'), title: t('Entry', 'এন্ট্রি'), renderIcon: () => null },
+            { id: 'upcoming_cost' as const, label: t('Upcoming Cost', 'আপকামিং'), title: t('Upcoming Cost', 'আপকামিং'), renderIcon: (active: boolean) => <UpcomingCostNavIcon active={active} className="w-[21px] h-[21px] sm:w-[23px] sm:h-[23px]" /> },
+            { id: 'pocket_audit' as const, label: t('Pocket Audit', 'পকেট অডিট'), title: t('Pocket Balance Audit', 'পকেট ব্যালেন্স অডিট'), renderIcon: (active: boolean) => <PocketAuditNavIcon active={active} className="w-[21px] h-[21px] sm:w-[23px] sm:h-[23px]" /> }
+          ].filter(x => {
+            if (x.id === 'entry') return showCenterEntry;
+            if (x.id === 'pocket_audit') return true;
+            return allowedTabs.includes(x.id);
+          });
 
-              return (
-                <m.button
-                  key={item.id}
-                  type="button"
-                  whileTap={{ scale: 0.93 }}
-                  title={item.title}
-                  aria-label={item.title}
-                  onPointerDown={() => preloadAppTab(item.id)}
-                  onMouseEnter={() => preloadAppTab(item.id)}
-                  onFocus={() => preloadAppTab(item.id)}
-                  onClick={() => handleSelectFooterTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center py-1.5 px-1.5 sm:px-3.5 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent shrink-0 ${
-                    !isActive ? 'hover:bg-white/[0.05]' : ''
+          return (
+            <nav className="shrink-0 relative z-40 w-full bg-transparent select-none">
+              <div className="relative w-full h-[54px] sm:h-[58px]">
+                {/* Compact seamless curved U-notch dock background */}
+                {showCenterEntry ? (
+                  <div className="pointer-events-none absolute inset-0 flex items-stretch">
+                    <div className="flex-1 bg-[#131926] border-t border-l border-white/[0.11] rounded-tl-[20px] -mr-[1px]" />
+                    <svg
+                      width="96"
+                      height="56"
+                      viewBox="0 0 96 56"
+                      preserveAspectRatio="none"
+                      fill="none"
+                      className="w-[88px] sm:w-[96px] h-[54px] sm:h-[58px] shrink-0 block"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M 0 0.5 C 12 0.5, 16 11, 22 19.5 C 29 29.5, 38 33, 48 33 C 58 33, 67 29.5, 74 19.5 C 80 11, 84 0.5, 96 0.5 L 96 56 L 0 56 Z"
+                        fill="#131926"
+                      />
+                      <path
+                        d="M 0 0.5 C 12 0.5, 16 11, 22 19.5 C 29 29.5, 38 33, 48 33 C 58 33, 67 29.5, 74 19.5 C 80 11, 84 0.5, 96 0.5"
+                        stroke="rgba(255, 255, 255, 0.11)"
+                        strokeWidth="1"
+                      />
+                    </svg>
+                    <div className="flex-1 bg-[#131926] border-t border-r border-white/[0.11] rounded-tr-[20px] -ml-[1px]" />
+                  </div>
+                ) : (
+                  <div className="pointer-events-none absolute inset-0 bg-[#131926] border-t border-white/[0.11] rounded-t-[20px]" />
+                )}
+
+                <div
+                  className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-1 sm:px-4 h-[54px] sm:h-[58px] relative z-10 ${
+                    showCenterEntry
+                      ? 'grid grid-cols-[1fr_1fr_72px_1fr_1fr] sm:grid-cols-[1fr_1fr_88px_1fr_1fr] items-center'
+                      : 'flex items-center justify-around gap-1'
                   }`}
                 >
-                  {isActive && !isEntry && (
-                    <m.div
-                      layoutId="activeTabPill"
-                      className="absolute inset-0 rounded-xl bg-white/[0.12] border border-white/25"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    />
-                  )}
+                  {footerItems.map(item => {
+                    const isActive = activeTab === item.id;
+                    const isEntry = item.id === 'entry';
 
-                  <m.div
-                    animate={{
-                      y: isActive ? -1 : 0,
-                      scale: isActive ? 1.08 : 1
-                    }}
-                    transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                    className="relative z-10 flex items-center justify-center"
-                  >
-                    {isEntry ? (
-                      <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
-                        isActive
-                          ? 'bg-[#E04F33] text-white shadow-md shadow-black/40 ring-2 ring-[#E04F33]/35 scale-105'
-                          : 'bg-white text-zinc-950 shadow-md shadow-black/40 ring-2 ring-white/25'
-                      }`}>
-                        <item.icon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[3] shrink-0" />
-                      </div>
-                    ) : (
-                      <item.icon
-                        className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-colors ${
-                          isActive
-                            ? 'text-white'
-                            : 'text-zinc-400'
-                        }`}
-                      />
-                    )}
-                  </m.div>
+                    if (isEntry) {
+                      return (
+                        <div key={item.id} className="flex items-center justify-center relative h-full">
+                          <m.button
+                            type="button"
+                            whileTap={{ scale: 0.92 }}
+                            title={item.title}
+                            aria-label={item.title}
+                            onPointerDown={() => preloadAppTab(item.id)}
+                            onMouseEnter={() => preloadAppTab(item.id)}
+                            onFocus={() => preloadAppTab(item.id)}
+                            onClick={() => handleSelectFooterTab(item.id)}
+                            className={`relative -top-[17px] sm:-top-[19px] w-[44px] h-[44px] sm:w-[48px] sm:h-[48px] rounded-full bg-gradient-to-br from-[#4FA8FF] via-[#4D79FF] to-[#5F4DFF] text-white flex items-center justify-center cursor-pointer transition-all ${
+                              isActive
+                                ? 'scale-105 ring-2 ring-sky-300/70 shadow-[0_6px_20px_rgba(79,140,255,0.65)]'
+                                : 'ring-1 ring-white/25 shadow-[0_4px_16px_rgba(79,130,255,0.48)] hover:brightness-110'
+                            }`}
+                          >
+                            <Plus className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.4] shrink-0" />
+                          </m.button>
+                        </div>
+                      );
+                    }
 
-                  <span className={`text-[8.5px] min-[380px]:text-[9.5px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 whitespace-nowrap ${
-                    isEntry
-                      ? (isActive ? 'text-[#FF8066] font-extrabold' : 'text-white font-bold')
-                      : (isActive ? 'text-white font-extrabold' : 'text-zinc-400 font-bold')
-                  }`}>
-                    {item.label}
-                  </span>
+                    return (
+                      <m.button
+                        key={item.id}
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        title={item.title}
+                        aria-label={item.title}
+                        onPointerDown={() => preloadAppTab(item.id)}
+                        onMouseEnter={() => preloadAppTab(item.id)}
+                        onFocus={() => preloadAppTab(item.id)}
+                        onClick={() => handleSelectFooterTab(item.id)}
+                        className="relative flex flex-col items-center justify-center min-h-[44px] py-1 px-0.5 sm:px-2 cursor-pointer transition-opacity"
+                      >
+                        <m.div
+                          animate={{
+                            y: isActive ? -1 : 0,
+                            scale: isActive ? 1.07 : 1
+                          }}
+                          transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                          className={`relative flex items-center justify-center transition-all ${
+                            isActive ? 'brightness-115 drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)]' : 'opacity-95 hover:opacity-100'
+                          }`}
+                        >
+                          {item.renderIcon(isActive)}
+                          {item.id === 'upcoming_cost' && taskDueCount > 0 && (
+                            <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#131926] z-20" />
+                          )}
+                        </m.div>
 
-                  {item.id === 'upcoming_cost' && taskDueCount > 0 && (
-                    <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#15181D] z-20" />
-                  )}
-                </m.button>
-              );
-            })}
-          </div>
-        </nav>
+                        <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors ${
+                          isActive ? 'text-white font-semibold' : 'text-[#C0CCE0] font-medium'
+                        }`}>
+                          {item.label}
+                        </span>
+                      </m.button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="pb-safe-edge bg-[#131926] w-full" />
+            </nav>
+          );
+        })()}
       </div>
 
       {/* MODALS (lazy-loaded on demand & prefetched in idle time) */}

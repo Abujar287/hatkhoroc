@@ -164,7 +164,7 @@ export async function exportMonthlyReportZip(options: ExportZipOptions): Promise
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.scale(scale, scale);
-      ctx.font = `${opts.bold ? 'bold ' : ''}${opts.fontSizePx}px "Hind Siliguri", "Anek Bangla", "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `${opts.bold ? 'bold ' : ''}${opts.fontSizePx}px "Hind Siliguri", sans-serif`;
       ctx.fillStyle = opts.color;
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 0, h / 2);

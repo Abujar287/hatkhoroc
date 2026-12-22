@@ -1,12 +1,10 @@
-import React, { Suspense, useState, useMemo } from 'react';
+import React, { Suspense, useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import {
   Globe,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  ArrowUpRight,
-  ArrowDownLeft,
   CalendarDays,
   RotateCcw,
   BarChart2,
@@ -30,10 +28,94 @@ import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 
 const CategoryDetailsModal = React.lazy(() =>
-  import('./Modals').then(m => ({ default: m.CategoryDetailsModal }))
+  import('./CategoryDetailsModal').then(m => ({ default: m.CategoryDetailsModal }))
 );
 
 const DONUT_PALETTE = ['#FF0000', '#CF16C9', '#3D7FD4', '#18C250', '#8730BD', '#F472B6', '#E4E4E7', '#38BDF8', '#94A3B8'];
+
+interface FitSingleLineValueProps {
+  value: string;
+  maxPx: number;
+  minPx?: number;
+  className?: string;
+  align?: 'left' | 'center' | 'right';
+}
+
+const FitSingleLineValue: React.FC<FitSingleLineValueProps> = React.memo(({
+  value,
+  maxPx,
+  minPx = 11,
+  className = '',
+  align = 'left'
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [fontSize, setFontSize] = useState<number>(maxPx);
+
+  const recalc = React.useCallback(() => {
+    const container = containerRef.current;
+    const textEl = textRef.current;
+    if (!container || !textEl) return;
+
+    const avail = container.clientWidth;
+    if (avail <= 0) return;
+
+    textEl.style.fontSize = `${maxPx}px`;
+    const fullWidth = textEl.scrollWidth;
+    if (fullWidth <= avail) {
+      setFontSize(maxPx);
+      return;
+    }
+
+    let nextSize = Math.max(minPx, Math.floor((maxPx * (avail - 2)) / fullWidth));
+    textEl.style.fontSize = `${nextSize}px`;
+    if (textEl.scrollWidth > avail && nextSize > minPx) {
+      nextSize = Math.max(minPx, nextSize - 1);
+      textEl.style.fontSize = `${nextSize}px`;
+    }
+    setFontSize(nextSize);
+  }, [maxPx, minPx]);
+
+  useLayoutEffect(() => {
+    recalc();
+  }, [value, recalc]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => recalc());
+    ro.observe(container);
+
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) recalc();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [recalc]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`w-full overflow-hidden flex ${
+        align === 'center' ? 'justify-center' : align === 'right' ? 'justify-end' : 'justify-start'
+      }`}
+    >
+      <span
+        ref={textRef}
+        style={{ fontSize: `${fontSize}px` }}
+        className={`whitespace-nowrap leading-none tabular-nums inline-block ${className}`}
+      >
+        {value}
+      </span>
+    </div>
+  );
+});
 
 interface SummaryTabProps {
   transactions: Transaction[];
@@ -676,18 +758,22 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ON-SCREEN DASHBOARD VIEW (HIDDEN IN PRINT) */}
       <div className="print:hidden space-y-3 sm:space-y-4">
 
-      {/* ABOVE-THE-FOLD CONTAINER: FITS MOBILE VIEWPORT FROM HERO THROUGH BREAKDOWN WITH ZERO EMPTY GAPS */}
-      <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-20px)] flex flex-col gap-3 sm:gap-4">
+      {/* ABOVE-THE-FOLD CONTAINER: BALANCED 3-SECTION FRONT PAGE (HERO + ACTIONS + TOP 5 BREAKDOWN) */}
+      <div className="max-sm:min-h-[min(calc(var(--main-h,calc(100dvh-130px))-20px),650px)] flex flex-col max-sm:justify-evenly gap-[clamp(8px,1.2dvh,13px)] sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
       <m.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-        className="rounded-2xl bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 p-[clamp(10px,1.5dvh,16px)] sm:p-5 shadow-lg shadow-black/25 relative overflow-hidden"
+        className="rounded-2xl bg-gradient-to-br from-[#16202A]/95 via-[#18222C]/95 to-[#131A22]/95 backdrop-blur-md text-zinc-100 p-[clamp(12px,1.6dvh,16px)] sm:p-5 border border-white/10 shadow-xl shadow-black/35 relative overflow-hidden"
       >
+        {/* Subtle ambient radial highlights matching reference card */}
+        <div className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-teal-500/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-14 -left-10 w-44 h-44 rounded-full bg-emerald-500/10 blur-2xl" />
+
         {/* Top Header of Hero Card: Month Filter, Day Count & Savings Rate */}
-        <div className="flex items-center justify-between pb-[clamp(6px,1dvh,10px)] mb-[clamp(4px,0.8dvh,8px)] sm:pb-3 sm:mb-2 gap-1.5">
+        <div className="relative z-10 flex items-center justify-between pb-2.5 mb-2.5 gap-1.5 border-b border-white/[0.06]">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {globalFilterMode === 'month' ? (
               <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
@@ -702,7 +788,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                 <select
                   value={selectedMonth}
                   onChange={e => setSelectedMonth(e.target.value)}
-                  className="h-7 sm:h-[34px] bg-white/[0.06] border-0 text-zinc-100 text-[11px] sm:text-xs font-bold rounded-xl px-2 sm:px-2.5 py-0.5 min-w-0 max-w-[130px] sm:max-w-none truncate focus:outline-none focus:ring-2 focus:ring-white/15 cursor-pointer transition-all"
+                  className="h-7 sm:h-8 bg-white/[0.06] border-0 text-zinc-100 text-[11px] sm:text-xs font-bold rounded-xl px-2 sm:px-2.5 py-0.5 min-w-0 max-w-[130px] sm:max-w-none truncate focus:outline-none focus:ring-2 focus:ring-white/15 cursor-pointer transition-all"
                 >
                   {monthOptions.map(m => (
                     <option key={m.val} value={m.val}>
@@ -730,12 +816,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           {/* Day Count & Savings Percentage Badges */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {dayCount > 0 && (
-              <span className="text-[clamp(9.5px,1.3dvh,10.5px)] sm:text-[10px] text-zinc-300 font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white/[0.06] tabular-nums whitespace-nowrap">
+              <span className="text-[10px] text-zinc-300 font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white/[0.06] tabular-nums whitespace-nowrap">
                 {dayCount} {dayCount === 1 ? t('Day', 'দিন') : t('Days', 'দিন')}
               </span>
             )}
             <span
-              className={`text-[clamp(9.5px,1.3dvh,10.5px)] sm:text-[10px] font-bold px-2 py-0.5 sm:py-1 rounded-lg tabular-nums whitespace-nowrap ${
+              className={`text-[10px] font-bold px-2 py-0.5 sm:py-1 rounded-lg tabular-nums whitespace-nowrap ${
                 Number(stats.savingsRate) < 0
                   ? 'text-[#FF8066] bg-rose-500/15'
                   : 'text-emerald-300 bg-emerald-500/12'
@@ -747,80 +833,86 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
           </div>
         </div>
 
-        {/* 2-Column Bento KPI Grid: Income & Expense stacked on Left | Balance on Right (directly on background) */}
-        <div className="grid grid-cols-[0.95fr_1.05fr] grid-rows-2 gap-x-4 sm:gap-x-6 gap-y-[clamp(6px,1dvh,10px)] sm:gap-y-2.5 px-1">
-          {/* Left Top: Income */}
-          <m.div
-            whileHover={{ y: -1.5 }}
-            transition={{ duration: 0.16 }}
-            className="col-start-1 row-start-1 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
-          >
-            <div className="flex items-center gap-1">
-              <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />
-              <span className="text-[clamp(10px,1.4dvh,12px)] sm:text-xs text-zinc-300 font-semibold leading-none">
-                {t('Income', 'আয়')}
-              </span>
-            </div>
-            <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-sky-400 tabular-nums w-full truncate leading-tight">
-              +{formatNumberLocale(stats.inc, lang)}
-            </span>
-          </m.div>
-
-          {/* Left Bottom: Expense */}
-          <m.div
-            whileHover={{ y: -1.5 }}
-            transition={{ duration: 0.16 }}
-            className="col-start-1 row-start-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
-          >
-            <div className="flex items-center gap-1">
-              <ArrowDownLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF6B4A] shrink-0" />
-              <span className="text-[clamp(10px,1.4dvh,12px)] sm:text-xs text-zinc-300 font-semibold leading-none">
-                {t('Expense', 'খরচ')}
-              </span>
-            </div>
-            <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-[#FF6B4A] tabular-nums w-full truncate leading-tight">
-              -{formatNumberLocale(stats.exp, lang)}
-            </span>
-          </m.div>
-
-          {/* Right Merged Balance */}
-          <m.div
-            whileHover={{ y: -1.5 }}
-            transition={{ duration: 0.16 }}
-            className="col-start-2 row-start-1 row-span-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col items-center justify-center text-center gap-1"
-          >
-            <div className="flex items-center justify-center gap-1.5 min-w-0">
-              <Wallet className={`w-3.5 h-3.5 shrink-0 ${stats.net >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'}`} />
-              <span className="text-[clamp(10.5px,1.45dvh,12px)] sm:text-xs text-zinc-300 font-semibold truncate leading-none">
+        {/* Balance + Inset Income/Expense Card */}
+        <div className="relative z-10 space-y-2.5 sm:space-y-3">
+          {/* Top: Balance Label + Large Single-Line Value */}
+          <div className="px-0.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-zinc-300/90">
+              <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-400 shrink-0" />
+              <span className="text-[11px] sm:text-xs font-medium tracking-wide leading-none">
                 {t('Balance', 'ব্যালেন্স')}
               </span>
             </div>
-
-            <span
-              className={`text-[clamp(20px,min(5.5vw,3dvh),26px)] sm:text-2xl font-black tabular-nums truncate w-full leading-tight ${
-                stats.net >= 0 ? 'text-emerald-400' : 'text-[#FF6B4A]'
+            <FitSingleLineValue
+              value={`${stats.net < 0 ? '-' : ''}৳${formatNumberLocale(Math.abs(stats.net), lang)}`}
+              maxPx={36}
+              minPx={10}
+              align="left"
+              className={`font-bold tracking-tight ${
+                stats.net >= 0 ? 'text-white' : 'text-[#F87171]'
               }`}
-            >
-              {stats.net >= 0 ? '+' : ''}
-              {formatNumberLocale(stats.net, lang)}
-            </span>
-          </m.div>
+            />
+          </div>
+
+          {/* Bottom Inset Card: Income | Divider | Expense */}
+          <div className="rounded-xl sm:rounded-2xl bg-white/[0.045] border border-white/[0.09] px-3 py-2.5 sm:px-4 sm:py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+            {/* Income */}
+            <div className="min-w-0 flex flex-col items-center justify-center gap-1">
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                  <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+                </span>
+                <span className="text-[11px] sm:text-xs font-medium text-zinc-300 leading-none whitespace-nowrap">
+                  {t('Income', 'আয়')}
+                </span>
+              </div>
+              <FitSingleLineValue
+                value={`৳${formatNumberLocale(stats.inc, lang)}`}
+                maxPx={21}
+                minPx={9}
+                align="center"
+                className="font-bold text-[#4ADE80]"
+              />
+            </div>
+
+            {/* Vertical Divider */}
+            <div className="w-px h-8 sm:h-9 bg-white/10 justify-self-center" />
+
+            {/* Expense */}
+            <div className="min-w-0 flex flex-col items-center justify-center gap-1">
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-rose-500/20 text-[#F87171] flex items-center justify-center shrink-0">
+                  <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+                </span>
+                <span className="text-[11px] sm:text-xs font-medium text-zinc-300 leading-none whitespace-nowrap">
+                  {t('Expense', 'খরচ')}
+                </span>
+              </div>
+              <FitSingleLineValue
+                value={`৳${formatNumberLocale(stats.exp, lang)}`}
+                maxPx={21}
+                minPx={9}
+                align="center"
+                className="font-bold text-[#F87171]"
+              />
+            </div>
+          </div>
         </div>
       </m.div>
 
-      {/* QUICK ACTION TILES: INCOME | EXPENSE | BUDGET (DIRECTLY ON BACKGROUND) */}
+      {/* QUICK ACTION CARDS: INCOME | EXPENSE | BUDGET */}
       {(onQuickEntry || onOpenBudget) && (
-        <div className="w-full max-w-md mx-auto grid grid-cols-3 gap-2.5 sm:gap-5 px-2 py-[clamp(2px,0.5dvh,6px)]">
+        <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-4 shrink-0">
           {onQuickEntry && !isReadOnly && (
             <button
               type="button"
               onClick={() => onQuickEntry('Income')}
-              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
-                <ArrowDown className="w-[clamp(18px,2.3dvh,21px)] h-[clamp(18px,2.3dvh,21px)] sm:w-5 sm:h-5 text-sky-400 stroke-[2.25]" />
+              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
+                <ArrowDown className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-sky-400 stroke-[2.3]" />
               </div>
-              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Income', 'আয়')}
               </span>
             </button>
@@ -830,12 +922,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => onQuickEntry('Expense')}
-              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
-                <ArrowUp className="w-[clamp(18px,2.3dvh,21px)] h-[clamp(18px,2.3dvh,21px)] sm:w-5 sm:h-5 text-[#FF6B4A] stroke-[2.25]" />
+              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
+                <ArrowUp className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#FF6B4A] stroke-[2.3]" />
               </div>
-              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Expense', 'খরচ')}
               </span>
             </button>
@@ -845,12 +937,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenBudget}
-              className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform py-0.5"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-[clamp(40px,5.2dvh,48px)] h-[clamp(40px,5.2dvh,48px)] sm:w-12 sm:h-12 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
-                <SlidersHorizontal className="w-[clamp(17px,2.2dvh,20px)] h-[clamp(17px,2.2dvh,20px)] sm:w-5 sm:h-5 text-teal-300 stroke-[2.25]" />
+              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
+                <SlidersHorizontal className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-teal-300 stroke-[2.3]" />
               </div>
-              <span className="text-[clamp(10.5px,1.4dvh,12px)] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
                 {t('Budget', 'বাজেট')}
               </span>
             </button>
@@ -861,10 +953,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ======================================================== */}
       {/* 3. CATEGORY DONUT CHART (LEFT CIRCLE, RIGHT TOP 5) */}
       {/* ======================================================== */}
-      <div className="max-sm:flex-1 flex flex-col gap-3 sm:gap-4 bg-[#1E232B]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-3.5 sm:p-5 shadow-lg shadow-black/25">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between shrink-0">
+      <div className="flex flex-col gap-2.5 sm:gap-3 bg-[#1A2029]/90 backdrop-blur-md text-zinc-100 rounded-2xl p-[clamp(11px,1.5dvh,16px)] sm:p-5 border border-white/[0.08] shadow-lg shadow-black/25">
+        <div className="flex flex-row items-center justify-between gap-2 pb-2 sm:pb-2.5 border-b border-white/[0.06] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+            <div className={`w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${
               chartType === 'Expense'
                 ? 'bg-rose-500/15 text-[#FF6B4A]'
                 : 'bg-sky-500/15 text-sky-400'
@@ -872,21 +964,21 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               <PieChart className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-[13px] sm:text-sm font-bold text-zinc-100 leading-tight truncate">
-                {chartType === 'Expense' ? t('Expense Breakdown Chart', 'ব্যয় বিশ্লেষণ চার্ট') : t('Income Breakdown Chart', 'আয় বিশ্লেষণ চার্ট')}
+              <h3 className="text-[12.5px] sm:text-sm font-bold text-zinc-100 leading-tight truncate">
+                {chartType === 'Expense' ? t('Expense Breakdown', 'ব্যয় বিশ্লেষণ') : t('Income Breakdown', 'আয় বিশ্লেষণ')}
               </h3>
-              <span className="text-[10.5px] sm:text-[11px] text-zinc-400 font-medium block truncate mt-0.5">
+              <span className="text-[10px] sm:text-[11px] text-zinc-400 font-medium block truncate mt-0.5">
                 {dateRange.label} · {t('Top 5 Category', 'শীর্ষ ৫টি খাত')}
               </span>
             </div>
           </div>
 
           {/* Expense vs Income toggle */}
-          <div className="grid grid-cols-2 sm:flex items-center bg-white/[0.06] p-0.5 rounded-xl shrink-0">
+          <div className="flex items-center bg-white/[0.06] p-0.5 rounded-xl shrink-0">
             <button
               type="button"
               onClick={() => setChartType('Expense')}
-              className={`px-3 sm:px-3.5 py-1.5 sm:py-1 rounded-[10px] text-[11px] font-bold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-[9px] text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                 chartType === 'Expense' ? 'bg-[#E04F33] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
@@ -895,7 +987,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => setChartType('Income')}
-              className={`px-3 sm:px-3.5 py-1.5 sm:py-1 rounded-[10px] text-[11px] font-bold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-[9px] text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                 chartType === 'Income' ? 'bg-[#0EA5E9] text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
@@ -905,16 +997,16 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         </div>
 
         {filteredChartCategories.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center py-8 text-center text-zinc-400 text-xs">
+          <div className="flex items-center justify-center py-6 text-center text-zinc-400 text-xs">
             {chartType === 'Expense'
               ? t('No expense records found for this period.', 'এই সময়ের জন্য কোনো খরচের রেকর্ড পাওয়া যায়নি।')
               : t('No income records found for this period.', 'এই সময়ের জন্য কোনো আয়ের রেকর্ড পাওয়া যায়নি।')}
           </div>
         ) : (
-          <div className="flex-1 flex flex-row items-center gap-3.5 sm:gap-7 py-1 sm:p-2">
+          <div className="flex flex-row items-center gap-3.5 sm:gap-6 py-0.5">
             {/* Left Side: Circle Donut Chart */}
             <div className="relative flex items-center justify-center shrink-0">
-              <svg viewBox="0 0 160 160" className="w-[114px] h-[114px] min-[380px]:w-[126px] min-[380px]:h-[126px] sm:w-40 sm:h-40 -rotate-90">
+              <svg viewBox="0 0 160 160" className="w-[clamp(108px,14dvh,130px)] h-[clamp(108px,14dvh,130px)] sm:w-40 sm:h-40 -rotate-90">
                 <circle
                   cx="80"
                   cy="80"
@@ -938,20 +1030,20 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                   />
                 ))}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className={`text-[13px] sm:text-base font-black tabular-nums leading-tight ${
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+                <span className={`text-[12px] sm:text-sm font-black tabular-nums leading-tight ${
                   chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
                 }`}>
                   {formatNumberLocale(chartDisplayedTotal, lang)}
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
+                <span className="text-[10px] sm:text-[10.5px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
                   {top5Ratio}%
                 </span>
               </div>
             </div>
 
             {/* Right Side: Only Top 5 Categories */}
-            <div className="flex-1 min-w-0 space-y-2.5 sm:space-y-3">
+            <div className="flex-1 min-w-0 space-y-1 sm:space-y-2">
               {filteredChartCategories.map((item, idx) => {
                 const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
 
@@ -960,11 +1052,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     key={item.cat}
                     type="button"
                     onClick={() => item.rawCat && setSelectedCategoryModal(item.rawCat || item.cat)}
-                    className="w-full flex items-center justify-between gap-2 text-[11px] sm:text-xs hover:bg-white/[0.05] px-1.5 py-1 rounded-lg transition-colors cursor-pointer active:scale-[0.99]"
+                    className="w-full flex items-center justify-between gap-1.5 text-[11px] sm:text-xs hover:bg-white/[0.05] px-1.5 py-[3.5px] sm:py-1 rounded-lg transition-colors cursor-pointer active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: color }}
                       />
                       <span className="font-semibold text-zinc-100 truncate">
@@ -973,7 +1065,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     </div>
 
                     <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 tabular-nums">
-                      <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-400">
+                      <span className="text-[10px] sm:text-[10.5px] font-semibold text-zinc-400">
                         {item.percent}%
                       </span>
                       <span className={`font-extrabold text-right ${
@@ -995,7 +1087,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
       {/* 4. DYNAMIC CALENDAR / RANGE GRID */}
       {globalFilterMode === 'month' && (
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-2.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
+        <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-2.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
           {/* Header */}
           <div className="flex items-center justify-between px-1 sm:px-0">
             <div className="flex items-center gap-3">
@@ -1069,7 +1161,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       {/* ======================================================== */}
       {/* 8. CATEGORY BREAKDOWN REPORT (MATCHING DETAILS TAB FONT SIZE) */}
       {/* ======================================================== */}
-      <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5">
+      <div className="bg-[#1B1F26]/80 backdrop-blur-md text-zinc-100 rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3.5 [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
         <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-white/[0.08]">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-white/10 text-white border border-white/20 flex items-center justify-center shrink-0">
