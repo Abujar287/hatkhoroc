@@ -13,6 +13,7 @@ import {
   LogOut,
   FileSpreadsheet,
   RefreshCw,
+  ShoppingBasket,
   X
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
@@ -119,6 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
   const isSuperAdmin = currentUser?.role === 'super_admin' || currentUser?.username?.toLowerCase() === 'abujar287';
 
   const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean }[] = [
+    { id: 'bajar_list', label: t('Bajar List', 'বাজার লিস্ট'), icon: ShoppingBasket },
     { id: 'budget', label: t('Budget Planner', 'বাজেট প্ল্যানার'), icon: Sliders },
     { id: 'monthly_summary', label: t('Monthly Overview', 'মাসিক ওভারভিউ'), icon: CalendarRange },
     { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },

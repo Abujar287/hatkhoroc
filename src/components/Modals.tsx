@@ -676,7 +676,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('member');
-  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(['summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings']);
+  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
   const [isReadOnly, setIsReadOnly] = useState<boolean>(false);
   const [viewTargetTab, setViewTargetTab] = useState<string>('abujar287');
   const [error, setError] = useState('');
@@ -684,20 +684,20 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
     if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'budget', 'upcoming_cost', 'users', 'settings']);
+      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'users', 'settings']);
       setIsReadOnly(false);
     } else if (newRole === 'admin') {
-      setAllowedTabs(['summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings', 'users']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings', 'users']);
       setIsReadOnly(false);
     } else if (newRole === 'super_admin_2') {
       setAllowedTabs(['summary', 'details']);
       setIsReadOnly(true);
       setViewTargetTab('abujar287');
     } else if (newRole === 'senior_member') {
-      setAllowedTabs(['summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
       setIsReadOnly(false);
     } else {
-      setAllowedTabs(['summary', 'entry', 'details', 'budget', 'upcoming_cost', 'settings']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
       setIsReadOnly(false);
     }
   };
@@ -819,6 +819,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
                 { id: 'entry' as AppTab, label: t('Add Entry', 'হিসাব যোগ') },
                 { id: 'details' as AppTab, label: t('Details', 'বিস্তারিত') },
                 { id: 'lifetime_details' as AppTab, label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত') },
+                { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
                 { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                 { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
                 { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
@@ -1252,7 +1253,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
       setAllowedTabs(['summary', 'details']);
       setIsReadOnly(true);
     } else if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'budget', 'upcoming_cost', 'users', 'settings']);
+      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'users', 'settings']);
       setIsReadOnly(false);
     } else if (newRole === 'admin') {
       setAllowedTabs(['summary', 'entry', 'details', 'users', 'settings']);
@@ -1373,6 +1374,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                     { id: 'entry' as AppTab, label: t('Add Entry', 'হিসাব যোগ') },
                     { id: 'details' as AppTab, label: t('Details', 'বিস্তারিত') },
                     { id: 'lifetime_details' as AppTab, label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত') },
+                    { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
                     { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                     { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
                     { id: 'users' as AppTab, label: t('Users', 'ইউজার') },

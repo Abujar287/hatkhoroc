@@ -17,7 +17,7 @@ import {
   setupWebPushSubscription,
   syncTasksToPushServer
 } from './utils/taskAlarmManager';
-import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics } from './types';
+import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem } from './types';
 import {
   normalizeDate,
   normalizeTime,
@@ -36,6 +36,13 @@ import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue } from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
+import {
+  getBajarTaskId,
+  isBajarTaskId,
+  getDateFromBajarTaskId,
+  formatBajarListNote,
+  resolveBajarExpenseCategory
+} from './utils/bajarUtils';
 
 // Modular Components
 import { Header } from './components/Header';
@@ -92,6 +99,9 @@ const EntryTab = lazyWithRetry(() =>
 const DetailsTab = lazyWithRetry(() =>
   import('./components/DetailsTab').then(m => ({ default: m.DetailsTab }))
 );
+const BajarListTab = lazyWithRetry(() =>
+  import('./components/BajarListTab').then(m => ({ default: m.BajarListTab }))
+);
 const BudgetTab = lazyWithRetry(() =>
   import('./components/BudgetTab').then(m => ({ default: m.BudgetTab }))
 );
@@ -147,13 +157,14 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
     role === 'super_admin_2'
       ? ['summary', 'monthly_summary', 'details', 'lifetime_details', 'pocket_audit']
       : isSuper
-        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
+        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
+        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
 
   let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
   if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
   if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
+  if (!tabs.includes('bajar_list')) tabs.push('bajar_list');
   if (!tabs.includes('budget')) tabs.push('budget');
   if (!tabs.includes('settings')) tabs.push('settings');
   if (role !== 'super_admin_2') {
@@ -561,7 +572,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   initialUsername: 'abujar287',
   createdAt: '2026-01-01',
   role: 'super_admin',
-  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings'],
+  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings'],
   isActive: true,
   isReadOnly: false,
   recordCount: 896
@@ -1925,6 +1936,191 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
   }, [currentTab]);
 
+  // ----------------------------------------------------
+  // BAJAR LIST STATE & GOOGLE SHEET (BI:BM) + TASK SYNC
+  // ----------------------------------------------------
+  const [bajarItems, setBajarItems] = useState<BajarListItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(`app_bajar_list_${currentTab}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`app_bajar_list_${currentTab}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setBajarItems(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setBajarItems([]);
+  }, [currentTab]);
+
+  const persistBajarItemsToSheet = useCallback(async (nextItems: BajarListItem[]) => {
+    try {
+      localStorage.setItem(`app_bajar_list_${currentTab}`, JSON.stringify(nextItems));
+      const boughtMap: Record<string, boolean> = {};
+      nextItems.forEach(it => {
+        if (it.bought) {
+          const sig = `${normalizeDate(it.date) || it.date}|${it.category.toLowerCase()}|${it.product.toLowerCase()}`;
+          boughtMap[sig] = true;
+        }
+      });
+      localStorage.setItem(`app_bajar_bought_${currentTab}`, JSON.stringify(boughtMap));
+    } catch {}
+
+    const payload = {
+      action: 'savebajarlist',
+      sheetTab: currentTab,
+      items: nextItems.map(it => ({
+        date: normalizeDate(it.date) || it.date,
+        category: it.category,
+        product: it.product,
+        quantity: it.quantity,
+        amount: Number(it.amount) || 0
+      }))
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addToOfflineQueue({ action: 'savebajarlist', sheetTab: currentTab, payload });
+      return;
+    }
+
+    try {
+      const res = await fetchSheetApi('/api/sheet-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Bajar list sync failed');
+    } catch {
+      addToOfflineQueue({ action: 'savebajarlist', sheetTab: currentTab, payload });
+    }
+  }, [currentTab]);
+
+  const handleChangeBajarItems = useCallback((nextItems: BajarListItem[], touchedDates?: string[]) => {
+    setBajarItems(nextItems);
+    void persistBajarItemsToSheet(nextItems);
+
+    const dateSet = new Set<string>();
+    if (touchedDates && touchedDates.length > 0) {
+      touchedDates.forEach(d => {
+        const n = normalizeDate(d) || d;
+        if (n) dateSet.add(n);
+      });
+    } else {
+      bajarItems.forEach(it => dateSet.add(normalizeDate(it.date) || it.date));
+      nextItems.forEach(it => dateSet.add(normalizeDate(it.date) || it.date));
+    }
+
+    const defaultBazarCat = resolveBajarExpenseCategory(expenseCategories);
+    let updatedTasks = [...tasks];
+    const tasksToInsert: CostTask[] = [];
+    const tasksToUpdate: CostTask[] = [];
+    const taskIdsToDelete: string[] = [];
+
+    dateSet.forEach(dateStr => {
+      const taskId = getBajarTaskId(dateStr);
+      const dayItems = nextItems.filter(it => (normalizeDate(it.date) || it.date) === dateStr);
+      const existingIdx = updatedTasks.findIndex(t => t.id === taskId);
+
+      if (dayItems.length === 0) {
+        if (existingIdx >= 0) {
+          updatedTasks = updatedTasks.filter(t => t.id !== taskId);
+          taskIdsToDelete.push(taskId);
+        }
+        return;
+      }
+
+      const totalAmt = dayItems.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+      const noteText = formatBajarListNote(dateStr, dayItems, totalAmt > 0 ? totalAmt : undefined);
+
+      if (existingIdx >= 0) {
+        const existing = updatedTasks[existingIdx];
+        const nextTask: CostTask = {
+          ...existing,
+          title: `Bajar List (${dateStr})`,
+          dueDate: dateStr,
+          amount: totalAmt,
+          category: existing.category || defaultBazarCat,
+          notes: noteText,
+          status: 'pending'
+        };
+        updatedTasks[existingIdx] = nextTask;
+        tasksToUpdate.push(nextTask);
+      } else {
+        const newTask: CostTask = {
+          id: taskId,
+          title: `Bajar List (${dateStr})`,
+          dueDate: dateStr,
+          dueTime: '09:00',
+          amount: totalAmt,
+          category: defaultBazarCat,
+          priority: 'medium',
+          notes: noteText,
+          status: 'pending',
+          reminderDaysBefore: 0,
+          autoNotify: true,
+          createdBy: currentUser?.username || currentTab,
+          createdAt: formatTaskCreatedAt()
+        };
+        updatedTasks = [newTask, ...updatedTasks];
+        tasksToInsert.push(newTask);
+      }
+    });
+
+    if (tasksToInsert.length > 0 || tasksToUpdate.length > 0 || taskIdsToDelete.length > 0) {
+      saveTasks(updatedTasks);
+
+      tasksToInsert.forEach(tk => {
+        const payload = { action: 'insertTask', sheetTab: currentTab, ...tk };
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          addToOfflineQueue({ action: 'insertTask', sheetTab: currentTab, payload });
+        } else {
+          fetchSheetApi('/api/sheet-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }).catch(() => addToOfflineQueue({ action: 'insertTask', sheetTab: currentTab, payload }));
+        }
+      });
+
+      tasksToUpdate.forEach(tk => {
+        const payload = { action: 'updateTask', sheetTab: currentTab, ...tk };
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          addToOfflineQueue({ action: 'updateTask', sheetTab: currentTab, payload });
+        } else {
+          fetchSheetApi('/api/sheet-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }).catch(() => addToOfflineQueue({ action: 'updateTask', sheetTab: currentTab, payload }));
+        }
+      });
+
+      taskIdsToDelete.forEach(tid => {
+        const payload = { action: 'deleteTask', sheetTab: currentTab, id: tid };
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          addToOfflineQueue({ action: 'deleteTask', sheetTab: currentTab, payload });
+        } else {
+          fetchSheetApi('/api/sheet-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }).catch(() => addToOfflineQueue({ action: 'deleteTask', sheetTab: currentTab, payload }));
+        }
+      });
+    }
+  }, [bajarItems, currentTab, currentUser?.username, expenseCategories, persistBajarItemsToSheet, saveTasks, tasks]);
+
   const handleSaveUpcoming3Month = useCallback(async (planPayload: Upcoming3MonthPlan): Promise<boolean> => {
     const payload = {
       action: 'saveupcoming3month',
@@ -2352,6 +2548,37 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               } catch {}
               setPocketAuditMap(data.pocketAudit as Record<string, PocketAuditMetrics>);
               setPocketAuditVersion(v => v + 1);
+            }
+
+            if (Array.isArray(data.bajarList)) {
+              let savedBoughtMap: Record<string, boolean> = {};
+              try {
+                const rawBought = localStorage.getItem(`app_bajar_bought_${tabToSync}`);
+                if (rawBought) savedBoughtMap = JSON.parse(rawBought) || {};
+              } catch {}
+
+              const normalizedBajar: BajarListItem[] = data.bajarList
+                .filter((row: any) => row && String(row.product || row.Products || '').trim() && String(row.date || row.Date || '').trim().toLowerCase() !== 'total')
+                .map((row: any, idx: number) => {
+                  const normD = normalizeDate(String(row.date || row.Date || ''));
+                  const cat = String(row.category || row.Category || 'Grocery').trim();
+                  const prod = String(row.product || row.Products || '').trim();
+                  const sig = `${normD}|${cat.toLowerCase()}|${prod.toLowerCase()}`;
+                  return {
+                    id: String(row.id || `bajar_sheet_${idx}_${Date.now()}`),
+                    date: normD,
+                    category: cat,
+                    product: prod,
+                    quantity: String(row.quantity || row.Quantity || '').trim(),
+                    amount: Number(String(row.amount ?? row.Amount ?? 0).replace(/,/g, '')) || 0,
+                    bought: Boolean(row.bought || savedBoughtMap[sig])
+                  };
+                })
+                .filter((it: BajarListItem) => Boolean(it.date && it.product));
+              try {
+                localStorage.setItem(`app_bajar_list_${tabToSync}`, JSON.stringify(normalizedBajar));
+              } catch {}
+              setBajarItems(normalizedBajar);
             }
 
             // Load categories from Google Sheet; non-super-admin accounts fall back to default categories if sheet range is empty
@@ -2904,8 +3131,88 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       });
   };
 
+  const handlePayBajarList = async (payData: {
+    date: string;
+    category: string;
+    amount: number;
+    note: string;
+    items: BajarListItem[];
+  }) => {
+    if (isReadOnly) return;
+    const listDate = normalizeDate(payData.items[0]?.date || payData.date) || payData.date;
+    const newTx: Transaction = {
+      id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      datetime: formatCleanDateTime(new Date().toString(), 'en'),
+      type: 'Expense',
+      category: payData.category || resolveBajarExpenseCategory(expenseCategories),
+      date: normalizeDate(payData.date) || normalizeDate(new Date()),
+      value: payData.amount,
+      note: payData.note || formatBajarListNote(listDate, payData.items, payData.amount)
+    };
+
+    pendingInsertMapRef.current.set(newTx.id, newTx);
+    saveTransactionsLocally([newTx, ...transactions]);
+
+    // Remove matching task from Upcoming Cost
+    const linkedTaskId = getBajarTaskId(listDate);
+    if (tasks.some(t => t.id === linkedTaskId)) {
+      void handleDeleteTask(linkedTaskId);
+    }
+
+    // Clear paid date's items from Bajar List and sync BI:BM
+    const remainingItems = bajarItems.filter(it => (normalizeDate(it.date) || it.date) !== listDate);
+    setBajarItems(remainingItems);
+    void persistBajarItemsToSheet(remainingItems);
+
+    playSound('success');
+
+    const payload = { action: 'insert', sheetTab: currentTab, ...newTx };
+    if (!navigator.onLine) {
+      pendingInsertMapRef.current.delete(newTx.id);
+      addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
+    } else {
+      fetchSheetApi('/api/sheet-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Proxy failed');
+        })
+        .catch(() => {
+          addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
+        })
+        .finally(() => {
+          pendingInsertMapRef.current.delete(newTx.id);
+        });
+    }
+
+    showToast(
+      t(
+        `${payData.amount.toLocaleString()} added to Expense with full Bajar List note!`,
+        `${payData.amount.toLocaleString()} সম্পূর্ণ বাজার লিস্ট নোটসহ খরচে যোগ হয়েছে!`
+      ),
+      'success'
+    );
+  };
+
   const handleConvertTaskToExpense = async (task: CostTask) => {
     if (isReadOnly) return;
+    let entryNote = `[Task] ${task.title}${task.notes ? ' - ' + task.notes : ''}`;
+
+    if (isBajarTaskId(task.id)) {
+      const targetDate = getDateFromBajarTaskId(task.id) || normalizeDate(task.dueDate);
+      const matchingBajar = bajarItems.filter(it => (normalizeDate(it.date) || it.date) === targetDate);
+      if (matchingBajar.length > 0) {
+        entryNote = formatBajarListNote(targetDate, matchingBajar, task.amount > 0 ? task.amount : undefined);
+        const remainingItems = bajarItems.filter(it => (normalizeDate(it.date) || it.date) !== targetDate);
+        setBajarItems(remainingItems);
+        void persistBajarItemsToSheet(remainingItems);
+      } else if (task.notes) {
+        entryNote = task.notes;
+      }
+    }
+
     const newTx: Transaction = {
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       datetime: formatCleanDateTime(new Date().toString(), 'en'),
@@ -2913,7 +3220,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       category: task.category || (expenseCategories[0] || 'Uncategorized'),
       date: task.dueDate || normalizeDate(new Date()),
       value: task.amount,
-      note: `[Task] ${task.title}${task.notes ? ' - ' + task.notes : ''}`
+      note: entryNote
     };
 
     pendingInsertMapRef.current.set(newTx.id, newTx);
@@ -4100,6 +4407,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   transactions={effectiveTransactions} currentUser={currentUser}
                   onEdit={setEditingTx} onDelete={setDeletingTx}
                   isReadOnly={isReadOnly} isLifetime lang={lang} t={t}
+                />
+              )}
+
+              {activeTab === 'bajar_list' && (
+                <BajarListTab
+                  items={bajarItems}
+                  onChangeItems={handleChangeBajarItems}
+                  onPayBajarList={handlePayBajarList}
+                  expenseCategories={expenseCategories}
+                  currentTab={currentTab}
+                  isReadOnly={isReadOnly}
+                  lang={lang}
+                  t={t}
+                  showToast={showToast}
                 />
               )}
 

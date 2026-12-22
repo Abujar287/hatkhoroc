@@ -7,6 +7,7 @@ export type AppTab =
   | 'entry'
   | 'details'
   | 'lifetime_details'
+  | 'bajar_list'
   | 'budget'
   | 'upcoming_cost'
   | 'monthly_summary'
@@ -119,5 +120,25 @@ export interface AppNotification {
   targetTab?: AppTab;
   task?: CostTask;
   actionType?: 'pay_task' | 'sync' | 'update' | 'navigate';
+}
+
+export type BajarCategory = 'Grocery' | 'Vegetables' | 'Fish' | 'Meat' | string;
+
+export interface BajarCatalogItem {
+  id: string;
+  category: BajarCategory;
+  product: string;
+  unit: string;
+  isCustom?: boolean;
+}
+
+export interface BajarListItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  category: BajarCategory;
+  product: string;
+  quantity: string; // e.g. '1 kg', '2 ltr', '12 pcs'
+  amount: number;
+  bought?: boolean;
 }
 

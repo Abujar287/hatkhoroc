@@ -485,7 +485,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     </span>
                   </div>
                   {selectedTaskForAction.notes && (
-                    <div className="pt-1.5 border-t border-white/[0.08] text-zinc-400 text-[11px]">
+                    <div className="pt-1.5 border-t border-white/[0.08] text-zinc-300 text-[11px] whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto">
                       {selectedTaskForAction.notes}
                     </div>
                   )}

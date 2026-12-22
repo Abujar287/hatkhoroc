@@ -1,8 +1,8 @@
 // ====================================================================
 // হাত খরচ: গুগল শিট Apps Script কোড (Code.gs)
-// ভার্সন: 7.1 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
+// ভার্সন: 7.2 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
 // প্রতিটি ইউজারের জন্য সম্পূর্ণ ডেটা একটি ট্যাবেই সংরক্ষিত হবে:
-// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG]
+// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM]
 // কোনো এন্ট্রি ডিলিট করলে শুধুমাত্র সেই কলাম রেঞ্জ ডিলিট হবে, ডানের কলামের ডেটা অক্ষত থাকবে!
 // ====================================================================
 
@@ -268,6 +268,18 @@ function doPost(e) {
         message: 'পকেট অডিট ডেটা BB:BG কলামে সেভ হয়েছে'
       })).setMimeType(ContentService.MimeType.JSON);
     }
+
+    // ৫.১৩ বাজার লিস্ট সেভ (SAVE BAJAR LIST - BI:BM কলামে তারিখভিত্তিক ও Total ফর্মুলাসহ সেভ)
+    if (action === 'savebajarlist' || action === 'bajarlist') {
+      var bItems = Array.isArray(data.items) ? data.items : [];
+      saveBajarListToRange(sheet, bItems);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        count: bItems.length,
+        message: 'বাজার লিস্ট BI:BM কলামে সেভ হয়েছে'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     
     // ৬. নতুন ট্রানজ্যাকশন যোগ করা (INSERT ENTRY - A-G কলামে অ্যাপেন্ড)
     if (action === 'insert' || action === 'add' || action === 'create') {
@@ -420,6 +432,7 @@ function doGet(e) {
   var upcoming3MData = readUpcoming3MonthFromRange(sheet);
   var bouGiftData = readBouGiftFromRange(sheet);
   var pocketAuditData = readPocketAuditFromRange(sheet);
+  var bajarListData = readBajarListFromRange(sheet);
 
   return ContentService.createTextOutput(JSON.stringify({
     result: 'success',
@@ -433,6 +446,7 @@ function doGet(e) {
     upcoming3Month: upcoming3MData,
     bouGift: bouGiftData,
     pocketAudit: pocketAuditData,
+    bajarList: bajarListData,
     count: txData.length
   })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -509,6 +523,7 @@ function createUnifiedTemplate(sheet) {
   sheet.getRange(1, 45, 2, 4).setBorder(true, true, true, true, true, true);
   ensureBouGiftHeaders(sheet);
   ensurePocketAuditHeaders(sheet);
+  ensureBajarListHeaders(sheet);
   
   try {
     sheet.getRange(1, 1, Math.max(sheet.getMaxRows(), 50), 1).setNumberFormat('@');
@@ -584,6 +599,7 @@ function ensureUnifiedTemplateHeaders(sheet) {
   }
   ensureBouGiftHeaders(sheet);
   ensurePocketAuditHeaders(sheet);
+  ensureBajarListHeaders(sheet);
 }
 
 function getNextEmptyRowInRange(sheet, startCol, numCols) {
@@ -1983,6 +1999,137 @@ function readPocketAuditFromRange(sheet) {
     };
   }
   return result;
+}
+
+// ----------------------------------------------------
+// ৯. BAJAR LIST ফাংশনস (BI:BM কলাম, Cols 61-65)
+//    Date | Category | Products | Quantity | Amount
+//    প্রতিটি তারিখের গ্রুপের শেষে Total ফর্মুলা রো থাকবে
+// ----------------------------------------------------
+
+function ensureBajarListHeaders(sheet) {
+  if (sheet.getMaxColumns() < 65) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 65 - sheet.getMaxColumns());
+  }
+  var r1 = String(sheet.getRange(1, 61).getValue() || '').trim();
+  var r2 = String(sheet.getRange(2, 61).getValue() || '').trim();
+  if (r1.toLowerCase() !== 'bajar list' || r2.toLowerCase() !== 'date') {
+    try { sheet.getRange(1, 61, 1, 5).breakApart(); } catch (e) {}
+    sheet.getRange(1, 61, 1, 5).merge().setValue('Bajar List').setFontWeight('bold').setHorizontalAlignment('center');
+    sheet.getRange(2, 61, 1, 5).setValues([['Date', 'Category', 'Products', 'Quantity', 'Amount']])
+      .setFontWeight('bold').setHorizontalAlignment('center');
+    try {
+      sheet.getRange(1, 61, 2, 5).setBorder(true, true, true, true, true, true);
+      sheet.getRange(1, 61, Math.max(sheet.getMaxRows(), 50), 1).setNumberFormat('@');
+    } catch (e) {}
+  }
+}
+
+function saveBajarListToRange(sheet, itemsArray) {
+  ensureBajarListHeaders(sheet);
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 65) {
+    sheet.getRange(3, 61, lastRow - 2, 5).clearContent().setBorder(false, false, false, false, false, false).setFontWeight('normal');
+  }
+
+  if (!Array.isArray(itemsArray) || itemsArray.length === 0) return;
+
+  // Group items by normalized date
+  var groupMap = {};
+  var dateOrder = [];
+  for (var i = 0; i < itemsArray.length; i++) {
+    var it = itemsArray[i];
+    if (!it || !it.product) continue;
+    var dStr = formatDateVal(it.date) || String(it.date || '').trim();
+    if (!dStr) continue;
+    if (!groupMap[dStr]) {
+      groupMap[dStr] = [];
+      dateOrder.push(dStr);
+    }
+    groupMap[dStr].push({
+      date: dStr,
+      category: String(it.category || 'Grocery').trim(),
+      product: String(it.product || '').trim(),
+      quantity: String(it.quantity || '').trim(),
+      amount: Number(String(it.amount || 0).replace(/,/g, '')) || 0
+    });
+  }
+
+  dateOrder.sort();
+
+  var rowsToWrite = [];
+  var totalRowOffsets = [];
+  var dataRanges = [];
+
+  for (var g = 0; g < dateOrder.length; g++) {
+    var gDate = dateOrder[g];
+    var list = groupMap[gDate];
+    if (!list || list.length === 0) continue;
+
+    var startSheetRow = 3 + rowsToWrite.length;
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j];
+      rowsToWrite.push([item.date, item.category, item.product, item.quantity, item.amount]);
+    }
+    var endSheetRow = 3 + rowsToWrite.length - 1;
+    dataRanges.push({ start: startSheetRow, end: endSheetRow });
+
+    var totalOffset = rowsToWrite.length;
+    rowsToWrite.push(['Total', '', '', '', '=SUM(BM' + startSheetRow + ':BM' + endSheetRow + ')']);
+    totalRowOffsets.push(totalOffset);
+
+    if (g < dateOrder.length - 1) {
+      rowsToWrite.push(['', '', '', '', '']);
+    }
+  }
+
+  if (rowsToWrite.length > 0) {
+    sheet.getRange(3, 61, rowsToWrite.length, 5).setValues(rowsToWrite);
+    try {
+      sheet.getRange(3, 61, rowsToWrite.length, 1).setNumberFormat('@');
+      sheet.getRange(3, 65, rowsToWrite.length, 1).setNumberFormat('#,##0');
+      for (var d = 0; d < dataRanges.length; d++) {
+        var dr = dataRanges[d];
+        sheet.getRange(dr.start, 61, dr.end - dr.start + 2, 5).setBorder(true, true, true, true, true, true);
+      }
+      for (var t = 0; t < totalRowOffsets.length; t++) {
+        sheet.getRange(3 + totalRowOffsets[t], 61, 1, 5).setFontWeight('bold');
+      }
+    } catch (e) {}
+  }
+}
+
+function readBajarListFromRange(sheet) {
+  var list = [];
+  if (sheet.getMaxColumns() < 65) return list;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 3) return list;
+
+  var vals = sheet.getRange(3, 61, lastRow - 2, 5).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    var rawDate = r[0];
+    var dateStr = formatDateVal(rawDate) || String(rawDate || '').trim();
+    var category = String(r[1] || '').trim();
+    var product = String(r[2] || '').trim();
+    var quantity = String(r[3] || '').trim();
+    var amount = Number(String(r[4] || 0).replace(/,/g, '')) || 0;
+
+    if (!dateStr || dateStr.toLowerCase() === 'total' || dateStr.toLowerCase() === 'date' || dateStr.toLowerCase() === 'bajar list') {
+      continue;
+    }
+    if (!product) continue;
+
+    list.push({
+      id: 'bajar_sheet_' + (i + 3),
+      date: dateStr,
+      category: category || 'Grocery',
+      product: product,
+      quantity: quantity,
+      amount: amount
+    });
+  }
+  return list;
 }
 
 // ম্যানুয়াল টেস্ট বা শিট প্রাথমিক সেটআপের জন্য (Apps Script Editor থেকে সরাসরি রান করার জন্য)
