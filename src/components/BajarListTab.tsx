@@ -30,6 +30,11 @@ import {
   normalizeBajarText
 } from '../utils/bajarUtils';
 import {
+  buildBajarSearchIndex,
+  matchesBajarSearch,
+  type BajarSearchIndexEntry
+} from '../utils/bajarSearchUtils';
+import {
   normalizeDate,
   formatNumberLocale,
   formatDateShortDemo
@@ -78,6 +83,8 @@ interface DraftSelectionEntry {
   category: string;
   unit: string;
   qty: string;
+  mode: 'qty' | 'amount';
+  amount: string;
 }
 
 export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
@@ -183,19 +190,32 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   const allGroups = useMemo(() => groupBajarItemsByDate(items), [items]);
 
+  const memoItemSearchMap = useMemo(() => {
+    if (!listSearch.trim()) return null;
+    const map = new Map<string, BajarSearchIndexEntry>();
+    allGroups.forEach(g => {
+      g.items.forEach(it => {
+        if (!map.has(it.id)) {
+          map.set(it.id, buildBajarSearchIndex([it.product, it.category, it.quantity]));
+        }
+      });
+    });
+    return map;
+  }, [allGroups, listSearch]);
+
   const filteredGroups = useMemo(() => {
-    const q = listSearch.trim().toLowerCase();
+    const q = listSearch.trim();
     if (!q) return allGroups;
+    const qLower = q.toLowerCase();
     return allGroups.filter(g => {
       const shortDate = formatDateShortDemo(g.date, 'en').toLowerCase();
-      if (g.date.toLowerCase().includes(q) || shortDate.includes(q)) return true;
-      return g.items.some(it =>
-        it.product.toLowerCase().includes(q) ||
-        it.category.toLowerCase().includes(q) ||
-        it.quantity.toLowerCase().includes(q)
-      );
+      if (g.date.toLowerCase().includes(qLower) || shortDate.includes(qLower)) return true;
+      return g.items.some(it => {
+        const entry = memoItemSearchMap?.get(it.id);
+        return entry ? matchesBajarSearch(entry, q) : false;
+      });
     });
-  }, [allGroups, listSearch]);
+  }, [allGroups, listSearch, memoItemSearchMap]);
 
   // Builder Modal helpers
   const openBuilderForDate = (targetDate?: string) => {
@@ -207,6 +227,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     setDraftSelections({});
     setShowBuilderModal(true);
   };
+
+  const amountInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const toggleDraftProduct = (item: BajarCatalogItem) => {
     setDraftSelections(prev => {
@@ -221,7 +243,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
           product: item.product,
           category: item.category,
           unit: item.unit,
-          qty: '1'
+          qty: '1',
+          mode: 'qty',
+          amount: ''
         }
       };
     });
@@ -235,23 +259,57 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
         [item.id]: {
           product: item.product,
           category: item.category,
-          unit: item.unit,
-          qty: existing ? value : value
+          unit: existing?.unit || item.unit,
+          qty: value,
+          mode: 'qty',
+          amount: existing?.amount || ''
+        }
+      };
+    });
+  };
+
+  const updateDraftUnitOrTaka = (item: BajarCatalogItem, selectedVal: string) => {
+    const isTk = selectedVal === '__tk__';
+    setDraftSelections(prev => {
+      const existing = prev[item.id];
+      return {
+        ...prev,
+        [item.id]: {
+          product: item.product,
+          category: item.category,
+          unit: isTk ? (existing?.unit || item.unit) : selectedVal,
+          qty: existing?.qty || '1',
+          mode: isTk ? 'amount' : 'qty',
+          amount: existing?.amount || ''
+        }
+      };
+    });
+    if (isTk) {
+      requestAnimationFrame(() => {
+        amountInputRefs.current[item.id]?.focus();
+      });
+    }
+  };
+
+  const updateDraftAmount = (item: BajarCatalogItem, rawVal: string) => {
+    const sanitized = rawVal.replace(/[^\d.]/g, '');
+    setDraftSelections(prev => {
+      const existing = prev[item.id];
+      return {
+        ...prev,
+        [item.id]: {
+          product: item.product,
+          category: item.category,
+          unit: existing?.unit || item.unit,
+          qty: existing?.qty || '1',
+          mode: 'amount',
+          amount: sanitized
         }
       };
     });
   };
 
   const draftSelectedList = useMemo(() => Object.values(draftSelections), [draftSelections]);
-
-  const builderCatalogFiltered = useMemo(() => {
-    const q = builderSearch.trim().toLowerCase();
-    return fullCatalog.filter(c => {
-      const matchCat = builderCategory === 'All' || c.category === builderCategory;
-      const matchQ = !q || c.product.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.unit.toLowerCase().includes(q);
-      return matchCat && matchQ;
-    });
-  }, [fullCatalog, builderCategory, builderSearch]);
 
   const existingBuilderKeys = useMemo(() => {
     const cleanDate = normalizeDate(builderDate) || builderDate;
@@ -263,6 +321,44 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     });
     return keys;
   }, [items, builderDate]);
+
+  // If user switches date inside the modal, drop any draft selections that are already in that date's memo
+  useEffect(() => {
+    if (!showBuilderModal) return;
+    setDraftSelections(prev => {
+      let changed = false;
+      const next: Record<string, DraftSelectionEntry> = {};
+      for (const [id, entry] of Object.entries(prev)) {
+        if (existingBuilderKeys.has(getBajarItemKey(entry.category, entry.product))) {
+          changed = true;
+        } else {
+          next[id] = entry;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [showBuilderModal, existingBuilderKeys]);
+
+  const catalogSearchMap = useMemo(() => {
+    if (!showBuilderModal) return null;
+    const map = new Map<string, BajarSearchIndexEntry>();
+    fullCatalog.forEach(c => {
+      map.set(c.id, buildBajarSearchIndex([c.product, c.category, c.unit]));
+    });
+    return map;
+  }, [fullCatalog, showBuilderModal]);
+
+  const builderCatalogFiltered = useMemo(() => {
+    const q = builderSearch.trim();
+    return fullCatalog.filter(c => {
+      if (existingBuilderKeys.has(getBajarItemKey(c.category, c.product))) return false;
+      const matchCat = builderCategory === 'All' || c.category === builderCategory;
+      if (!matchCat) return false;
+      if (!q) return true;
+      const entry = catalogSearchMap?.get(c.id);
+      return entry ? matchesBajarSearch(entry, q) : false;
+    });
+  }, [fullCatalog, existingBuilderKeys, builderCategory, builderSearch, catalogSearchMap]);
 
   const handleSaveBuilderList = () => {
     if (!builderDate) {
@@ -290,6 +386,20 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     const matchedKeys = new Set<string>();
     let updatedCount = 0;
 
+    const resolveDraftFields = (e: DraftSelectionEntry) => {
+      if (e.mode === 'amount') {
+        const parsedAmt = parseFloat(e.amount);
+        return {
+          quantity: 'Tk',
+          amount: !isNaN(parsedAmt) && parsedAmt >= 0 ? parsedAmt : 0
+        };
+      }
+      return {
+        quantity: formatQtyWithUnit(e.qty, e.unit),
+        amount: 0
+      };
+    };
+
     const updatedExisting = items.map(it => {
       const itDate = normalizeDate(it.date) || it.date;
       if (itDate !== cleanDate) return it;
@@ -298,9 +408,11 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       if (match) {
         matchedKeys.add(k);
         updatedCount++;
+        const resolved = resolveDraftFields(match);
         return {
           ...it,
-          quantity: formatQtyWithUnit(match.qty, match.unit)
+          quantity: resolved.quantity,
+          amount: match.mode === 'amount' ? resolved.amount : it.amount
         };
       }
       return it;
@@ -308,18 +420,39 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
     const newItems: BajarListItem[] = entries
       .filter(e => !matchedKeys.has(getBajarItemKey(e.category, e.product)))
-      .map((e, idx) => ({
-        id: `bajar_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
-        date: cleanDate,
-        category: e.category,
-        product: e.product,
-        quantity: formatQtyWithUnit(e.qty, e.unit),
-        amount: 0,
-        bought: false
-      }));
+      .map((e, idx) => {
+        const resolved = resolveDraftFields(e);
+        return {
+          id: `bajar_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+          date: cleanDate,
+          category: e.category,
+          product: e.product,
+          quantity: resolved.quantity,
+          amount: resolved.amount,
+          bought: false
+        };
+      });
 
     const updated = [...updatedExisting, ...newItems];
     onChangeItems(updated, [cleanDate]);
+
+    if (editingMemoDate && (normalizeDate(editingMemoDate) || editingMemoDate) === cleanDate && newItems.length > 0) {
+      setEditQtyDrafts(prev => {
+        const next = { ...prev };
+        newItems.forEach(it => {
+          next[it.id] = it.quantity;
+        });
+        return next;
+      });
+      setEditAmountDrafts(prev => {
+        const next = { ...prev };
+        newItems.forEach(it => {
+          next[it.id] = it.amount > 0 ? String(it.amount) : '';
+        });
+        return next;
+      });
+    }
+
     setShowBuilderModal(false);
 
     const shortD = formatDateShortDemo(cleanDate, 'en');
@@ -614,7 +747,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
           product: created.product,
           category: created.category,
           unit: created.unit,
-          qty: '1'
+          qty: '1',
+          mode: 'qty',
+          amount: ''
         }
       }));
     }
@@ -836,29 +971,40 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                   </div>
 
                   {isEditMode && !isReadOnly && (
-                    <div className="mt-1.5 pt-1.5 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                      <span className="text-[9.5px] font-bold text-zinc-400">
-                        {t('Change Date:', 'তারিখ পরিবর্তন:')}
-                      </span>
-                      <div className="relative h-6 px-2 rounded border border-amber-400/40 bg-black/45 hover:bg-black/65 inline-flex items-center gap-1.5 cursor-pointer transition-colors overflow-hidden">
-                        <Calendar className="w-3 h-3 text-amber-300 shrink-0 pointer-events-none" />
-                        <span className="text-[10px] font-bold text-zinc-100 tabular-nums pointer-events-none select-none">
-                          {formatDateShortDemo(editDateDraft || group.date, 'en')}
+                    <div className="mt-1.5 pt-1.5 border-t border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9.5px] font-bold text-zinc-400">
+                          {t('Change Date:', 'তারিখ:')}
                         </span>
-                        <input
-                          type="date"
-                          value={editDateDraft || group.date}
-                          onChange={e => e.target.value && setEditDateDraft(normalizeDate(e.target.value) || e.target.value)}
-                          onClick={e => {
-                            e.stopPropagation();
-                            try {
-                              (e.currentTarget as HTMLInputElement).showPicker?.();
-                            } catch {}
-                          }}
-                          className="full-area-date-input absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          aria-label={t('Change Date', 'তারিখ পরিবর্তন')}
-                        />
+                        <div className="relative h-6 px-2 rounded border border-amber-400/40 bg-black/45 hover:bg-black/65 inline-flex items-center gap-1.5 cursor-pointer transition-colors overflow-hidden">
+                          <Calendar className="w-3 h-3 text-amber-300 shrink-0 pointer-events-none" />
+                          <span className="text-[10px] font-bold text-zinc-100 tabular-nums pointer-events-none select-none">
+                            {formatDateShortDemo(editDateDraft || group.date, 'en')}
+                          </span>
+                          <input
+                            type="date"
+                            value={editDateDraft || group.date}
+                            onChange={e => e.target.value && setEditDateDraft(normalizeDate(e.target.value) || e.target.value)}
+                            onClick={e => {
+                              e.stopPropagation();
+                              try {
+                                (e.currentTarget as HTMLInputElement).showPicker?.();
+                              } catch {}
+                            }}
+                            className="full-area-date-input absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            aria-label={t('Change Date', 'তারিখ পরিবর্তন')}
+                          />
+                        </div>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openBuilderForDate(group.date)}
+                        className="h-6 px-2 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{t('Add Items', 'নতুন পণ্য যোগ')}</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1221,14 +1367,18 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                 {/* Clean Compact List: Checkbox + Product + Qty right beside */}
                 <div className="flex-1 overflow-y-auto divide-y divide-white/[0.05]">
                   {builderCatalogFiltered.length === 0 ? (
-                    <div className="py-8 text-center text-[11px] text-zinc-400">
-                      {t('No products found.', 'কোনো পণ্য পাওয়া যায়নি।')}
+                    <div className="py-8 px-4 text-center text-[11px] text-zinc-400">
+                      {builderSearch.trim()
+                        ? t('No products found.', 'কোনো পণ্য পাওয়া যায়নি।')
+                        : t(
+                            'All products in this category are already added to this Bajar list.',
+                            'এই ক্যাটাগরির সব পণ্য ইতিমধ্যে এই বাজার লিস্টে যুক্ত আছে।'
+                          )}
                     </div>
                   ) : (
                     builderCatalogFiltered.map(prod => {
                       const sel = draftSelections[prod.id];
                       const isChecked = Boolean(sel);
-                      const isAlreadyInMemo = existingBuilderKeys.has(getBajarItemKey(prod.category, prod.product));
                       return (
                         <div
                           key={prod.id}
@@ -1257,34 +1407,77 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                               <span className="text-[8.5px] text-zinc-400 shrink-0">
                                 {prod.category}
                               </span>
-                              {isAlreadyInMemo && (
-                                <span className="text-[8px] font-bold px-1 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/25 shrink-0">
-                                  {t('Added', 'আছে')}
-                                </span>
-                              )}
                             </div>
                           </button>
 
-                          {/* Qty right beside product */}
-                          <div className="flex items-center gap-1 shrink-0">
-                            <input
-                              type="text"
-                              value={sel ? sel.qty : ''}
-                              onChange={e => updateDraftQty(prod, e.target.value)}
-                              onFocus={() => {
-                                if (!isChecked) toggleDraftProduct(prod);
-                              }}
-                              placeholder="1"
-                              className={`w-11 h-6 px-1 text-center text-[10px] font-bold rounded border focus:outline-none tabular-nums ${
-                                isChecked
-                                  ? 'bg-black/45 border-emerald-400/50 text-zinc-100'
-                                  : 'bg-black/25 border-white/10 text-zinc-400'
-                              }`}
-                            />
-                            <span className="text-[9.5px] font-medium text-zinc-400 w-9 truncate">
-                              {prod.unit}
-                            </span>
-                          </div>
+                          {/* Qty or Direct Taka (Amount) right beside product */}
+                          {(() => {
+                            const isAmtMode = sel?.mode === 'amount';
+                            const activeUnit = sel?.unit || prod.unit;
+                            const extraUnits =
+                              prod.unit === 'kg'
+                                ? ['gm']
+                                : prod.unit === 'ltr'
+                                  ? ['ml']
+                                  : [];
+                            const unitChoices = Array.from(new Set([prod.unit, ...extraUnits]));
+
+                            return (
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isAmtMode ? (
+                                  <div className="relative flex items-center">
+                                    <span className="absolute left-1.5 text-[10px] font-black text-amber-300 pointer-events-none">
+                                      ৳
+                                    </span>
+                                    <input
+                                      ref={el => {
+                                        amountInputRefs.current[prod.id] = el;
+                                      }}
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={sel?.amount ?? ''}
+                                      onChange={e => updateDraftAmount(prod, e.target.value)}
+                                      placeholder={t('Amt', 'টাকা')}
+                                      className="w-14 h-6 pl-4 pr-1 text-right text-[10px] font-black rounded border border-amber-400/60 bg-black/50 text-amber-300 placeholder:text-amber-300/45 focus:outline-none focus:border-amber-400 tabular-nums"
+                                    />
+                                  </div>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={sel ? sel.qty : ''}
+                                    onChange={e => updateDraftQty(prod, e.target.value)}
+                                    onFocus={() => {
+                                      if (!isChecked) toggleDraftProduct(prod);
+                                    }}
+                                    placeholder="1"
+                                    className={`w-11 h-6 px-1 text-center text-[10px] font-bold rounded border focus:outline-none tabular-nums ${
+                                      isChecked
+                                        ? 'bg-black/45 border-emerald-400/50 text-zinc-100'
+                                        : 'bg-black/25 border-white/10 text-zinc-400'
+                                    }`}
+                                  />
+                                )}
+
+                                <select
+                                  value={isAmtMode ? '__tk__' : activeUnit}
+                                  onChange={e => updateDraftUnitOrTaka(prod, e.target.value)}
+                                  aria-label={t('Unit or Taka', 'একক অথবা টাকা')}
+                                  className={`h-6 px-1 text-[9.5px] font-bold rounded border focus:outline-none cursor-pointer ${
+                                    isAmtMode
+                                      ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
+                                      : 'bg-black/35 border-white/15 text-zinc-300'
+                                  }`}
+                                >
+                                  {unitChoices.map(u => (
+                                    <option key={u} value={u}>
+                                      {u}
+                                    </option>
+                                  ))}
+                                  <option value="__tk__">{t('Tk (৳)', 'টাকা (৳)')}</option>
+                                </select>
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })

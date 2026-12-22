@@ -44,6 +44,16 @@ import {
 import { Header } from './components/Header';
 
 const loadSummaryTab = () => import('./components/SummaryTab');
+const loadEntryTab = () => import('./components/EntryTab');
+const loadDetailsTab = () => import('./components/DetailsTab');
+const loadBajarListTab = () => import('./components/BajarListTab');
+const loadBudgetTab = () => import('./components/BudgetTab');
+const loadUpcomingCostTab = () => import('./components/UpcomingCostTab');
+const loadSettingsTab = () => import('./components/SettingsTab');
+const loadMonthlySummaryTab = () => import('./components/MonthlySummaryTab');
+const loadUpcoming3MonthTab = () => import('./components/Upcoming3MonthTab');
+const loadUsersTab = () => import('./components/UsersTab');
+const loadPocketAuditTab = () => import('./components/PocketAuditTab');
 
 // If returning authenticated user is detected synchronously, start fetching SummaryTab immediately in parallel
 try {
@@ -101,40 +111,35 @@ class TabErrorBoundary extends React.Component<
   }
 }
 
-const SummaryTab = lazyWithRetry(() =>
-  loadSummaryTab().then(m => ({ default: m.SummaryTab }))
-);
-const EntryTab = lazyWithRetry(() =>
-  import('./components/EntryTab').then(m => ({ default: m.EntryTab }))
-);
-const DetailsTab = lazyWithRetry(() =>
-  import('./components/DetailsTab').then(m => ({ default: m.DetailsTab }))
-);
-const BajarListTab = lazyWithRetry(() =>
-  import('./components/BajarListTab').then(m => ({ default: m.BajarListTab }))
-);
-const BudgetTab = lazyWithRetry(() =>
-  import('./components/BudgetTab').then(m => ({ default: m.BudgetTab }))
-);
-const UpcomingCostTab = lazyWithRetry(() =>
-  import('./components/UpcomingCostTab').then(m => ({ default: m.UpcomingCostTab }))
-);
-const SettingsTab = lazyWithRetry(() =>
-  import('./components/SettingsTab').then(m => ({ default: m.SettingsTab }))
-);
-const MonthlySummaryTab = lazyWithRetry(() =>
-  import('./components/MonthlySummaryTab').then(m => ({ default: m.MonthlySummaryTab }))
-);
-const Upcoming3MonthTab = lazyWithRetry(() =>
-  import('./components/Upcoming3MonthTab').then(m => ({ default: m.Upcoming3MonthTab }))
-);
-const UsersTab = lazyWithRetry(() =>
-  import('./components/UsersTab').then(m => ({ default: m.UsersTab }))
-);
-const PocketAuditTab = lazyWithRetry(() =>
-  import('./components/PocketAuditTab').then(m => ({ default: m.PocketAuditTab }))
-);
+const SummaryTab = lazyWithRetry(() => loadSummaryTab().then(m => ({ default: m.SummaryTab })));
+const EntryTab = lazyWithRetry(() => loadEntryTab().then(m => ({ default: m.EntryTab })));
+const DetailsTab = lazyWithRetry(() => loadDetailsTab().then(m => ({ default: m.DetailsTab })));
+const BajarListTab = lazyWithRetry(() => loadBajarListTab().then(m => ({ default: m.BajarListTab })));
+const BudgetTab = lazyWithRetry(() => loadBudgetTab().then(m => ({ default: m.BudgetTab })));
+const UpcomingCostTab = lazyWithRetry(() => loadUpcomingCostTab().then(m => ({ default: m.UpcomingCostTab })));
+const SettingsTab = lazyWithRetry(() => loadSettingsTab().then(m => ({ default: m.SettingsTab })));
+const MonthlySummaryTab = lazyWithRetry(() => loadMonthlySummaryTab().then(m => ({ default: m.MonthlySummaryTab })));
+const Upcoming3MonthTab = lazyWithRetry(() => loadUpcoming3MonthTab().then(m => ({ default: m.Upcoming3MonthTab })));
+const UsersTab = lazyWithRetry(() => loadUsersTab().then(m => ({ default: m.UsersTab })));
+const PocketAuditTab = lazyWithRetry(() => loadPocketAuditTab().then(m => ({ default: m.PocketAuditTab })));
 const loadModals = () => import('./components/Modals');
+
+function preloadAppTab(tab: AppTab) {
+  switch (tab) {
+    case 'summary': void loadSummaryTab(); break;
+    case 'entry': void loadEntryTab(); break;
+    case 'details':
+    case 'lifetime_details': void loadDetailsTab(); break;
+    case 'bajar_list': void loadBajarListTab(); break;
+    case 'budget': void loadBudgetTab(); break;
+    case 'upcoming_cost': void loadUpcomingCostTab(); break;
+    case 'settings': void loadSettingsTab(); break;
+    case 'monthly_summary': void loadMonthlySummaryTab(); break;
+    case 'upcoming_3_month': void loadUpcoming3MonthTab(); break;
+    case 'users': void loadUsersTab(); break;
+    case 'pocket_audit': void loadPocketAuditTab(); break;
+  }
+}
 const DayDetailsModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DayDetailsModal })));
 const EditTransactionModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.EditTransactionModal })));
 const DeleteConfirmModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DeleteConfirmModal })));
@@ -504,26 +509,26 @@ export default function App() {
     };
 
     scheduleIdle(() => {
-      void import('./components/EntryTab');
-      void import('./components/DetailsTab');
-      void import('./components/UpcomingCostTab');
-      void import('./components/PocketAuditTab');
-    }, 1200);
-
-    scheduleIdle(() => {
-      void import('./components/BajarListTab');
-      void import('./components/BudgetTab');
-      void import('./components/MonthlySummaryTab');
-      void import('./components/SettingsTab');
-      if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
-        void import('./components/UsersTab');
-        void import('./components/Upcoming3MonthTab');
-      }
+      void loadEntryTab();
+      void loadDetailsTab();
+      void loadUpcomingCostTab();
+      void loadBajarListTab();
     }, 2200);
 
     scheduleIdle(() => {
+      void loadPocketAuditTab();
+      void loadBudgetTab();
+      void loadMonthlySummaryTab();
+      void loadSettingsTab();
+      if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
+        void loadUsersTab();
+        void loadUpcoming3MonthTab();
+      }
+    }, 4200);
+
+    scheduleIdle(() => {
       void loadModals();
-    }, 3200);
+    }, 5500);
 
     return () => {
       cancelled = true;
@@ -629,19 +634,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
   const [users, setUsers] = useState<AppUser[]>(() => {
     try {
-      const deletedSet = new Set<string>();
-      try {
-        const rawDel = localStorage.getItem(DELETED_USERS_STORAGE_KEY);
-        if (rawDel) {
-          const parsedDel = JSON.parse(rawDel);
-          if (Array.isArray(parsedDel)) {
-            parsedDel.forEach(u => {
-              const clean = String(u || '').trim().toLowerCase();
-              if (clean) deletedSet.add(clean);
-            });
-          }
-        }
-      } catch {}
+      const deletedSet = new Set<string>(pendingSheetDeletedUsers);
       const saved = localStorage.getItem('app_registered_users_v2');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -4742,6 +4735,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   whileTap={{ scale: 0.93 }}
                   title={item.title}
                   aria-label={item.title}
+                  onPointerDown={() => preloadAppTab(item.id)}
+                  onMouseEnter={() => preloadAppTab(item.id)}
+                  onFocus={() => preloadAppTab(item.id)}
                   onClick={() => handleSelectFooterTab(item.id)}
                   className={`relative flex flex-col items-center justify-center py-1.5 px-1.5 sm:px-3.5 rounded-xl cursor-pointer select-none transition-colors duration-200 border border-transparent shrink-0 ${
                     !isActive ? 'hover:bg-white/[0.05]' : ''

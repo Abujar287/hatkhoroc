@@ -47,7 +47,8 @@ export const DEFAULT_BAJAR_CATALOG: BajarCatalogItem[] = [
   { id: 'def_m_04', category: 'Meat', product: 'ব্রয়লার মুরগি', unit: 'kg' },
   { id: 'def_m_05', category: 'Meat', product: 'সোনালি মুরগি', unit: 'kg' },
 
-  // Grocery (27)
+  // Grocery (28)
+  { id: 'def_g_00', category: 'Grocery', product: 'চাল', unit: 'kg' },
   { id: 'def_g_01', category: 'Grocery', product: 'ডাল', unit: 'kg' },
   { id: 'def_g_02', category: 'Grocery', product: 'সয়াবিন তেল', unit: 'ltr' },
   { id: 'def_g_03', category: 'Grocery', product: 'সরিষার তেল', unit: 'ltr' },
