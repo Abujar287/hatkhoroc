@@ -11,7 +11,8 @@ import {
   Calendar,
   PackagePlus,
   Edit3,
-  AlertTriangle
+  AlertTriangle,
+  Copy
 } from 'lucide-react';
 import { BajarCatalogItem, BajarListItem } from '../types';
 import { ModalPortal } from './ModalPortal';
@@ -24,7 +25,9 @@ import {
   groupBajarItemsByDate,
   formatBajarListNote,
   resolveBajarExpenseCategory,
-  getBajarCategoryRank
+  getBajarCategoryRank,
+  getBajarItemKey,
+  normalizeBajarText
 } from '../utils/bajarUtils';
 import {
   normalizeDate,
@@ -96,8 +99,18 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const [editAmountDrafts, setEditAmountDrafts] = useState<Record<string, string>>({});
 
   const fullCatalog = useMemo(() => {
-    const combined = [...DEFAULT_BAJAR_CATALOG, ...customCatalog];
-    return combined.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
+    const seenKeys = new Set<string>();
+    const deduped: BajarCatalogItem[] = [];
+    for (const item of [...DEFAULT_BAJAR_CATALOG, ...customCatalog]) {
+      const cat = String(item.category || 'Grocery').trim();
+      const prod = String(item.product || '').trim();
+      if (!prod) continue;
+      const key = getBajarItemKey(cat, prod);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      deduped.push({ ...item, category: cat, product: prod });
+    }
+    return deduped.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
   }, [customCatalog]);
 
   const allCatalogCategories = useMemo(() => {
@@ -138,6 +151,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   // Inline amount drafts for smooth typing outside edit mode
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+  const [copyingDate, setCopyingDate] = useState<string | null>(null);
+  const [copiedDate, setCopiedDate] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingItemsRef = useRef<BajarListItem[] | null>(null);
   const pendingDatesRef = useRef<Set<string>>(new Set());
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -161,6 +177,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   useEffect(() => {
     return () => {
       flushInlineEdits();
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     };
   }, []);
 
@@ -236,6 +253,17 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     });
   }, [fullCatalog, builderCategory, builderSearch]);
 
+  const existingBuilderKeys = useMemo(() => {
+    const cleanDate = normalizeDate(builderDate) || builderDate;
+    const keys = new Set<string>();
+    items.forEach(it => {
+      if ((normalizeDate(it.date) || it.date) === cleanDate) {
+        keys.add(getBajarItemKey(it.category, it.product));
+      }
+    });
+    return keys;
+  }, [items, builderDate]);
+
   const handleSaveBuilderList = () => {
     if (!builderDate) {
       showToast(t('Please choose a date', 'তারিখ নির্বাচন করুন'), 'error');
@@ -251,26 +279,76 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
     flushInlineEdits();
     const cleanDate = normalizeDate(builderDate) || builderDate;
-    const newItems: BajarListItem[] = entries.map((e, idx) => ({
-      id: `bajar_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
-      date: cleanDate,
-      category: e.category,
-      product: e.product,
-      quantity: formatQtyWithUnit(e.qty, e.unit),
-      amount: 0,
-      bought: false
-    }));
 
-    const updated = [...items, ...newItems];
+    // Prevent duplicate product rows inside the same date memo:
+    // update quantity if the same product already exists on cleanDate, otherwise append.
+    const entryByKey = new Map<string, DraftSelectionEntry>();
+    entries.forEach(e => {
+      entryByKey.set(getBajarItemKey(e.category, e.product), e);
+    });
+
+    const matchedKeys = new Set<string>();
+    let updatedCount = 0;
+
+    const updatedExisting = items.map(it => {
+      const itDate = normalizeDate(it.date) || it.date;
+      if (itDate !== cleanDate) return it;
+      const k = getBajarItemKey(it.category, it.product);
+      const match = entryByKey.get(k);
+      if (match) {
+        matchedKeys.add(k);
+        updatedCount++;
+        return {
+          ...it,
+          quantity: formatQtyWithUnit(match.qty, match.unit)
+        };
+      }
+      return it;
+    });
+
+    const newItems: BajarListItem[] = entries
+      .filter(e => !matchedKeys.has(getBajarItemKey(e.category, e.product)))
+      .map((e, idx) => ({
+        id: `bajar_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+        date: cleanDate,
+        category: e.category,
+        product: e.product,
+        quantity: formatQtyWithUnit(e.qty, e.unit),
+        amount: 0,
+        bought: false
+      }));
+
+    const updated = [...updatedExisting, ...newItems];
     onChangeItems(updated, [cleanDate]);
     setShowBuilderModal(false);
-    showToast(
-      t(
-        `Added ${newItems.length} item(s) to ${formatDateShortDemo(cleanDate, 'en')} memo`,
-        `${formatDateShortDemo(cleanDate, lang)} মেমোতে ${newItems.length}টি পণ্য যুক্ত হয়েছে`
-      ),
-      'success'
-    );
+
+    const shortD = formatDateShortDemo(cleanDate, 'en');
+    const shortDBn = formatDateShortDemo(cleanDate, lang);
+    if (newItems.length > 0 && updatedCount > 0) {
+      showToast(
+        t(
+          `Added ${newItems.length}, updated ${updatedCount} item(s) in ${shortD} memo`,
+          `${shortDBn} মেমোতে ${newItems.length}টি নতুন যুক্ত ও ${updatedCount}টি আপডেট হয়েছে`
+        ),
+        'success'
+      );
+    } else if (updatedCount > 0) {
+      showToast(
+        t(
+          `Updated ${updatedCount} existing item(s) in ${shortD} memo`,
+          `${shortDBn} মেমোর ${updatedCount}টি পণ্য আপডেট হয়েছে`
+        ),
+        'success'
+      );
+    } else {
+      showToast(
+        t(
+          `Added ${newItems.length} item(s) to ${shortD} memo`,
+          `${shortDBn} মেমোতে ${newItems.length}টি পণ্য যুক্ত হয়েছে`
+        ),
+        'success'
+      );
+    }
   };
 
   // Inline edits inside Memo
@@ -283,6 +361,11 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     }, 550);
   };
 
+  const isSameMemoItem = (a: BajarListItem, b: BajarListItem) =>
+    a.id === b.id ||
+    ((normalizeDate(a.date) || a.date) === (normalizeDate(b.date) || b.date) &&
+      getBajarItemKey(a.category, a.product) === getBajarItemKey(b.category, b.product));
+
   const handleInlineAmountChange = (item: BajarListItem, rawVal: string) => {
     if (isReadOnly) return;
     const sanitized = rawVal.replace(/[^\d.]/g, '');
@@ -290,7 +373,15 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     const numeric = parseFloat(sanitized);
     const nextVal = !isNaN(numeric) && numeric >= 0 ? numeric : 0;
     const base = pendingItemsRef.current || items;
-    const next = base.map(it => (it.id === item.id ? { ...it, amount: nextVal } : it));
+    let applied = false;
+    const next = base.map(it => {
+      if (!isSameMemoItem(it, item)) return it;
+      if (!applied) {
+        applied = true;
+        return { ...it, amount: nextVal };
+      }
+      return { ...it, amount: 0 };
+    });
     scheduleSaveItems(next, item.date);
   };
 
@@ -307,7 +398,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     if (isReadOnly) return;
     flushInlineEdits();
     const base = pendingItemsRef.current || items;
-    const next = base.map(it => (it.id === item.id ? { ...it, bought: !it.bought } : it));
+    const nextBought = !item.bought;
+    const next = base.map(it => (isSameMemoItem(it, item) ? { ...it, bought: nextBought } : it));
     onChangeItems(next, [item.date]);
   };
 
@@ -339,7 +431,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     const oldDate = normalizeDate(editingMemoDate) || editingMemoDate;
     const targetDate = normalizeDate(editDateDraft || oldDate) || oldDate;
 
-    const next = items.map(it => {
+    const mapped = items.map(it => {
       if (normalizeDate(it.date) !== oldDate) return it;
       const nextQty = editQtyDrafts[it.id] !== undefined ? (editQtyDrafts[it.id].trim() || it.quantity) : it.quantity;
       let nextAmount = it.amount;
@@ -354,6 +446,28 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
         amount: nextAmount
       };
     });
+
+    // Deduplicate items on targetDate in case changing date merged two memos with overlapping products
+    const targetMap = new Map<string, BajarListItem>();
+    const next: BajarListItem[] = [];
+    for (const it of mapped) {
+      const d = normalizeDate(it.date) || it.date;
+      if (d !== targetDate) {
+        next.push(it);
+        continue;
+      }
+      const key = getBajarItemKey(it.category, it.product);
+      const prevIt = targetMap.get(key);
+      if (prevIt) {
+        prevIt.amount = (Number(prevIt.amount) || 0) + (Number(it.amount) || 0);
+        prevIt.bought = Boolean(prevIt.bought || it.bought);
+        if (it.quantity?.trim()) prevIt.quantity = it.quantity.trim();
+      } else {
+        const clone = { ...it, date: targetDate };
+        targetMap.set(key, clone);
+        next.push(clone);
+      }
+    }
 
     const touched = oldDate === targetDate ? [oldDate] : [oldDate, targetDate];
     onChangeItems(next, touched);
@@ -384,7 +498,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       );
     } else {
       const item = deleteTarget.item;
-      const next = items.filter(it => it.id !== item.id);
+      const next = items.filter(it => !isSameMemoItem(it, item));
       onChangeItems(next, [item.date]);
       if (
         editingMemoDate &&
@@ -401,6 +515,60 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     setDeleteTarget(null);
   };
 
+  const handleCopyMemoImage = async (
+    group: { date: string; items: BajarListItem[] },
+    liveItems: BajarListItem[],
+    liveGroupTotal: number,
+    boughtCount: number,
+    pendingCount: number,
+    boughtAmount: number
+  ) => {
+    if (copyingDate) return;
+    setCopyingDate(group.date);
+    try {
+      const { copyBajarMemoAsImage } = await import('../utils/bajarImageCopy');
+      const result = await copyBajarMemoAsImage({
+        date: group.date,
+        items: liveItems,
+        totalAmount: liveGroupTotal,
+        boughtCount,
+        pendingCount,
+        boughtAmount,
+        lang
+      });
+      setCopiedDate(group.date);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        setCopiedDate(prev => (prev === group.date ? null : prev));
+      }, 2200);
+
+      if (result === 'clipboard') {
+        showToast(
+          t('Memo image copied! Paste anywhere to share.', 'মেমোর ছবি কপি হয়েছে! যেকোনো জায়গায় পেস্ট করে শেয়ার করুন।'),
+          'success'
+        );
+      } else if (result === 'shared') {
+        showToast(
+          t('Memo image ready to share!', 'মেমোর ছবি শেয়ারের জন্য প্রস্তুত!'),
+          'success'
+        );
+      } else {
+        showToast(
+          t('Memo image downloaded for sharing!', 'শেয়ারের জন্য মেমোর ছবি ডাউনলোড হয়েছে!'),
+          'info'
+        );
+      }
+    } catch (err) {
+      console.error('Failed to copy memo image:', err);
+      showToast(
+        t('Could not create memo image. Please try again.', 'মেমোর ছবি তৈরি করা যায়নি, আবার চেষ্টা করুন।'),
+        'error'
+      );
+    } finally {
+      setCopyingDate(null);
+    }
+  };
+
   // Custom product creation
   const openCustomProductModal = () => {
     if (isReadOnly) return;
@@ -413,7 +581,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   const handleSaveCustomProduct = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = newProdName.trim();
+    const cleanName = newProdName.replace(/\s+/g, ' ').trim();
     if (!cleanName) {
       showToast(t('Enter product name', 'পণ্যের নাম লিখুন'), 'error');
       return;
@@ -421,8 +589,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     const finalCat = (newProdCategory === '__custom__' ? customCategoryName.trim() : newProdCategory.trim()) || 'Vegetables';
     const finalUnit = newProdUnit.trim() || 'pcs';
 
+    const targetKey = getBajarItemKey(finalCat, cleanName);
     const alreadyExists = fullCatalog.some(
-      c => c.category.toLowerCase() === finalCat.toLowerCase() && c.product.toLowerCase() === cleanName.toLowerCase()
+      c => getBajarItemKey(c.category, c.product) === targetKey || normalizeBajarText(c.product) === normalizeBajarText(cleanName)
     );
     if (alreadyExists) {
       showToast(t('This product already exists in list', 'এই পণ্যটি ইতিমধ্যে তালিকায় আছে'), 'error');
@@ -870,6 +1039,49 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     </span>
                   </div>
                 </div>
+
+                {/* Bottom Copy Memo Image Bar */}
+                <div className="px-2 sm:px-2.5 py-1.5 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-end">
+                  <button
+                    type="button"
+                    disabled={copyingDate === group.date}
+                    onClick={() => {
+                      const liveItems = group.items.map(it => ({
+                        ...it,
+                        amount: getLiveAmount(it)
+                      }));
+                      handleCopyMemoImage(
+                        group,
+                        liveItems,
+                        liveGroupTotal,
+                        boughtCount,
+                        pendingCount,
+                        boughtAmount
+                      );
+                    }}
+                    className={`h-6 sm:h-6.5 px-2.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                      copiedDate === group.date
+                        ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                        : 'bg-white/[0.07] hover:bg-white/[0.15] border-white/15 text-zinc-100'
+                    }`}
+                  >
+                    {copiedDate === group.date ? (
+                      <>
+                        <Check className="w-3 h-3 stroke-[3]" />
+                        <span>{t('Copied!', 'কপি হয়েছে!')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>
+                          {copyingDate === group.date
+                            ? t('Copying...', 'কপি হচ্ছে...')
+                            : t('Copy', 'Copy')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </m.div>
             );
           })}
@@ -1016,6 +1228,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     builderCatalogFiltered.map(prod => {
                       const sel = draftSelections[prod.id];
                       const isChecked = Boolean(sel);
+                      const isAlreadyInMemo = existingBuilderKeys.has(getBajarItemKey(prod.category, prod.product));
                       return (
                         <div
                           key={prod.id}
@@ -1044,6 +1257,11 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                               <span className="text-[8.5px] text-zinc-400 shrink-0">
                                 {prod.category}
                               </span>
+                              {isAlreadyInMemo && (
+                                <span className="text-[8px] font-bold px-1 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/25 shrink-0">
+                                  {t('Added', 'আছে')}
+                                </span>
+                              )}
                             </div>
                           </button>
 

@@ -5,7 +5,7 @@ export const DEFAULT_BAJAR_CATEGORIES = ['Vegetables', 'Fish', 'Meat', 'Grocery'
 export const DEFAULT_BAJAR_UNITS = ['kg', 'gm', 'ltr', 'ml', 'packet', 'pcs', 'bundle', 'dozen'] as const;
 
 export const DEFAULT_BAJAR_CATALOG: BajarCatalogItem[] = [
-  // Vegetables (22)
+  // Vegetables (21)
   { id: 'def_v_01', category: 'Vegetables', product: 'আলু', unit: 'kg' },
   { id: 'def_v_02', category: 'Vegetables', product: 'টমেটো', unit: 'kg' },
   { id: 'def_v_03', category: 'Vegetables', product: 'কাঁচা মরিচ', unit: 'kg' },
@@ -26,7 +26,6 @@ export const DEFAULT_BAJAR_CATALOG: BajarCatalogItem[] = [
   { id: 'def_v_18', category: 'Vegetables', product: 'পালং শাক', unit: 'bundle' },
   { id: 'def_v_19', category: 'Vegetables', product: 'পুঁই শাক', unit: 'bundle' },
   { id: 'def_v_20', category: 'Vegetables', product: 'লেবু', unit: 'pcs' },
-  { id: 'def_v_21', category: 'Vegetables', product: 'কাচাঝাল', unit: 'kg' },
   { id: 'def_v_22', category: 'Vegetables', product: 'শুকনা ঝাল', unit: 'kg' },
 
   // Fish (10)

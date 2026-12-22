@@ -54,6 +54,18 @@ export function getBajarCategoryRank(category: string): number {
   return key in BAJAR_CATEGORY_ORDER ? BAJAR_CATEGORY_ORDER[key] : 99;
 }
 
+export function normalizeBajarText(val: string): string {
+  return String(val || '')
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function getBajarItemKey(category: string, product: string): string {
+  return `${normalizeBajarText(category)}|${normalizeBajarText(product)}`;
+}
+
 export interface BajarDateGroup {
   date: string;
   items: BajarListItem[];
@@ -61,19 +73,33 @@ export interface BajarDateGroup {
 }
 
 export function groupBajarItemsByDate(items: BajarListItem[]): BajarDateGroup[] {
-  const map = new Map<string, BajarListItem[]>();
+  const map = new Map<string, Map<string, BajarListItem>>();
   items.forEach(item => {
     const d = normalizeDate(item.date) || item.date;
     if (!d) return;
-    const existing = map.get(d);
+    let dateMap = map.get(d);
+    if (!dateMap) {
+      dateMap = new Map<string, BajarListItem>();
+      map.set(d, dateMap);
+    }
+    const key = getBajarItemKey(item.category, item.product);
+    const existing = dateMap.get(key);
     if (existing) {
-      existing.push({ ...item, date: d });
+      const existingAmt = Number(existing.amount) || 0;
+      const incomingAmt = Number(item.amount) || 0;
+      dateMap.set(key, {
+        ...existing,
+        quantity: item.quantity?.trim() || existing.quantity,
+        amount: existingAmt + incomingAmt,
+        bought: Boolean(existing.bought || item.bought)
+      });
     } else {
-      map.set(d, [{ ...item, date: d }]);
+      dateMap.set(key, { ...item, date: d });
     }
   });
 
-  const groups: BajarDateGroup[] = Array.from(map.entries()).map(([date, list]) => {
+  const groups: BajarDateGroup[] = Array.from(map.entries()).map(([date, dateMap]) => {
+    const list = Array.from(dateMap.values());
     list.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
     return {
       date,
