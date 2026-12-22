@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ModalPortal } from './Modals';
+import { m, AnimatePresence } from 'framer-motion';
+import { ModalPortal } from './ModalPortal';
 import {
   Calendar,
   Delete,
@@ -345,7 +345,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           }`}
         >
           {entryType === 'Expense' && (
-            <motion.div
+            <m.div
               layoutId="entryTypeBg"
               className="absolute inset-0 bg-[#E04F33] rounded-xl shadow-sm z-[-1]"
               transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
@@ -365,7 +365,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           }`}
         >
           {entryType === 'Income' && (
-            <motion.div
+            <m.div
               layoutId="entryTypeBg"
               className="absolute inset-0 bg-[#0EA5E9] rounded-xl shadow-md z-[-1]"
               transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
@@ -379,7 +379,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
       <div className="w-full max-w-xl mx-auto">
         <AnimatePresence mode="wait">
           {entryCategory ? (
-            <motion.div
+            <m.div
               key="selected-card"
               initial={{ opacity: 0, scale: 0.95, y: -6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -418,9 +418,9 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                   <Plus className="w-4 h-4" />
                 </div>
               </div>
-            </motion.div>
+            </m.div>
           ) : (
-            <motion.div
+            <m.div
               key="empty-prompt"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -430,7 +430,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               <p className="text-xs font-bold text-zinc-300 tracking-wide">
                 {t('Select a category to enter amount', 'টাকার পরিমাণ যোগ করতে একটি ক্যাটাগরি ছুনুন')}
               </p>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
       </div>
@@ -450,7 +450,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           )}
         </div>
 
-        <motion.div
+        <m.div
           key={entryType}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
@@ -462,7 +462,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
             const isDragging = draggingCat === cat;
             const label = cleanCategoryName(cat, lang);
             return (
-              <motion.button
+              <m.button
                 key={cat}
                 layout="position"
                 transition={{ duration: 0.14 }}
@@ -499,7 +499,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                 <span className="text-[11px] sm:text-xs font-semibold text-center leading-tight tracking-tight line-clamp-2 break-words w-full pointer-events-none">
                   {label}
                 </span>
-              </motion.button>
+              </m.button>
             );
           })}
 
@@ -516,14 +516,14 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               {t('Add', 'যোগ')}
             </span>
           </button>
-        </motion.div>
+        </m.div>
       </div>
 
       {/* 4. Centered Calculator Modal via ModalPortal */}
       <AnimatePresence>
         {isCalculatorOpen && (
           <ModalPortal>
-            <motion.div
+            <m.div
               data-calc-modal="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -532,7 +532,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-3 sm:p-4 select-none"
               onClick={() => setIsCalculatorOpen(false)}
             >
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, y: 8, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
@@ -646,8 +646,8 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                   );
                 })}
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         </ModalPortal>
       )}
       </AnimatePresence>

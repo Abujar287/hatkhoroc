@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   ShoppingBasket,
   Plus,
@@ -11,11 +11,10 @@ import {
   Calendar,
   PackagePlus,
   Edit3,
-  ReceiptText,
   AlertTriangle
 } from 'lucide-react';
 import { BajarCatalogItem, BajarListItem } from '../types';
-import { ModalPortal } from './Modals';
+import { ModalPortal } from './ModalPortal';
 import {
   DEFAULT_BAJAR_CATALOG,
   DEFAULT_BAJAR_CATEGORIES,
@@ -24,7 +23,8 @@ import {
 import {
   groupBajarItemsByDate,
   formatBajarListNote,
-  resolveBajarExpenseCategory
+  resolveBajarExpenseCategory,
+  getBajarCategoryRank
 } from '../utils/bajarUtils';
 import {
   normalizeDate,
@@ -35,6 +35,8 @@ import {
 interface BajarListTabProps {
   items: BajarListItem[];
   onChangeItems: (nextItems: BajarListItem[], touchedDates?: string[]) => void;
+  customCatalog: BajarCatalogItem[];
+  onChangeCustomCatalog: (nextCatalog: BajarCatalogItem[]) => void;
   onPayBajarList: (payload: {
     date: string;
     category: string;
@@ -78,9 +80,10 @@ interface DraftSelectionEntry {
 export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   items,
   onChangeItems,
+  customCatalog,
+  onChangeCustomCatalog,
   onPayBajarList,
   expenseCategories,
-  currentTab,
   isReadOnly = false,
   lang,
   t,
@@ -92,42 +95,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const [editQtyDrafts, setEditQtyDrafts] = useState<Record<string, string>>({});
   const [editAmountDrafts, setEditAmountDrafts] = useState<Record<string, string>>({});
 
-  // Custom catalog products persisted per user tab
-  const customCatalogKey = `app_bajar_custom_catalog_${currentTab}`;
-  const [customCatalog, setCustomCatalog] = useState<BajarCatalogItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(customCatalogKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
-    return [];
-  });
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(customCatalogKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setCustomCatalog(parsed);
-          return;
-        }
-      }
-    } catch {}
-    setCustomCatalog([]);
-  }, [customCatalogKey]);
-
-  const persistCustomCatalog = (next: BajarCatalogItem[]) => {
-    setCustomCatalog(next);
-    try {
-      localStorage.setItem(customCatalogKey, JSON.stringify(next));
-    } catch {}
-  };
-
   const fullCatalog = useMemo(() => {
-    return [...DEFAULT_BAJAR_CATALOG, ...customCatalog];
+    const combined = [...DEFAULT_BAJAR_CATALOG, ...customCatalog];
+    return combined.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
   }, [customCatalog]);
 
   const allCatalogCategories = useMemo(() => {
@@ -135,7 +105,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     customCatalog.forEach(c => {
       if (c.category?.trim()) set.add(c.category.trim());
     });
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => getBajarCategoryRank(a) - getBajarCategoryRank(b));
   }, [customCatalog]);
 
   // Clean Product Checklist Modal ("just list show korbe ami select kore debo r pasey qty ok ache")
@@ -147,7 +117,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   // Custom product modal
   const [showCustomProductModal, setShowCustomProductModal] = useState(false);
-  const [newProdCategory, setNewProdCategory] = useState<string>('Grocery');
+  const [newProdCategory, setNewProdCategory] = useState<string>('Vegetables');
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [newProdName, setNewProdName] = useState('');
   const [newProdUnit, setNewProdUnit] = useState<string>('kg');
@@ -271,7 +241,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       showToast(t('Please choose a date', 'তারিখ নির্বাচন করুন'), 'error');
       return;
     }
-    const entries = Object.values(draftSelections);
+    const entries = Object.values(draftSelections).sort(
+      (a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category)
+    );
     if (entries.length === 0) {
       showToast(t('Select at least one product', 'অন্তত একটি পণ্য নির্বাচন করুন'), 'error');
       return;
@@ -432,7 +404,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   // Custom product creation
   const openCustomProductModal = () => {
     if (isReadOnly) return;
-    setNewProdCategory(builderCategory !== 'All' ? builderCategory : 'Grocery');
+    setNewProdCategory(builderCategory !== 'All' ? builderCategory : 'Vegetables');
     setCustomCategoryName('');
     setNewProdName('');
     setNewProdUnit('kg');
@@ -446,7 +418,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       showToast(t('Enter product name', 'পণ্যের নাম লিখুন'), 'error');
       return;
     }
-    const finalCat = (newProdCategory === '__custom__' ? customCategoryName.trim() : newProdCategory.trim()) || 'Grocery';
+    const finalCat = (newProdCategory === '__custom__' ? customCategoryName.trim() : newProdCategory.trim()) || 'Vegetables';
     const finalUnit = newProdUnit.trim() || 'pcs';
 
     const alreadyExists = fullCatalog.some(
@@ -464,7 +436,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       unit: finalUnit,
       isCustom: true
     };
-    persistCustomCatalog([created, ...customCatalog]);
+    onChangeCustomCatalog([created, ...customCatalog]);
 
     if (showBuilderModal) {
       setDraftSelections(prev => ({
@@ -535,45 +507,27 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   return (
     <div className="w-full flex flex-col space-y-2 pb-24 p-1.5 sm:p-3">
-      {/* Top Action Bar */}
-      <div className="bg-[#1B1F26]/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/[0.09] flex flex-wrap items-center justify-between gap-1.5 shadow-md shadow-black/25">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
-            <ReceiptText className="w-3.5 h-3.5 text-emerald-300" />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <h2 className="text-[11px] sm:text-xs font-black text-zinc-100 truncate">
-              {t('Bajar Memo', 'বাজার মেমো')}
-            </h2>
-            <p className="text-[9px] text-zinc-400 font-medium truncate">
-              {allGroups.length} {t('list(s)', 'টি লিস্ট')} · {items.length} {t('items', 'টি পণ্য')}
-            </p>
-          </div>
+      {/* Top Action Bar: only New Items & Add Bajar buttons */}
+      {!isReadOnly && (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={openCustomProductModal}
+            className="h-9 px-3 rounded-xl bg-[#1B1F26]/90 hover:bg-white/[0.1] text-zinc-100 border border-white/10 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-sm"
+          >
+            <PackagePlus className="w-3.5 h-3.5 text-emerald-300" />
+            <span>{t('New Items', 'নতুন পণ্য')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openBuilderForDate()}
+            className="h-9 px-3 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <span>{t('Add Bajar', 'বাজার লিস্ট করুন')}</span>
+          </button>
         </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {!isReadOnly && (
-            <>
-              <button
-                type="button"
-                onClick={openCustomProductModal}
-                className="h-7 px-2 sm:px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-              >
-                <PackagePlus className="w-3 h-3 text-emerald-300" />
-                <span>{t('New Item', 'নতুন পণ্য')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openBuilderForDate()}
-                className="h-7 px-2.5 sm:px-3 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-[10px] sm:text-[11px] font-black flex items-center gap-1 transition-all shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3 h-3 stroke-[3]" />
-                <span>{t('Add Bajar', 'বাজার লিস্ট করুন')}</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Search Bar (only when lists exist) */}
       {allGroups.length > 0 && (
@@ -598,36 +552,13 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
         </div>
       )}
 
-      {/* EMPTY STATE */}
+      {/* MEMO LIST (clean: no bulky empty-state card or extra text when empty) */}
       {filteredGroups.length === 0 ? (
-        <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-xl border border-white/[0.09] p-5 text-center flex flex-col items-center justify-center shadow-lg shadow-black/25 space-y-2">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center">
-            <ShoppingBasket className="w-4.5 h-4.5 text-emerald-300" />
-          </div>
-          <div className="space-y-0.5 max-w-xs">
-            <p className="text-xs font-bold text-zinc-100">
-              {listSearch
-                ? t('No matching Bajar Memo found', 'কোনো বাজার মেমো পাওয়া যায়নি')
-                : t('No Bajar Memo yet', 'এখনো কোনো বাজার মেমো তৈরি হয়নি')}
-            </p>
-            <p className="text-[10px] text-zinc-400 leading-snug">
-              {t(
-                'Select products with quantities to create a date-wise Bajar Memo. It automatically syncs to Upcoming Cost tasks.',
-                'পণ্য ও পরিমাণ সিলেক্ট করে তারিখ অনুযায়ী বাজার মেমো তৈরি করুন। এটি অটোমেটিক আপকামিং কস্টে যোগ হয়ে যাবে।'
-              )}
-            </p>
-          </div>
-          {!isReadOnly && (
-            <button
-              type="button"
-              onClick={() => openBuilderForDate()}
-              className="px-3 py-1.5 bg-white hover:bg-zinc-200 text-zinc-950 font-black text-[11px] rounded-lg shadow-sm cursor-pointer active:scale-95 transition-transform flex items-center gap-1"
-            >
-              <Plus className="w-3 h-3 stroke-[3]" />
-              <span>{t('Create Bajar Memo', 'বাজার মেমো তৈরি করুন')}</span>
-            </button>
-          )}
-        </div>
+        listSearch.trim() ? (
+          <p className="text-center text-[11px] text-zinc-500 py-4">
+            {t('No matching Bajar Memo found', 'কোনো বাজার মেমো পাওয়া যায়নি')}
+          </p>
+        ) : null
       ) : (
         /* DATE-WISE MEMO CARDS */
         <div className="space-y-2.5">
@@ -648,7 +579,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
             const boughtAmount = group.items.reduce((sum, it) => (it.bought ? sum + getLiveAmount(it) : sum), 0);
 
             return (
-              <motion.div
+              <m.div
                 key={group.date}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -939,7 +870,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     </span>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             );
           })}
         </div>
@@ -949,7 +880,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       <AnimatePresence>
         {showBuilderModal && (
           <ModalPortal>
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -957,7 +888,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
               onClick={() => setShowBuilderModal(false)}
               className="fixed inset-0 z-[999999] flex items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-sm"
             >
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, scale: 0.95, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -965,21 +896,36 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                 onClick={e => e.stopPropagation()}
                 className="bg-[#1B1F26]/98 backdrop-blur-xl text-zinc-100 border border-white/10 rounded-xl shadow-2xl shadow-black/70 w-full max-w-md max-h-[86vh] flex flex-col overflow-hidden"
               >
-                {/* Header */}
+                {/* Header with Save Memo at top */}
                 <div className="px-3 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <ShoppingBasket className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                     <h2 className="text-xs font-black text-zinc-100 truncate">
                       {t('Select Bajar Items', 'বাজারের পণ্য সিলেক্ট করুন')}
                     </h2>
+                    {draftSelectedList.length > 0 && (
+                      <span className="text-[10px] font-black text-emerald-300 tabular-nums shrink-0">
+                        ({draftSelectedList.length})
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowBuilderModal(false)}
-                    className="w-6 h-6 rounded-full bg-white/[0.06] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.12] flex items-center justify-center cursor-pointer border border-white/10 shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSaveBuilderList}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-[10.5px] font-black cursor-pointer active:scale-95 transition-transform shadow-sm whitespace-nowrap"
+                    >
+                      {t('Save Memo', 'সেভ করুন')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBuilderModal(false)}
+                      aria-label={t('Close', 'বন্ধ করুন')}
+                      className="w-6 h-6 rounded-full bg-white/[0.06] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.12] flex items-center justify-center cursor-pointer border border-white/10 shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Date + Search + Category Tabs */}
@@ -1127,30 +1073,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                   )}
                 </div>
 
-                {/* Sticky Footer */}
-                <div className="px-3 py-2 bg-[#15181D] border-t border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-[10.5px] font-black text-zinc-200 tabular-nums">
-                    {draftSelectedList.length} {t('selected', 'টি সিলেক্ট করা হয়েছে')}
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowBuilderModal(false)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-[10.5px] font-bold cursor-pointer"
-                    >
-                      {t('Cancel', 'বাতিল')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveBuilderList}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-[10.5px] font-black cursor-pointer active:scale-95 transition-transform shadow-sm"
-                    >
-                      {t('Save Memo', 'সেভ করুন')}
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           </ModalPortal>
         )}
       </AnimatePresence>
@@ -1159,7 +1083,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       <AnimatePresence>
         {showCustomProductModal && (
           <ModalPortal>
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1167,7 +1091,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
               onClick={() => setShowCustomProductModal(false)}
               className="fixed inset-0 z-[1000000] flex items-center justify-center p-2.5 bg-black/70 backdrop-blur-sm"
             >
-              <motion.form
+              <m.form
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -1284,8 +1208,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     </button>
                   </div>
                 </div>
-              </motion.form>
-            </motion.div>
+              </m.form>
+            </m.div>
           </ModalPortal>
         )}
       </AnimatePresence>
@@ -1294,7 +1218,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       <AnimatePresence>
         {payGroup && (
           <ModalPortal>
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1302,7 +1226,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
               onClick={() => setPayModalDate(null)}
               className="fixed inset-0 z-[999999] flex items-center justify-center p-2.5 bg-black/70 backdrop-blur-sm"
             >
-              <motion.form
+              <m.form
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -1423,8 +1347,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     <span>{t('Confirm & Pay Now', 'কনফার্ম ও পে করুন')}</span>
                   </button>
                 </div>
-              </motion.form>
-            </motion.div>
+              </m.form>
+            </m.div>
           </ModalPortal>
         )}
       </AnimatePresence>
@@ -1433,7 +1357,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       <AnimatePresence>
         {deleteTarget && (
           <ModalPortal>
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1441,7 +1365,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
               onClick={() => setDeleteTarget(null)}
               className="fixed inset-0 z-[999999] flex items-center justify-center p-3 bg-black/70 backdrop-blur-sm"
             >
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
@@ -1484,8 +1408,8 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     {t('Yes, Remove', 'হ্যাঁ, রিমুভ করুন')}
                   </button>
                 </div>
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           </ModalPortal>
         )}
       </AnimatePresence>

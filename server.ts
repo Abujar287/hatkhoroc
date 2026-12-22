@@ -23,8 +23,15 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  // Serve static assets from public folder
-  app.use(express.static(path.resolve(__dirname, 'public')));
+  // Serve static assets from public folder with caching (keep service workers/manifest uncached)
+  app.use(express.static(path.resolve(__dirname, 'public'), {
+    maxAge: '1d',
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('sw.js') || filePath.endsWith('push-sw.js') || filePath.endsWith('manifest.json')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  }));
 
   // API Routes
   app.get('/api/health', (req, res) => {
@@ -1091,8 +1098,20 @@ async function startServer() {
       }
     });
   } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
+    app.use('/assets', express.static(path.resolve(__dirname, 'dist', 'assets'), {
+      maxAge: '1y',
+      immutable: true
+    }));
+    app.use(express.static(path.resolve(__dirname, 'dist'), {
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('push-sw.js') || filePath.endsWith('manifest.json')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    }));
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   }

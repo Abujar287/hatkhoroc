@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   CalendarClock,
   Shield,
@@ -1571,7 +1571,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       {/* ================================================================ */}
       <AnimatePresence>
         {editingCategory && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1579,7 +1579,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             onClick={closeCategoryModal}
             className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -1714,8 +1714,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   </div>
                 </div>
               </form>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

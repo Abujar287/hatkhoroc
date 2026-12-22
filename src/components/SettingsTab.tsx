@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   User,
   Calendar,
@@ -293,7 +293,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
         {/* Collapsable Content Body */}
         <AnimatePresence initial={false}>
         {isMonthMappingExpanded && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -398,7 +398,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
               )}
             </div>
           </div>
-          </motion.div>
+          </m.div>
         )}
         </AnimatePresence>
       </div>

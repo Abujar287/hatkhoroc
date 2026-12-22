@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { App as CapApp } from '@capacitor/app';
+import { LazyMotion, m, AnimatePresence, MotionConfig } from 'framer-motion';
+
+const loadMotionFeatures = () => import('framer-motion').then(mod => mod.domMax);
 import {
   ListOrdered,
   Lock,
@@ -12,12 +13,7 @@ import {
   Calculator,
   RefreshCw
 } from 'lucide-react';
-import {
-  initAudioUnlock,
-  setupWebPushSubscription,
-  syncTasksToPushServer
-} from './utils/taskAlarmManager';
-import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem } from './types';
+import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem, BajarCatalogItem } from './types';
 import {
   normalizeDate,
   normalizeTime,
@@ -46,7 +42,19 @@ import {
 
 // Modular Components
 import { Header } from './components/Header';
-import { SummaryTab } from './components/SummaryTab';
+
+const loadSummaryTab = () => import('./components/SummaryTab');
+
+// If returning authenticated user is detected synchronously, start fetching SummaryTab immediately in parallel
+try {
+  if (
+    typeof window !== 'undefined' &&
+    localStorage.getItem('app_remember_login') === 'true' &&
+    localStorage.getItem('active_user_v2')
+  ) {
+    void loadSummaryTab();
+  }
+} catch {}
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -93,6 +101,9 @@ class TabErrorBoundary extends React.Component<
   }
 }
 
+const SummaryTab = lazyWithRetry(() =>
+  loadSummaryTab().then(m => ({ default: m.SummaryTab }))
+);
 const EntryTab = lazyWithRetry(() =>
   import('./components/EntryTab').then(m => ({ default: m.EntryTab }))
 );
@@ -140,16 +151,18 @@ const UserProfileModal = lazyWithRetry(() => loadModals().then(m => ({ default: 
 const AppUpdateModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.AppUpdateModal })));
 const AppsScriptModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.AppsScriptModal })));
 import { usePWAInstall } from './usePWAInstall';
-import {
-  checkGitHubForUpdates,
-  getAppLastUpdateTime,
-  getDisplayAppVersion,
-  getLastUpdateCheckError,
-  getNativeInstalledInfo,
-  reconcilePendingUpdateInstall,
-  recordUpdateDismissed,
-  UpdateInfo
-} from './utils/updateChecker';
+import type { UpdateInfo } from './utils/updateChecker';
+
+const loadUpdateChecker = () => import('./utils/updateChecker');
+const isNativeCapacitorRuntime = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  return (
+    Boolean((window as any).Capacitor?.isNativePlatform?.()) ||
+    Boolean((window as any).AndroidNativeUpdater) ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'file:'
+  );
+};
 
 function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[]): AppTab[] {
   const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
@@ -345,16 +358,28 @@ export default function App() {
     }, 3500);
   }, []);
 
-  const [appLastUpdateTime, setAppLastUpdateTime] = useState<string>(() => getAppLastUpdateTime());
+  const [appLastUpdateTime, setAppLastUpdateTime] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('app_last_update_datetime');
+      if (saved && saved !== '2026-11-14 09:30 PM') return saved;
+    } catch {}
+    return '2026-11-22 01:20 PM';
+  });
   const [isCheckingUpdates, setIsCheckingUpdates] = useState<boolean>(false);
 
   useEffect(() => {
-    void getNativeInstalledInfo().then((nativeInfo) => {
-      if (nativeInfo.buildNumber > 0) {
-        reconcilePendingUpdateInstall(nativeInfo.buildNumber);
-        setAppLastUpdateTime(getAppLastUpdateTime());
-      }
-    });
+    const timer = window.setTimeout(() => {
+      void loadUpdateChecker().then(async (uc) => {
+        setAppLastUpdateTime(uc.getAppLastUpdateTime());
+        if (!isNativeCapacitorRuntime()) return;
+        const nativeInfo = await uc.getNativeInstalledInfo();
+        if (nativeInfo.buildNumber > 0) {
+          uc.reconcilePendingUpdateInstall(nativeInfo.buildNumber);
+          setAppLastUpdateTime(uc.getAppLastUpdateTime());
+        }
+      }).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleCheckForUpdates = useCallback(async (isManual = false) => {
@@ -363,12 +388,13 @@ export default function App() {
       if (isManual) {
         showToast(lang === 'en' ? 'Checking for updates...' : 'আপডেট চেক করা হচ্ছে...', 'info');
       }
-      const info = await checkGitHubForUpdates(isManual);
-      setAppLastUpdateTime(getAppLastUpdateTime());
+      const uc = await loadUpdateChecker();
+      const info = await uc.checkGitHubForUpdates(isManual);
+      setAppLastUpdateTime(uc.getAppLastUpdateTime());
 
       if (isManual) {
         if (!info) {
-          const failReason = getLastUpdateCheckError();
+          const failReason = uc.getLastUpdateCheckError();
           const msg =
             failReason === 'private_repo'
               ? (lang === 'en'
@@ -396,7 +422,7 @@ export default function App() {
             return;
           }
           // Versions match! Notify user cleanly that they are already on the latest version!
-          const activeVer = getDisplayAppVersion();
+          const activeVer = uc.getDisplayAppVersion();
           showToast(
             lang === 'en'
               ? `Already installed latest version (হাত খরচ ${activeVer})`
@@ -434,8 +460,9 @@ export default function App() {
     if (!isAuthenticated) return;
     const checkUpdate = async () => {
       try {
-        const info = await checkGitHubForUpdates(false);
-        setAppLastUpdateTime(getAppLastUpdateTime());
+        const uc = await loadUpdateChecker();
+        const info = await uc.checkGitHubForUpdates(false);
+        setAppLastUpdateTime(uc.getAppLastUpdateTime());
         if (info && info.hasUpdate) {
           setUpdateInfoModal(info);
           setUpdateAutoStart(false);
@@ -457,30 +484,52 @@ export default function App() {
     };
   }, [isAuthenticated]);
 
-  // Idle-prefetch secondary tab chunks right after initial render so tab taps/swipes open instantaneously
+  // Staggered idle-prefetch for secondary tabs only when authenticated (never slows login or initial sheet sync)
   useEffect(() => {
-    const prefetchTabs = () => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    const timers: number[] = [];
+
+    const scheduleIdle = (fn: () => void, delayMs: number) => {
+      const tId = window.setTimeout(() => {
+        if (cancelled) return;
+        const ric = (window as any).requestIdleCallback;
+        if (typeof ric === 'function') {
+          ric(() => { if (!cancelled) fn(); }, { timeout: 1500 });
+        } else {
+          fn();
+        }
+      }, delayMs);
+      timers.push(tId);
+    };
+
+    scheduleIdle(() => {
       void import('./components/EntryTab');
       void import('./components/DetailsTab');
       void import('./components/UpcomingCostTab');
-      void import('./components/SettingsTab');
-      void import('./components/BudgetTab');
       void import('./components/PocketAuditTab');
+    }, 1200);
+
+    scheduleIdle(() => {
+      void import('./components/BajarListTab');
+      void import('./components/BudgetTab');
       void import('./components/MonthlySummaryTab');
-      void import('./components/UsersTab');
-      void loadModals();
+      void import('./components/SettingsTab');
       if (currentUserRef.current?.role === 'super_admin' || currentUserRef.current?.username?.toLowerCase() === 'abujar287') {
+        void import('./components/UsersTab');
         void import('./components/Upcoming3MonthTab');
       }
+    }, 2200);
+
+    scheduleIdle(() => {
+      void loadModals();
+    }, 3200);
+
+    return () => {
+      cancelled = true;
+      timers.forEach(id => window.clearTimeout(id));
     };
-    const ric = (window as any).requestIdleCallback;
-    if (typeof ric === 'function') {
-      const id = ric(prefetchTabs, { timeout: 1200 });
-      return () => (window as any).cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(prefetchTabs, 450);
-    return () => window.clearTimeout(timer);
-  }, []);
+  }, [isAuthenticated]);
 
   // Lightweight wheel scroll forwarding for margins without lag
   useEffect(() => {
@@ -1002,7 +1051,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return isEligible ? applySavedCategoryOrder([...DEFAULT_INCOME_CATEGORIES], currentTab, 'Income') : [];
   });
 
+  const prevCategoriesKeyRef = useRef(`${currentTab}|${isSuperAdmin}`);
   useEffect(() => {
+    const nextKey = `${currentTab}|${isSuperAdmin}`;
+    if (prevCategoriesKeyRef.current === nextKey) return;
+    prevCategoriesKeyRef.current = nextKey;
     const isEligible = !isSuperAdmin && currentTab.trim().toLowerCase() !== 'abujar287';
     try {
       const savedExp = localStorage.getItem(`app_expense_categories_${currentTab}`);
@@ -1047,7 +1100,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return [];
   });
 
+  const prevTxTabRef = useRef(currentTab);
   useEffect(() => {
+    if (prevTxTabRef.current === currentTab) return;
+    prevTxTabRef.current = currentTab;
     try {
       const saved = localStorage.getItem(`app_transactions_${currentTab}`);
       setTransactions(saved ? (JSON.parse(saved) || []) : []);
@@ -1093,22 +1149,42 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   });
 
   useEffect(() => {
-    initAudioUnlock();
-    setupWebPushSubscription().catch(() => {});
-  }, []);
+    if (!isAuthenticated) return;
+    const timer = window.setTimeout(() => {
+      void import('./utils/taskAlarmManager').then((tam) => {
+        tam.initAudioUnlock();
+        tam.setupWebPushSubscription().catch(() => {});
+      }).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated]);
 
   // Sync scheduled tasks to server push scheduler so phone wakes up even when app is closed
   const hasSyncedNonEmptyTasksRef = useRef(false);
   useEffect(() => {
+    if (!isAuthenticated) return;
     if (tasks && tasks.length > 0) {
       hasSyncedNonEmptyTasksRef.current = true;
-      syncTasksToPushServer(tasks).catch(() => {});
+      const timer = window.setTimeout(() => {
+        void import('./utils/taskAlarmManager').then((tam) => {
+          tam.syncTasksToPushServer(tasks).catch(() => {});
+        }).catch(() => {});
+      }, 900);
+      return () => window.clearTimeout(timer);
     } else if (hasSyncedNonEmptyTasksRef.current) {
-      syncTasksToPushServer([]).catch(() => {});
+      const timer = window.setTimeout(() => {
+        void import('./utils/taskAlarmManager').then((tam) => {
+          tam.syncTasksToPushServer([]).catch(() => {});
+        }).catch(() => {});
+      }, 500);
+      return () => window.clearTimeout(timer);
     }
-  }, [tasks]);
+  }, [isAuthenticated, tasks]);
 
+  const prevTasksTabRef = useRef(currentTab);
   useEffect(() => {
+    if (prevTasksTabRef.current === currentTab) return;
+    prevTasksTabRef.current = currentTab;
     try {
       const saved = localStorage.getItem(`app_tasks_${currentTab}`);
       if (saved) {
@@ -1448,8 +1524,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     // 1. Capacitor Native Android Exit (Immediately exits Android activity to phone home screen)
     try {
-      await CapApp.exitApp();
-      return;
+      if (isNativeCapacitorRuntime()) {
+        const { App: CapApp } = await import('@capacitor/app');
+        await CapApp.exitApp();
+        return;
+      }
     } catch {}
 
     // 2. Global Capacitor bridge fallback
@@ -1493,18 +1572,28 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
   }, []);
 
-  // Register Capacitor Android hardware back button listener
+  // Register Capacitor Android hardware back button listener (only on native Capacitor shells)
   useEffect(() => {
+    if (!isNativeCapacitorRuntime()) return;
     let removeListener: (() => void) | null = null;
-    try {
-      CapApp.addListener('backButton', () => {
-        handleBackButtonAction();
-      }).then(handle => {
-        removeListener = () => handle.remove();
-      }).catch(() => {});
-    } catch {}
+    let cancelled = false;
+    import('@capacitor/app')
+      .then(({ App: CapApp }) =>
+        CapApp.addListener('backButton', () => {
+          handleBackButtonAction();
+        })
+      )
+      .then(handle => {
+        if (cancelled) {
+          handle.remove();
+        } else {
+          removeListener = () => handle.remove();
+        }
+      })
+      .catch(() => {});
 
     return () => {
+      cancelled = true;
       if (removeListener) removeListener();
     };
   }, [handleBackButtonAction]);
@@ -1581,7 +1670,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return `${months[now.getMonth()]}-${now.getFullYear()}`;
   }, []);
 
+  const prevMappingsTabRef = useRef(currentTab);
   useEffect(() => {
+    if (prevMappingsTabRef.current === currentTab) return;
+    prevMappingsTabRef.current = currentTab;
     try {
       const saved = localStorage.getItem(`app_month_mappings_${currentTab}`);
       if (saved) {
@@ -1886,7 +1978,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   });
   const [pocketAuditVersion, setPocketAuditVersion] = useState<number>(0);
 
+  const prevAuditTabRef = useRef(currentTab);
   useEffect(() => {
+    if (prevAuditTabRef.current === currentTab) return;
+    prevAuditTabRef.current = currentTab;
     setUpcoming3MonthRemotePlan(null);
     setBouGiftRemote([]);
     try {
@@ -1950,7 +2045,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return [];
   });
 
+  const prevBajarTabRef = useRef(currentTab);
   useEffect(() => {
+    if (prevBajarTabRef.current === currentTab) return;
+    prevBajarTabRef.current = currentTab;
     try {
       const saved = localStorage.getItem(`app_bajar_list_${currentTab}`);
       if (saved) {
@@ -1963,6 +2061,81 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } catch {}
     setBajarItems([]);
   }, [currentTab]);
+
+  const [bajarCustomCatalog, setBajarCustomCatalog] = useState<BajarCatalogItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(`app_bajar_custom_catalog_${currentTab}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  const prevBajarCatTabRef = useRef(currentTab);
+  useEffect(() => {
+    if (prevBajarCatTabRef.current === currentTab) return;
+    prevBajarCatTabRef.current = currentTab;
+    try {
+      const saved = localStorage.getItem(`app_bajar_custom_catalog_${currentTab}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setBajarCustomCatalog(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setBajarCustomCatalog([]);
+  }, [currentTab]);
+
+  const persistBajarCustomCatalogToSheet = useCallback(async (nextCatalog: BajarCatalogItem[]) => {
+    try {
+      localStorage.setItem(`app_bajar_custom_catalog_${currentTab}`, JSON.stringify(nextCatalog));
+    } catch {}
+
+    const payload = {
+      action: 'savebajaritems',
+      sheetTab: currentTab,
+      items: nextCatalog.map(it => ({
+        category: it.category,
+        product: it.product,
+        unit: it.unit
+      }))
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addToOfflineQueue({ action: 'savebajaritems', sheetTab: currentTab, payload });
+      return;
+    }
+
+    try {
+      const res = await fetchSheetApi('/api/sheet-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Bajar catalog sync failed');
+      const json = await res.json().catch(() => null);
+      if (json?.result === 'unknown_action') {
+        showToast(
+          t(
+            'Update & redeploy Apps Script from Settings to store New Items in Sheet.',
+            'নতুন পণ্য শিটে সেভ করতে Settings থেকে Apps Script আপডেট করুন।'
+          ),
+          'info'
+        );
+      }
+    } catch {
+      addToOfflineQueue({ action: 'savebajaritems', sheetTab: currentTab, payload });
+    }
+  }, [currentTab, showToast, t]);
+
+  const handleChangeBajarCustomCatalog = useCallback((nextCatalog: BajarCatalogItem[]) => {
+    setBajarCustomCatalog(nextCatalog);
+    void persistBajarCustomCatalogToSheet(nextCatalog);
+  }, [persistBajarCustomCatalogToSheet]);
 
   const persistBajarItemsToSheet = useCallback(async (nextItems: BajarListItem[]) => {
     try {
@@ -2579,6 +2752,22 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 localStorage.setItem(`app_bajar_list_${tabToSync}`, JSON.stringify(normalizedBajar));
               } catch {}
               setBajarItems(normalizedBajar);
+            }
+
+            if (Array.isArray(data.bajarCatalog)) {
+              const normalizedCatalog: BajarCatalogItem[] = data.bajarCatalog
+                .filter((row: any) => row && String(row.product || row.Product || '').trim())
+                .map((row: any, idx: number) => ({
+                  id: String(row.id || `custom_sheet_${idx}_${Date.now()}`),
+                  category: String(row.category || row.Category || 'Grocery').trim(),
+                  product: String(row.product || row.Product || '').trim(),
+                  unit: String(row.unit || row.Unit || 'pcs').trim(),
+                  isCustom: true
+                }));
+              try {
+                localStorage.setItem(`app_bajar_custom_catalog_${tabToSync}`, JSON.stringify(normalizedCatalog));
+              } catch {}
+              setBajarCustomCatalog(normalizedCatalog);
             }
 
             // Load categories from Google Sheet; non-super-admin accounts fall back to default categories if sheet range is empty
@@ -4161,7 +4350,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       <div className="min-h-screen bg-[#121417] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.05),transparent_65%)] flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-[#1B1F26]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl shadow-black/50 text-zinc-100 animate-scaleUp">
           <div className="text-center mb-6">
-            <img src="/logo.png" alt="হাত খরচ Logo" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-md border border-white/10 bg-white/[0.04]" />
+            <img src="/logo.png" alt="হাত খরচ Logo" width={96} height={96} decoding="async" fetchPriority="high" className="w-24 h-24 mx-auto mb-3 object-contain rounded-2xl shadow-md border border-white/10 bg-white/[0.04]" />
             <h1 className="text-2xl font-extrabold text-zinc-100">হাত খরচ</h1>
             <p className="text-xs text-zinc-400 mt-1">Smart Expense, Task Reminder & Budget Manager</p>
           </div>
@@ -4246,13 +4435,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // RENDER: APP
   // ----------------------------------------------------
   return (
+    <LazyMotion features={loadMotionFeatures}>
     <MotionConfig reducedMotion="user">
     <div className="fixed inset-0 h-full w-full overflow-hidden bg-[#121417] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.04),transparent_65%)] flex flex-col items-center">
       <div className="w-full flex flex-col h-full bg-transparent relative overflow-hidden">
         
         <AnimatePresence>
           {toast.show && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: -14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
@@ -4263,7 +4453,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 toast.type === 'error' ? 'bg-rose-400' : toast.type === 'info' ? 'bg-amber-400' : 'bg-white'
               }`} />
               <span className="leading-snug text-center">{toast.message}</span>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
@@ -4338,7 +4528,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 </div>
               }
             >
-            <motion.div
+            <m.div
               key={activeTab}
               initial={{ opacity: 0, x: tabDirection * 10 }}
               animate={{ opacity: 1, x: 0 }}
@@ -4414,6 +4604,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 <BajarListTab
                   items={bajarItems}
                   onChangeItems={handleChangeBajarItems}
+                  customCatalog={bajarCustomCatalog}
+                  onChangeCustomCatalog={handleChangeBajarCustomCatalog}
                   onPayBajarList={handlePayBajarList}
                   expenseCategories={expenseCategories}
                   currentTab={currentTab}
@@ -4517,7 +4709,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onSavePocketAudit={handleSavePocketAudit}
                 />
               )}
-            </motion.div>
+            </m.div>
             </Suspense>
             </TabErrorBoundary>
           </div>
@@ -4544,7 +4736,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               const isEntry = item.id === 'entry';
 
               return (
-                <motion.button
+                <m.button
                   key={item.id}
                   type="button"
                   whileTap={{ scale: 0.93 }}
@@ -4556,14 +4748,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   }`}
                 >
                   {isActive && !isEntry && (
-                    <motion.div
+                    <m.div
                       layoutId="activeTabPill"
                       className="absolute inset-0 rounded-xl bg-white/[0.12] border border-white/25"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     />
                   )}
 
-                  <motion.div
+                  <m.div
                     animate={{
                       y: isActive ? -1 : 0,
                       scale: isActive ? 1.08 : 1
@@ -4588,7 +4780,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                         }`}
                       />
                     )}
-                  </motion.div>
+                  </m.div>
 
                   <span className={`text-[8.5px] min-[380px]:text-[9.5px] sm:text-[11px] mt-1 tracking-tight leading-none relative z-10 whitespace-nowrap ${
                     isEntry
@@ -4601,7 +4793,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   {item.id === 'upcoming_cost' && taskDueCount > 0 && (
                     <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#15181D] z-20" />
                   )}
-                </motion.button>
+                </m.button>
               );
             })}
           </div>
@@ -4659,7 +4851,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             isOpen={showUpdateModal}
             onClose={() => {
               if (updateInfoModal?.latestSha || updateInfoModal?.releaseUpdatedAt) {
-                recordUpdateDismissed(updateInfoModal.latestSha, updateInfoModal.releaseUpdatedAt);
+                const sha = updateInfoModal.latestSha;
+                const relAt = updateInfoModal.releaseUpdatedAt;
+                void loadUpdateChecker().then(uc => uc.recordUpdateDismissed(sha, relAt)).catch(() => {});
               }
               setUpdateAutoStart(false);
               setShowUpdateModal(false);
@@ -4695,5 +4889,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       )}
     </div>
     </MotionConfig>
+    </LazyMotion>
   );
 }

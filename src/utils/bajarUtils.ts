@@ -42,6 +42,18 @@ export function resolveBajarExpenseCategory(expenseCategories: string[]): string
   return found || expenseCategories[0] || 'Bazar';
 }
 
+const BAJAR_CATEGORY_ORDER: Record<string, number> = {
+  vegetables: 0,
+  fish: 1,
+  meat: 2,
+  grocery: 3
+};
+
+export function getBajarCategoryRank(category: string): number {
+  const key = String(category || '').trim().toLowerCase();
+  return key in BAJAR_CATEGORY_ORDER ? BAJAR_CATEGORY_ORDER[key] : 99;
+}
+
 export interface BajarDateGroup {
   date: string;
   items: BajarListItem[];
@@ -61,11 +73,14 @@ export function groupBajarItemsByDate(items: BajarListItem[]): BajarDateGroup[] 
     }
   });
 
-  const groups: BajarDateGroup[] = Array.from(map.entries()).map(([date, list]) => ({
-    date,
-    items: list,
-    total: list.reduce((sum, it) => sum + (Number(it.amount) || 0), 0)
-  }));
+  const groups: BajarDateGroup[] = Array.from(map.entries()).map(([date, list]) => {
+    list.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
+    return {
+      date,
+      items: list,
+      total: list.reduce((sum, it) => sum + (Number(it.amount) || 0), 0)
+    };
+  });
 
   // Closest upcoming date first
   groups.sort((a, b) => a.date.localeCompare(b.date));

@@ -1,5 +1,4 @@
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
+// Native Capacitor detection uses runtime bridge to avoid bundling @capacitor/* in web initial chunk
 
 // GitHub Repository Configuration for Auto-Update Checker
 export const GITHUB_OWNER = 'Abujar287';
@@ -107,11 +106,10 @@ export function getLastUpdateCheckError(): UpdateCheckFailureReason {
 export function isNativeAndroidApp(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (Capacitor.isNativePlatform()) return true;
+    if ((window as any).Capacitor?.isNativePlatform?.()) return true;
   } catch {}
   return (
     Boolean((window as any).AndroidNativeUpdater) ||
-    Boolean((window as any).Capacitor?.isNativePlatform?.()) ||
     window.location.protocol === 'capacitor:' ||
     window.location.protocol === 'file:'
   );
@@ -143,6 +141,7 @@ export async function getNativeInstalledInfo(): Promise<NativeInstalledInfo> {
 
   // 2. Query @capacitor/app getInfo() (reads Android PackageInfo.versionCode & versionName)
   try {
+    const { App: CapApp } = await import('@capacitor/app');
     const info = await Promise.race([
       CapApp.getInfo(),
       new Promise<null>(resolve => setTimeout(() => resolve(null), 1500))

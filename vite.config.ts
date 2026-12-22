@@ -50,7 +50,7 @@ export default defineConfig(() => {
           skipWaiting: true,
           cleanupOutdatedCaches: true,
           importScripts: ['/push-sw.js'],
-          globPatterns: ['**/*.{css,html,ico,png,svg,woff,woff2,wav}', 'assets/index*.js', 'assets/vendor-*.js'],
+          globPatterns: ['**/*.{css,html,ico,png,svg,woff,woff2,wav}', 'assets/index*.js', 'assets/SummaryTab*.js', 'assets/vendor-*.js'],
           globIgnores: ['**/xlsx*', '**/jspdf*', '**/html2canvas*', '**/jszip*', '**/purify*', '**/aistudio/**'],
         },
         devOptions: {
@@ -59,15 +59,13 @@ export default defineConfig(() => {
       }),
     ],
     build: {
+      target: 'es2020',
       rolldownOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
               if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
                 return 'vendor-react';
-              }
-              if (id.includes('/framer-motion/') || id.includes('/motion/') || id.includes('/motion-dom/') || id.includes('/motion-utils/')) {
-                return 'vendor-motion';
               }
               if (id.includes('/lucide-react/')) {
                 return 'vendor-icons';

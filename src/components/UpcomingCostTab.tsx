@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   Clock,
   Plus,
@@ -12,7 +12,7 @@ import {
   Zap
 } from 'lucide-react';
 import { CostTask } from '../types';
-import { ModalPortal } from './Modals';
+import { ModalPortal } from './ModalPortal';
 import { initAudioUnlock } from '../utils/taskAlarmManager';
 import { normalizeDate, normalizeTime, formatTime12h, formatNumberLocale } from '../utils/dateUtils';
 
@@ -425,7 +425,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
       <AnimatePresence>
       {selectedTaskForAction && (
         <ModalPortal>
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -433,7 +433,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
             onClick={() => setSelectedTaskForAction(null)}
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -547,8 +547,8 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         </ModalPortal>
       )}
       </AnimatePresence>
@@ -557,7 +557,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
       <AnimatePresence>
       {showAddModal && (
         <ModalPortal>
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -565,7 +565,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             onClick={() => setShowAddModal(false)}
             className="fixed inset-0 z-[999999] flex items-center justify-center p-3 bg-black/65 backdrop-blur-sm"
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -732,8 +732,8 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
               </div>
 
             </form>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
         </ModalPortal>
       )}
       </AnimatePresence>
@@ -742,7 +742,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
       <AnimatePresence>
       {taskToDelete && (
         <ModalPortal>
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -750,7 +750,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
             className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4"
             onClick={() => setTaskToDelete(null)}
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -791,8 +791,8 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                   Delete
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         </ModalPortal>
       )}
       </AnimatePresence>

@@ -1,8 +1,8 @@
 // ====================================================================
 // হাত খরচ: গুগল শিট Apps Script কোড (Code.gs)
-// ভার্সন: 7.2 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
+// ভার্সন: 7.3 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
 // প্রতিটি ইউজারের জন্য সম্পূর্ণ ডেটা একটি ট্যাবেই সংরক্ষিত হবে:
-// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM]
+// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM] [Bajar Items: BO-BQ]
 // কোনো এন্ট্রি ডিলিট করলে শুধুমাত্র সেই কলাম রেঞ্জ ডিলিট হবে, ডানের কলামের ডেটা অক্ষত থাকবে!
 // ====================================================================
 
@@ -280,6 +280,30 @@ function doPost(e) {
         message: 'বাজার লিস্ট BI:BM কলামে সেভ হয়েছে'
       })).setMimeType(ContentService.MimeType.JSON);
     }
+
+    // ৫.১৪ কাস্টম বাজার আইটেম সেভ (SAVE BAJAR ITEMS - BO:BQ কলামে সেভ)
+    if (action === 'savebajaritems' || action === 'savebajarcatalog' || action === 'addbajaritem') {
+      var catalogItems = [];
+      if (action === 'addbajaritem') {
+        catalogItems = readBajarCatalogFromRange(sheet);
+        if (data.product) {
+          catalogItems.unshift({
+            category: String(data.category || 'Grocery').trim(),
+            product: String(data.product || '').trim(),
+            unit: String(data.unit || 'pcs').trim()
+          });
+        }
+      } else {
+        catalogItems = Array.isArray(data.items) ? data.items : [];
+      }
+      saveBajarCatalogToRange(sheet, catalogItems);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        count: catalogItems.length,
+        message: 'কাস্টম বাজার আইটেম BO:BQ কলামে সেভ হয়েছে'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     
     // ৬. নতুন ট্রানজ্যাকশন যোগ করা (INSERT ENTRY - A-G কলামে অ্যাপেন্ড)
     if (action === 'insert' || action === 'add' || action === 'create') {
@@ -433,6 +457,7 @@ function doGet(e) {
   var bouGiftData = readBouGiftFromRange(sheet);
   var pocketAuditData = readPocketAuditFromRange(sheet);
   var bajarListData = readBajarListFromRange(sheet);
+  var bajarCatalogData = readBajarCatalogFromRange(sheet);
 
   return ContentService.createTextOutput(JSON.stringify({
     result: 'success',
@@ -447,6 +472,7 @@ function doGet(e) {
     bouGift: bouGiftData,
     pocketAudit: pocketAuditData,
     bajarList: bajarListData,
+    bajarCatalog: bajarCatalogData,
     count: txData.length
   })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -524,6 +550,7 @@ function createUnifiedTemplate(sheet) {
   ensureBouGiftHeaders(sheet);
   ensurePocketAuditHeaders(sheet);
   ensureBajarListHeaders(sheet);
+  ensureBajarCatalogHeaders(sheet);
   
   try {
     sheet.getRange(1, 1, Math.max(sheet.getMaxRows(), 50), 1).setNumberFormat('@');
@@ -600,6 +627,7 @@ function ensureUnifiedTemplateHeaders(sheet) {
   ensureBouGiftHeaders(sheet);
   ensurePocketAuditHeaders(sheet);
   ensureBajarListHeaders(sheet);
+  ensureBajarCatalogHeaders(sheet);
 }
 
 function getNextEmptyRowInRange(sheet, startCol, numCols) {
@@ -2127,6 +2155,83 @@ function readBajarListFromRange(sheet) {
       product: product,
       quantity: quantity,
       amount: amount
+    });
+  }
+  return list;
+}
+
+// ----------------------------------------------------
+// ১০. BAJAR ITEMS (Custom Catalog) ফাংশনস (BO:BQ কলাম, Cols 67-69)
+//     Category | Product | Unit
+// ----------------------------------------------------
+
+function ensureBajarCatalogHeaders(sheet) {
+  if (sheet.getMaxColumns() < 69) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 69 - sheet.getMaxColumns());
+  }
+  var r1 = String(sheet.getRange(1, 67).getValue() || '').trim();
+  var r2 = String(sheet.getRange(2, 67).getValue() || '').trim();
+  if (r1.toLowerCase() !== 'bajar items' || r2.toLowerCase() !== 'category') {
+    try { sheet.getRange(1, 67, 1, 3).breakApart(); } catch (e) {}
+    sheet.getRange(1, 67, 1, 3).merge().setValue('Bajar Items').setFontWeight('bold').setHorizontalAlignment('center');
+    sheet.getRange(2, 67, 1, 3).setValues([['Category', 'Product', 'Unit']])
+      .setFontWeight('bold').setHorizontalAlignment('center');
+    try {
+      sheet.getRange(1, 67, 2, 3).setBorder(true, true, true, true, true, true);
+    } catch (e) {}
+  }
+}
+
+function saveBajarCatalogToRange(sheet, itemsArray) {
+  ensureBajarCatalogHeaders(sheet);
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 69) {
+    sheet.getRange(3, 67, lastRow - 2, 3).clearContent().setBorder(false, false, false, false, false, false).setFontWeight('normal');
+  }
+  if (!Array.isArray(itemsArray) || itemsArray.length === 0) return;
+
+  var seen = {};
+  var rowsToWrite = [];
+  for (var i = 0; i < itemsArray.length; i++) {
+    var it = itemsArray[i];
+    if (!it) continue;
+    var cat = String(it.category || 'Grocery').trim();
+    var prod = String(it.product || '').trim();
+    var unit = String(it.unit || 'pcs').trim();
+    if (!prod) continue;
+    var key = cat.toLowerCase() + '___' + prod.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    rowsToWrite.push([cat, prod, unit]);
+  }
+
+  if (rowsToWrite.length > 0) {
+    sheet.getRange(3, 67, rowsToWrite.length, 3).setValues(rowsToWrite);
+    try {
+      sheet.getRange(3, 67, rowsToWrite.length, 3).setBorder(true, true, true, true, true, true);
+    } catch (e) {}
+  }
+}
+
+function readBajarCatalogFromRange(sheet) {
+  var list = [];
+  if (sheet.getMaxColumns() < 69) return list;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 3) return list;
+
+  var vals = sheet.getRange(3, 67, lastRow - 2, 3).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    var cat = String(r[0] || '').trim();
+    var prod = String(r[1] || '').trim();
+    var unit = String(r[2] || '').trim();
+    if (!prod || cat.toLowerCase() === 'category' || cat.toLowerCase() === 'bajar items') continue;
+    list.push({
+      id: 'custom_sheet_' + (i + 3),
+      category: cat || 'Grocery',
+      product: prod,
+      unit: unit || 'pcs',
+      isCustom: true
     });
   }
   return list;

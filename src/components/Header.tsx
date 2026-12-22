@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   Users,
   Menu,
@@ -135,7 +135,7 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="shrink-0 z-40 bg-[#16191E]/85 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.08] shadow-sm shadow-black/25 sticky top-0">
       <AnimatePresence>
         {dueTodayTask && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -152,7 +152,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               Pay Now
             </button>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -160,7 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Left Zone: Flat 3-line Menu, Logo & Stacked App Name + User Name */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
           <div className="relative shrink-0">
-            <motion.button
+            <m.button
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={() => setIsMenuOpen(prev => !prev)}
@@ -173,14 +173,14 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label={t('Menu', 'মেনু')}
             >
               <Menu className="w-5 h-5" />
-            </motion.button>
+            </m.button>
           </div>
 
           {typeof document !== 'undefined' && createPortal(
             <AnimatePresence>
               {isMenuOpen && (
                 <div className="fixed inset-0 z-[99999] flex">
-                  <motion.div
+                  <m.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -188,7 +188,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onClick={() => setIsMenuOpen(false)}
                     className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
                   />
-                  <motion.aside
+                  <m.aside
                     initial={{ x: '-100%' }}
                     animate={{ x: 0 }}
                     exit={{ x: '-100%' }}
@@ -217,6 +217,9 @@ export const Header: React.FC<HeaderProps> = ({
                         <img
                           src="/logo.png"
                           alt="হাত খরচ Logo"
+                          width={28}
+                          height={28}
+                          decoding="async"
                           className="w-7 h-7 object-contain rounded-lg shrink-0 border border-white/10 bg-white/[0.05] p-0.5"
                         />
                         <div className="min-w-0">
@@ -312,7 +315,7 @@ export const Header: React.FC<HeaderProps> = ({
                         )}
                       </div>
                     )}
-                  </motion.aside>
+                  </m.aside>
                 </div>
               )}
             </AnimatePresence>,
@@ -327,6 +330,9 @@ export const Header: React.FC<HeaderProps> = ({
             <img
               src="/logo.png"
               alt="হাত খরচ Logo"
+              width={32}
+              height={32}
+              decoding="async"
               className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg shrink-0 border border-white/10 bg-white/[0.05] p-0.5 transition-transform duration-150 group-hover:scale-105"
             />
             <div className="min-w-0">

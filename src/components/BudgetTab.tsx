@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   Calendar,
   ChevronLeft,
@@ -852,7 +852,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
       {/* CATEGORY SELECTION MODAL - ONLY EXPENSE CATEGORIES & SELECT ALL OPTION */}
       <AnimatePresence>
       {isCategoryModalOpen && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -860,7 +860,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
           onClick={() => setIsCategoryModalOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
         >
-          <motion.div
+          <m.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -997,8 +997,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                 {t('Done', 'সম্পন্ন')}
               </button>
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       )}
       </AnimatePresence>
     </div>

@@ -1,5 +1,5 @@
 import React, { Suspense, useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   Globe,
   ChevronLeft,
@@ -680,7 +680,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       <div className="max-sm:min-h-[calc(var(--main-h,calc(100dvh-122px))-20px)] flex flex-col gap-3 sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
@@ -750,7 +750,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         {/* 2-Column Bento KPI Grid: Income & Expense stacked on Left | Balance on Right (directly on background) */}
         <div className="grid grid-cols-[0.95fr_1.05fr] grid-rows-2 gap-x-4 sm:gap-x-6 gap-y-[clamp(6px,1dvh,10px)] sm:gap-y-2.5 px-1">
           {/* Left Top: Income */}
-          <motion.div
+          <m.div
             whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
             className="col-start-1 row-start-1 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
@@ -764,10 +764,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-sky-400 tabular-nums w-full truncate leading-tight">
               +{formatNumberLocale(stats.inc, lang)}
             </span>
-          </motion.div>
+          </m.div>
 
           {/* Left Bottom: Expense */}
-          <motion.div
+          <m.div
             whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
             className="col-start-1 row-start-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col justify-center gap-0.5"
@@ -781,10 +781,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <span className="text-[clamp(15px,min(4.4vw,2.3dvh),19px)] sm:text-xl font-black text-[#FF6B4A] tabular-nums w-full truncate leading-tight">
               -{formatNumberLocale(stats.exp, lang)}
             </span>
-          </motion.div>
+          </m.div>
 
           {/* Right Merged Balance */}
-          <motion.div
+          <m.div
             whileHover={{ y: -1.5 }}
             transition={{ duration: 0.16 }}
             className="col-start-2 row-start-1 row-span-2 py-[clamp(4px,0.8dvh,8px)] sm:py-1.5 min-w-0 flex flex-col items-center justify-center text-center gap-1"
@@ -804,9 +804,9 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               {stats.net >= 0 ? '+' : ''}
               {formatNumberLocale(stats.net, lang)}
             </span>
-          </motion.div>
+          </m.div>
         </div>
-      </motion.div>
+      </m.div>
 
       {/* QUICK ACTION TILES: INCOME | EXPENSE | BUDGET (DIRECTLY ON BACKGROUND) */}
       {(onQuickEntry || onOpenBudget) && (
@@ -1024,7 +1024,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
           <AnimatePresence initial={false}>
             {showCalendarGrid && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
@@ -1060,7 +1060,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     <span>{t('Today', 'আজ')}</span>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>
