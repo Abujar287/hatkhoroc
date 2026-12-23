@@ -733,7 +733,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
         setDownloadedDate(prev => (prev === group.date ? null : prev));
       }, 2200);
       showToast(
-        t('Memo image downloaded successfully!', 'মেমোর ছবি সফলভাবে ডাউনলোড হয়েছে!'),
+        t('Bajar memo saved successfully!', 'বাজার মেমো সফলভাবে সেভ হয়েছে!'),
         'success'
       );
     } catch (err) {

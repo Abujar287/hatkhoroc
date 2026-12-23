@@ -519,15 +519,10 @@ export async function downloadBajarMemoAsImage(params: {
     } catch {}
   }
 
-  // 3. Standard Web Browser download fallback using blob URL
+  // 3. Standard Web Browser download fallback using window.open to avoid update interceptors
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  window.open(url, '_blank');
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
 

@@ -53,6 +53,7 @@ const loadBudgetTab = () => import('./components/BudgetTab');
 const loadUpcomingCostTab = () => import('./components/UpcomingCostTab');
 const loadSettingsTab = () => import('./components/SettingsTab');
 const loadMonthlySummaryTab = () => import('./components/MonthlySummaryTab');
+const loadMonthlyStatementTab = () => import('./components/MonthlyStatementTab');
 const loadUpcoming3MonthTab = () => import('./components/Upcoming3MonthTab');
 const loadUsersTab = () => import('./components/UsersTab');
 const loadPocketAuditTab = () => import('./components/PocketAuditTab');
@@ -130,6 +131,7 @@ const BudgetTab = lazyWithRetry(() => loadBudgetTab().then(m => ({ default: m.Bu
 const UpcomingCostTab = lazyWithRetry(() => loadUpcomingCostTab().then(m => ({ default: m.UpcomingCostTab })));
 const SettingsTab = lazyWithRetry(() => loadSettingsTab().then(m => ({ default: m.SettingsTab })));
 const MonthlySummaryTab = lazyWithRetry(() => loadMonthlySummaryTab().then(m => ({ default: m.MonthlySummaryTab })));
+const MonthlyStatementTab = lazyWithRetry(() => loadMonthlyStatementTab().then(m => ({ default: m.MonthlyStatementTab })));
 const Upcoming3MonthTab = lazyWithRetry(() => loadUpcoming3MonthTab().then(m => ({ default: m.Upcoming3MonthTab })));
 const UsersTab = lazyWithRetry(() => loadUsersTab().then(m => ({ default: m.UsersTab })));
 const PocketAuditTab = lazyWithRetry(() => loadPocketAuditTab().then(m => ({ default: m.PocketAuditTab })));
@@ -150,6 +152,7 @@ function preloadAppTab(tab: AppTab) {
     case 'upcoming_cost': void loadUpcomingCostTab(); break;
     case 'settings': void loadSettingsTab(); break;
     case 'monthly_summary': void loadMonthlySummaryTab(); break;
+    case 'monthly_statement': void loadMonthlyStatementTab(); break;
     case 'upcoming_3_month': void loadUpcoming3MonthTab(); break;
     case 'users': void loadUsersTab(); break;
     case 'pocket_audit': void loadPocketAuditTab(); break;
@@ -188,13 +191,14 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
   const defaultTabs: AppTab[] =
     role === 'super_admin_2'
-      ? ['summary', 'monthly_summary', 'details', 'lifetime_details', 'pocket_audit']
+      ? ['summary', 'monthly_summary', 'monthly_statement', 'details', 'lifetime_details', 'pocket_audit']
       : isSuper
-        ? ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
+        ? ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
+        : ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
 
   let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
+  if (!tabs.includes('monthly_statement')) tabs.push('monthly_statement');
   if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
   if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
   if (!tabs.includes('bajar_list')) tabs.push('bajar_list');
@@ -4597,6 +4601,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   isExportingZip={isExportingZip}
                   lang={lang}
                   t={t}
+                />
+              )}
+
+              {activeTab === 'monthly_statement' && (
+                <MonthlyStatementTab
+                  transactions={effectiveTransactions}
+                  monthMappings={monthMappings}
+                  selectedMonth={selectedMonth}
+                  onSelectMonth={setSelectedMonth}
+                  lang={lang}
+                  t={t}
+                  showToast={showToast}
                 />
               )}
 

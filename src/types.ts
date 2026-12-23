@@ -11,6 +11,7 @@ export type AppTab =
   | 'budget'
   | 'upcoming_cost'
   | 'monthly_summary'
+  | 'monthly_statement'
   | 'upcoming_3_month'
   | 'users'
   | 'settings'

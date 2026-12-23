@@ -18,6 +18,7 @@ import {
   PlusCircle,
   Calculator,
   TrendingUp,
+  FileText,
   User,
   X
 } from 'lucide-react';
@@ -116,6 +117,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'bajar_list', label: t('Bajar List', 'বাজার লিস্ট'), icon: ShoppingBasket },
     { id: 'budget', label: t('Budget Planner', 'বাজেট প্ল্যানার'), icon: Sliders },
     { id: 'monthly_summary', label: t('Monthly Overview', 'মাসিক ওভারভিউ'), icon: CalendarRange },
+    { id: 'monthly_statement', label: t('Monthly Statement', 'মাসিক স্টেটমেন্ট'), icon: FileText },
     { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },
     { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
     { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: TrendingUp, superAdminOnly: true },
