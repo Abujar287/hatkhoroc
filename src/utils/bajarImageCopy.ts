@@ -488,7 +488,8 @@ export async function downloadBajarMemoAsImage(params: {
       const savedFile = await Filesystem.writeFile({
         path: fileName,
         data: base64Data,
-        directory: Directory.Cache
+        directory: Directory.Documents,
+        recursive: true
       });
 
       if (savedFile?.uri) {
