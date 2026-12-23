@@ -380,3 +380,31 @@ export async function triggerTestServerAlarm(): Promise<{ success: boolean; sent
   }
 }
 
+// Check pending tasks and trigger system notification for dues/overdue tasks
+export async function checkAndTriggerDueTaskNotifications(tasks: any[], lang: 'en' | 'bn') {
+  if (typeof window === 'undefined' || !tasks || tasks.length === 0) return;
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  for (const task of tasks) {
+    if (task.status !== 'pending' || !task.dueDate) continue;
+    if (task.dueDate === todayStr || task.dueDate < todayStr) {
+      const isOverdue = task.dueDate < todayStr;
+      const triggerKey = `${task.dueDate}_${isOverdue ? 'overdue' : 'due_today'}`;
+      if (!hasTaskBeenNotified(task.id, triggerKey)) {
+        markTaskAsNotified(task.id, triggerKey);
+        const title = isOverdue
+          ? (lang === 'en' ? `Overdue: ${task.title}` : `সময় উত্তীর্ণ: ${task.title}`)
+          : (lang === 'en' ? `Due Today: ${task.title}` : `আজকের ডিউ: ${task.title}`);
+        const message = `${task.dueDate}${task.amount > 0 ? ` • ৳${Number(task.amount).toLocaleString()}` : ''}`;
+        await sendSystemNotification(title, {
+          body: message,
+          tag: `task_${task.id}_${task.dueDate}`,
+          data: { url: '/?tab=upcoming_cost' }
+        });
+      }
+    }
+  }
+}
+
+

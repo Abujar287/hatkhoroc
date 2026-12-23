@@ -1164,6 +1164,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       const timer = window.setTimeout(() => {
         void import('./utils/taskAlarmManager').then((tam) => {
           tam.syncTasksToPushServer(tasks).catch(() => {});
+          tam.checkAndTriggerDueTaskNotifications(tasks, lang).catch(() => {});
         }).catch(() => {});
       }, 900);
       return () => window.clearTimeout(timer);
@@ -1175,7 +1176,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       }, 500);
       return () => window.clearTimeout(timer);
     }
-  }, [isAuthenticated, tasks]);
+  }, [isAuthenticated, tasks, lang]);
 
   const prevTasksTabRef = useRef(currentTab);
   useEffect(() => {

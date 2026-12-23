@@ -382,6 +382,15 @@ export async function renderBajarMemoToBlob(params: {
   });
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function copyBajarMemoAsImage(params: {
   date: string;
   items: BajarListItem[];
@@ -430,15 +439,14 @@ export async function copyBajarMemoAsImage(params: {
     }
   }
 
-  // 3. Universal download fallback
-  const url = URL.createObjectURL(blob);
+  // 3. Universal download fallback using base64 data URL (prevents "unknown protocol: blob" in Android/Capacitor)
+  const dataUrl = await blobToDataUrl(blob);
   const a = document.createElement('a');
-  a.href = url;
+  a.href = dataUrl;
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   return 'downloaded';
 }
 
@@ -454,12 +462,12 @@ export async function downloadBajarMemoAsImage(params: {
   const blob = await renderBajarMemoToBlob(params);
   const shortDate = formatDateShortDemo(params.date, 'en').replace(/[^a-zA-Z0-9_-]/g, '-');
   const fileName = `bajar-memo-${shortDate}.png`;
-  const url = URL.createObjectURL(blob);
+  const dataUrl = await blobToDataUrl(blob);
   const a = document.createElement('a');
-  a.href = url;
+  a.href = dataUrl;
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
+
