@@ -441,3 +441,25 @@ export async function copyBajarMemoAsImage(params: {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   return 'downloaded';
 }
+
+export async function downloadBajarMemoAsImage(params: {
+  date: string;
+  items: BajarListItem[];
+  totalAmount: number;
+  boughtCount: number;
+  pendingCount: number;
+  boughtAmount: number;
+  lang: 'en' | 'bn';
+}): Promise<void> {
+  const blob = await renderBajarMemoToBlob(params);
+  const shortDate = formatDateShortDemo(params.date, 'en').replace(/[^a-zA-Z0-9_-]/g, '-');
+  const fileName = `bajar-memo-${shortDate}.png`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}

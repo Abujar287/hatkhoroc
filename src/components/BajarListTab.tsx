@@ -12,7 +12,8 @@ import {
   PackagePlus,
   Edit3,
   AlertTriangle,
-  Copy
+  Copy,
+  Camera
 } from 'lucide-react';
 import { BajarCatalogItem, BajarListItem } from '../types';
 import { ModalPortal } from './ModalPortal';
@@ -160,7 +161,10 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
   const [copyingDate, setCopyingDate] = useState<string | null>(null);
   const [copiedDate, setCopiedDate] = useState<string | null>(null);
+  const [downloadingDate, setDownloadingDate] = useState<string | null>(null);
+  const [downloadedDate, setDownloadedDate] = useState<string | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const downloadedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingItemsRef = useRef<BajarListItem[] | null>(null);
   const pendingDatesRef = useRef<Set<string>>(new Set());
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -702,6 +706,48 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     }
   };
 
+  const handleDownloadMemoImage = async (
+    group: { date: string; items: BajarListItem[] },
+    liveItems: BajarListItem[],
+    liveGroupTotal: number,
+    boughtCount: number,
+    pendingCount: number,
+    boughtAmount: number
+  ) => {
+    if (downloadingDate) return;
+    setDownloadingDate(group.date);
+    try {
+      const { downloadBajarMemoAsImage } = await import('../utils/bajarImageCopy');
+      await downloadBajarMemoAsImage({
+        date: group.date,
+        items: liveItems,
+        totalAmount: liveGroupTotal,
+        boughtCount,
+        pendingCount,
+        boughtAmount,
+        lang
+      });
+      setDownloadedDate(group.date);
+      if (downloadedTimerRef.current) clearTimeout(downloadedTimerRef.current);
+      downloadedTimerRef.current = setTimeout(() => {
+        setDownloadedDate(prev => (prev === group.date ? null : prev));
+      }, 2200);
+      showToast(
+        t('Memo image downloaded successfully!', 'মেমোর ছবি সফলভাবে ডাউনলোড হয়েছে!'),
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to download memo image:', err);
+      showToast(
+        t('Could not download memo image. Please try again.', 'মেমোর ছবি ডাউনলোড করা যায়নি, আবার চেষ্টা করুন।'),
+        'error'
+      );
+    } finally {
+      setDownloadingDate(null);
+    }
+  };
+
+
   // Custom product creation
   const openCustomProductModal = () => {
     if (isReadOnly) return;
@@ -1186,8 +1232,48 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                   </div>
                 </div>
 
-                {/* Bottom Copy Memo Image Bar */}
-                <div className="px-2 sm:px-2.5 py-1.5 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-end">
+                {/* Bottom Copy & Screenshot Memo Image Bar */}
+                <div className="px-2 sm:px-2.5 py-1.5 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={downloadingDate === group.date}
+                    onClick={() => {
+                      const liveItems = group.items.map(it => ({
+                        ...it,
+                        amount: getLiveAmount(it)
+                      }));
+                      handleDownloadMemoImage(
+                        group,
+                        liveItems,
+                        liveGroupTotal,
+                        boughtCount,
+                        pendingCount,
+                        boughtAmount
+                      );
+                    }}
+                    className={`h-6 sm:h-6.5 px-2.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                      downloadedDate === group.date
+                        ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                        : 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/30 text-emerald-300'
+                    }`}
+                  >
+                    {downloadedDate === group.date ? (
+                      <>
+                        <Check className="w-3 h-3 stroke-[3]" />
+                        <span>{t('Saved!', 'সেভ হয়েছে!')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-3 h-3" />
+                        <span>
+                          {downloadingDate === group.date
+                            ? t('Saving...', 'সেভ হচ্ছে...')
+                            : t('Screenshot', 'স্ক্রিনশট')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     disabled={copyingDate === group.date}

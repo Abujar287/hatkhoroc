@@ -66,6 +66,15 @@ try {
   ) {
     void loadSummaryTab();
   }
+  // Preload core tabs in background for instant loading
+  const idleCb = (window as any).requestIdleCallback || ((cb: Function) => setTimeout(cb, 300));
+  idleCb(() => {
+    void loadSummaryTab();
+    void loadMonthlySummaryTab();
+    void loadEntryTab();
+    void loadDetailsTab();
+    void loadBajarListTab();
+  });
 } catch {}
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
