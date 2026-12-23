@@ -462,12 +462,71 @@ export async function downloadBajarMemoAsImage(params: {
   const blob = await renderBajarMemoToBlob(params);
   const shortDate = formatDateShortDemo(params.date, 'en').replace(/[^a-zA-Z0-9_-]/g, '-');
   const fileName = `bajar-memo-${shortDate}.png`;
-  const dataUrl = await blobToDataUrl(blob);
+
+  // 1. Try native Capacitor Share / Filesystem if running in Capacitor native app
+  try {
+    const isCapacitor =
+      Boolean((window as any).Capacitor?.isNativePlatform?.()) ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.protocol === 'file:';
+
+    if (isCapacitor) {
+      const { Share } = await import('@capacitor/share');
+      const { Filesystem, Directory } = await import('@capacitor/filesystem');
+
+      const reader = new FileReader();
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => {
+          const res = reader.result as string;
+          const base64 = res.split(',')[1] || res;
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+
+      const savedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: Directory.Cache
+      });
+
+      if (savedFile?.uri) {
+        await Share.share({
+          title: `Bajar Memo - ${shortDate}`,
+          url: savedFile.uri,
+          dialogTitle: 'Save or Share Bajar Memo'
+        });
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn('Capacitor native share/save error:', err);
+  }
+
+  // 2. Web Share API fallback for mobile/modern browsers
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Bajar Memo (${shortDate})`
+        });
+        return;
+      }
+    } catch {}
+  }
+
+  // 3. Standard Web Browser download fallback using blob URL
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = dataUrl;
+  a.href = url;
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
+
 
