@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   ShoppingBasket,
   PiggyBank,
+  Sprout,
   Wallet
 } from 'lucide-react';
 import { Transaction, DaySummary, TransactionType } from '../types';
@@ -784,12 +785,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       <div className="max-sm:min-h-[min(calc(var(--main-h,calc(100dvh-130px))-20px),650px)] flex flex-col max-sm:justify-evenly gap-[clamp(8px,1.2dvh,13px)] sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
-      <m.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-        className="rounded-2xl bg-gradient-to-br from-[#16202A]/95 via-[#18222C]/95 to-[#131A22]/95 backdrop-blur-md text-zinc-100 p-[clamp(12px,1.6dvh,16px)] sm:p-5 border border-white/10 shadow-xl shadow-black/35 relative overflow-hidden"
-      >
+      <div className="rounded-2xl bg-gradient-to-br from-[#16202A] via-[#18222C] to-[#131A22] text-zinc-100 p-[clamp(12px,1.6dvh,16px)] sm:p-5 border border-white/10 shadow-xl shadow-black/35 relative overflow-hidden">
         {/* Subtle ambient radial highlights matching reference card */}
         <div className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-teal-500/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-14 -left-10 w-44 h-44 rounded-full bg-emerald-500/10 blur-2xl" />
@@ -951,21 +947,21 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             </div>
           </button>
         </div>
-      </m.div>
+      </div>
 
-      {/* QUICK ACTION CARDS: INCOME | EXPENSE | BUDGET | BAJAR LIST */}
-      {(onQuickEntry || onOpenBudget || onOpenBajarList) && (
-        <div className="w-full grid grid-cols-4 gap-1.5 sm:gap-3 shrink-0">
+      {/* QUICK ACTION CARDS: INCOME | EXPENSE | BUDGET | BAJAR LIST | 365 MONEY PLANT */}
+      {(onQuickEntry || onOpenBudget || onOpenBajarList || onOpenMoneyPlant) && (
+        <div className="w-full grid grid-cols-5 gap-1 sm:gap-2.5 shrink-0">
           {onQuickEntry && !isReadOnly && (
             <button
               type="button"
               onClick={() => onQuickEntry('Income')}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
             >
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
-                <ArrowDown className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-sky-400 stroke-[2.3]" />
+              <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors shrink-0">
+                <ArrowDown className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-sky-400 stroke-[2.3]" />
               </div>
-              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[9.5px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.15] text-center">
                 {t('Income', 'আয়')}
               </span>
             </button>
@@ -975,12 +971,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => onQuickEntry('Expense')}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
             >
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
-                <ArrowUp className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#FF6B4A] stroke-[2.3]" />
+              <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors shrink-0">
+                <ArrowUp className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-[#FF6B4A] stroke-[2.3]" />
               </div>
-              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[9.5px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.15] text-center">
                 {t('Expense', 'খরচ')}
               </span>
             </button>
@@ -990,12 +986,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenBudget}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
             >
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
-                <SlidersHorizontal className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-teal-300 stroke-[2.3]" />
+              <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors shrink-0">
+                <SlidersHorizontal className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-teal-300 stroke-[2.3]" />
               </div>
-              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[9.5px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.15] text-center">
                 {t('Budget', 'বাজেট')}
               </span>
             </button>
@@ -1005,13 +1001,28 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenBajarList}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
             >
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-amber-500/15 group-hover:bg-amber-500/25 flex items-center justify-center transition-colors">
-                <ShoppingBasket className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-amber-300 stroke-[2.3]" />
+              <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-amber-500/15 group-hover:bg-amber-500/25 flex items-center justify-center transition-colors shrink-0">
+                <ShoppingBasket className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-amber-300 stroke-[2.3]" />
               </div>
-              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[9.5px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.15] text-center">
                 {t('Bajar List', 'বাজার লিস্ট')}
+              </span>
+            </button>
+          )}
+
+          {onOpenMoneyPlant && (
+            <button
+              type="button"
+              onClick={onOpenMoneyPlant}
+              className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
+            >
+              <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-emerald-500/15 group-hover:bg-emerald-500/25 flex items-center justify-center transition-colors shrink-0">
+                <Sprout className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-emerald-300 stroke-[2.3]" />
+              </div>
+              <span className="text-[9px] sm:text-[11px] font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.1] text-center">
+                {t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট')}
               </span>
             </button>
           )}
