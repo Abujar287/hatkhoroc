@@ -58,8 +58,6 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   t
 }) => {
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
-  const [lastAddedType, setLastAddedType] = useState<TransactionType | null>(null);
-  const lastAddedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Listen for back button / external close events
   useEffect(() => {
@@ -69,7 +67,6 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
     window.addEventListener('close-calc-modal', handleCloseEvent);
     return () => {
       window.removeEventListener('close-calc-modal', handleCloseEvent);
-      if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
     };
   }, []);
 
@@ -329,16 +326,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
       setCalcDisplay(String(evaluated));
     }
     setIsCalculatorOpen(false);
-    const submittedType = entryType;
     await onSubmit(evaluated > 0 ? evaluated : undefined);
-    if (evaluated > 0) {
-      if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
-      setLastAddedType(submittedType);
-      lastAddedTimerRef.current = setTimeout(() => {
-        setLastAddedType(null);
-        lastAddedTimerRef.current = null;
-      }, 3200);
-    }
   };
 
   handleKeyClickRef.current = handleKeyClick;
@@ -347,7 +335,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16 select-none pt-1 px-0.5 sm:px-3">
       {/* 1. Sleek Animated Type Selector Tabs: Expense | Income */}
-      <div className="w-full max-w-md mx-auto bg-[#1B1F26]/80 backdrop-blur-md border border-white/[0.09] p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-lg shadow-black/20 relative overflow-hidden">
+      <div className="w-full max-w-md mx-auto bg-[#1B1F26]/95 border border-white/[0.09] p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-lg shadow-black/20 relative overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -389,116 +377,68 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
         </button>
       </div>
 
-      {/* 2. Selected Category Card OR Minimal Prompt */}
-      <div className="w-full max-w-xl mx-auto">
-        <AnimatePresence mode="wait">
-          {entryCategory ? (
-            <m.div
-              key="selected-card"
-              initial={{ opacity: 0, scale: 0.95, y: -6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -6 }}
-              onClick={() => setIsCalculatorOpen(true)}
-              className="bg-[#1B1F26]/85 backdrop-blur-md border border-white/10 p-3.5 rounded-2xl shadow-lg shadow-black/25 flex items-center justify-between cursor-pointer hover:bg-[#222730]/90 transition-all active:scale-98"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                {(() => {
-                  const selectedColor = resolveEntryCategoryColor(entryCategory);
-                  return (
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      selectedColor
-                        ? selectedColor.solidClass
-                        : entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
-                    }`}>
-                      <CategoryIcon category={entryCategory} size="md" />
-                    </div>
-                  );
-                })()}
-                <div className="min-w-0">
-                  <span className="text-[9.5px] font-bold text-zinc-400 uppercase tracking-wider block">
-                    {t('Selected Category', 'নির্বাচিত ক্যাটাগরি')}
-                  </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-zinc-100 truncate block leading-tight">
-                    {cleanCategoryName(entryCategory, lang)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="flex flex-col items-end">
-                  <span className="text-[9.5px] font-bold text-zinc-400 uppercase">
-                    {t('Amount', 'পরিমাণ')}
-                  </span>
-                  <span className={`text-lg sm:text-xl font-black tabular-nums ${
-                    entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
+      {/* 2. Selected Category Card (shown only once a category is selected) */}
+      {entryCategory && (
+        <div className="w-full max-w-xl mx-auto">
+          <div
+            onClick={() => setIsCalculatorOpen(true)}
+            className="bg-[#1B1F26]/95 border border-white/10 p-3.5 rounded-2xl shadow-lg shadow-black/25 flex items-center justify-between cursor-pointer hover:bg-[#222730] transition-colors active:scale-98"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              {(() => {
+                const selectedColor = resolveEntryCategoryColor(entryCategory);
+                return (
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    selectedColor
+                      ? selectedColor.solidClass
+                      : entryType === 'Expense' ? 'bg-[#E04F33] text-white' : 'bg-[#0EA5E9] text-white'
                   }`}>
-                    {calcDisplay}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white/[0.12]">
-                  <Plus className="w-4 h-4" />
-                </div>
-              </div>
-            </m.div>
-          ) : lastAddedType ? (
-            <m.div
-              key={`added-${lastAddedType}`}
-              initial={{ opacity: 0, y: -4, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              className="flex justify-center py-1"
-            >
-              <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-extrabold shadow-sm ${
-                lastAddedType === 'Expense'
-                  ? 'bg-rose-500/15 border-rose-500/40 text-[#FF6B4A]'
-                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-              }`}>
-                <span className={`w-2 h-2 rounded-full ${
-                  lastAddedType === 'Expense' ? 'bg-[#E04F33]' : 'bg-emerald-400'
-                }`} />
-                <span>
-                  {lastAddedType === 'Expense'
-                    ? 'Added New Expense'
-                    : 'Added New Income'}
+                    <CategoryIcon category={entryCategory} size="md" />
+                  </div>
+                );
+              })()}
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-bold text-zinc-400 uppercase tracking-wider block">
+                  {t('Selected Category', 'নির্বাচিত ক্যাটাগরি')}
+                </span>
+                <span className="text-xs sm:text-sm font-extrabold text-zinc-100 truncate block leading-tight">
+                  {cleanCategoryName(entryCategory, lang)}
                 </span>
               </div>
-            </m.div>
-          ) : (
-            <m.div
-              key="empty-prompt"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center py-2"
-            >
-              <p className="text-xs font-bold text-zinc-300 tracking-wide">
-                {t('Select a category to enter amount', 'টাকার পরিমাণ যোগ করতে একটি ক্যাটাগরি ছুনুন')}
-              </p>
-            </m.div>
-          )}
-        </AnimatePresence>
-      </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-col items-end">
+                <span className="text-[9.5px] font-bold text-zinc-400 uppercase">
+                  {t('Amount', 'পরিমাণ')}
+                </span>
+                <span className={`text-lg sm:text-xl font-black tabular-nums ${
+                  entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
+                }`}>
+                  {calcDisplay}
+                </span>
+              </div>
+              <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white/[0.12]">
+                <Plus className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 3. Full-Width Aligned Single-Line Category Pills (Drag & Drop Reorderable) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between px-1 text-[10px] text-zinc-400 font-medium">
-          <span>
-            {draggingCat
-              ? t('Drag over another category to move', 'অন্য ক্যাটাগরির উপর নিয়ে ছাড়ুন')
-              : t('Hold & drag any category to reorder', 'যেকোনো ক্যাটাগরি ধরে টেনে সামনে বা শেষে নিন')}
-          </span>
-          {draggingCat && (
+        {draggingCat && (
+          <div className="flex items-center justify-between px-1 text-[10px] text-zinc-400 font-medium">
+            <span>{t('Drag over another category to move', 'অন্য ক্যাটাগরির উপর নিয়ে ছাড়ুন')}</span>
             <span className="text-amber-400 font-bold animate-pulse">
               {cleanCategoryName(draggingCat, lang)}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
-        <m.div
+        <div
           key={entryType}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
           className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-x-1.5 gap-y-3 sm:gap-x-2.5 sm:gap-y-3.5 pt-1 w-full"
         >
           {orderedCategories.map((cat, idx) => {
@@ -509,8 +449,8 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
             return (
               <m.button
                 key={cat}
-                layout="position"
-                transition={{ duration: 0.14 }}
+                layout={draggingCat ? 'position' : false}
+                transition={{ duration: 0.12 }}
                 data-cat-index={idx}
                 data-no-pull-sync="true"
                 type="button"
@@ -563,7 +503,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
               {t('Add', 'যোগ')}
             </span>
           </button>
-        </m.div>
+        </div>
       </div>
 
       {/* 4. Centered Calculator Modal via ModalPortal */}

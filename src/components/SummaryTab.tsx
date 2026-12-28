@@ -12,6 +12,8 @@ import {
   ArrowDown,
   ArrowUp,
   SlidersHorizontal,
+  ShoppingBasket,
+  PiggyBank,
   Wallet
 } from 'lucide-react';
 import { Transaction, DaySummary, TransactionType } from '../types';
@@ -26,6 +28,7 @@ import {
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
+import { isSavingsCategoryName } from './MoneyPlant365Tab';
 
 const CategoryDetailsModal = React.lazy(() =>
   import('./CategoryDetailsModal').then(m => ({ default: m.CategoryDetailsModal }))
@@ -126,6 +129,8 @@ interface SummaryTabProps {
   onSelectDate: (dateStr: string) => void;
   onQuickEntry?: (type: TransactionType) => void;
   onOpenBudget?: () => void;
+  onOpenBajarList?: () => void;
+  onOpenMoneyPlant?: () => void;
   onEdit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   isReadOnly?: boolean;
@@ -145,6 +150,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   onSelectDate,
   onQuickEntry,
   onOpenBudget,
+  onOpenBajarList,
+  onOpenMoneyPlant,
   onEdit,
   onDelete,
   isReadOnly,
@@ -321,6 +328,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
   const stats = useMemo(() => {
     let inc = 0;
     let exp = 0;
+    let savingsPeriod = 0;
     const dailyMap: Record<string, { inc: number; exp: number; count: number }> = {};
 
     for (let i = 0; i < normalizedEntries.length; i++) {
@@ -335,6 +343,20 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         inc += val;
         dailyMap[cleanDate].inc += val;
       }
+
+      if (isSavingsCategoryName(tx.category)) {
+        savingsPeriod += Math.abs(val);
+      }
+    }
+
+    let savingsLifetime = 0;
+    for (let i = 0; i < transactions.length; i++) {
+      const tx = transactions[i];
+      if (tx.isAutoArrear) continue;
+      if (isSavingsCategoryName(tx.category)) {
+        const v = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
+        savingsLifetime += Math.abs(v || 0);
+      }
     }
 
     const net = inc - exp;
@@ -342,8 +364,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     const roundedRate = Number(rawRate.toFixed(1));
     const savingsRate = inc > 0 ? (roundedRate === 0 ? '0' : rawRate.toFixed(1)) : '0';
 
-    return { inc, exp, net, savingsRate, dailyMap };
-  }, [normalizedEntries]);
+    return { inc, exp, net, savingsPeriod, savingsLifetime, savingsRate, dailyMap };
+  }, [normalizedEntries, transactions]);
 
   const filteredDayWiseList = useMemo(() => {
     // 1. Reuse already-computed dailyMap from stats
@@ -897,22 +919,53 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               />
             </div>
           </div>
+          {/* Savings Summary Strip (Category: Savings / 365 Money Plant) */}
+          <button
+            type="button"
+            onClick={onOpenMoneyPlant}
+            disabled={!onOpenMoneyPlant}
+            className="w-full rounded-xl bg-emerald-500/[0.08] hover:bg-emerald-500/[0.13] border border-emerald-500/20 px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:cursor-default text-left"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                <PiggyBank className="w-3.5 h-3.5" />
+              </span>
+              <div className="min-w-0">
+                <span className="text-[11px] sm:text-xs font-bold text-emerald-200 leading-none block truncate">
+                  {t('Total Savings', 'মোট সঞ্চয়')}
+                </span>
+                {globalFilterMode === 'month' && stats.savingsPeriod !== stats.savingsLifetime && (
+                  <span className="text-[9.5px] font-medium text-emerald-300/75 tabular-nums block mt-0.5 truncate">
+                    {t('This month:', 'এই মাসে:')} ৳{formatNumberLocale(stats.savingsPeriod, lang)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-sm sm:text-base font-extrabold text-emerald-300 tabular-nums">
+                ৳{formatNumberLocale(stats.savingsLifetime, lang)}
+              </span>
+              {onOpenMoneyPlant && (
+                <ChevronRight className="w-3.5 h-3.5 text-emerald-300/70" />
+              )}
+            </div>
+          </button>
         </div>
       </m.div>
 
-      {/* QUICK ACTION CARDS: INCOME | EXPENSE | BUDGET */}
-      {(onQuickEntry || onOpenBudget) && (
-        <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-4 shrink-0">
+      {/* QUICK ACTION CARDS: INCOME | EXPENSE | BUDGET | BAJAR LIST */}
+      {(onQuickEntry || onOpenBudget || onOpenBajarList) && (
+        <div className="w-full grid grid-cols-4 gap-1.5 sm:gap-3 shrink-0">
           {onQuickEntry && !isReadOnly && (
             <button
               type="button"
               onClick={() => onQuickEntry('Income')}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors">
                 <ArrowDown className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-sky-400 stroke-[2.3]" />
               </div>
-              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
                 {t('Income', 'আয়')}
               </span>
             </button>
@@ -922,12 +975,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={() => onQuickEntry('Expense')}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-rose-500/15 group-hover:bg-rose-500/25 flex items-center justify-center transition-colors">
                 <ArrowUp className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#FF6B4A] stroke-[2.3]" />
               </div>
-              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
                 {t('Expense', 'খরচ')}
               </span>
             </button>
@@ -937,13 +990,28 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenBudget}
-              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
             >
-              <div className="w-8.5 h-8.5 sm:w-10 sm:h-10 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-teal-500/15 group-hover:bg-teal-500/25 flex items-center justify-center transition-colors">
                 <SlidersHorizontal className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-teal-300 stroke-[2.3]" />
               </div>
-              <span className="text-[11px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none">
+              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
                 {t('Budget', 'বাজেট')}
+              </span>
+            </button>
+          )}
+
+          {onOpenBajarList && (
+            <button
+              type="button"
+              onClick={onOpenBajarList}
+              className="flex flex-col items-center justify-center gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-1 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] border border-white/[0.08] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-all"
+            >
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-amber-500/15 group-hover:bg-amber-500/25 flex items-center justify-center transition-colors">
+                <ShoppingBasket className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-amber-300 stroke-[2.3]" />
+              </div>
+              <span className="text-[10px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-none whitespace-nowrap">
+                {t('Bajar List', 'বাজার লিস্ট')}
               </span>
             </button>
           )}

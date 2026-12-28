@@ -57,6 +57,7 @@ const loadMonthlyStatementTab = () => import('./components/MonthlyStatementTab')
 const loadUpcoming3MonthTab = () => import('./components/Upcoming3MonthTab');
 const loadUsersTab = () => import('./components/UsersTab');
 const loadPocketAuditTab = () => import('./components/PocketAuditTab');
+const loadMoneyPlant365Tab = () => import('./components/MoneyPlant365Tab');
 
 // If returning authenticated user is detected synchronously, start fetching SummaryTab immediately in parallel
 try {
@@ -68,13 +69,14 @@ try {
     void loadSummaryTab();
   }
   // Preload core tabs in background for instant loading
-  const idleCb = (window as any).requestIdleCallback || ((cb: Function) => setTimeout(cb, 300));
+  const idleCb = (window as any).requestIdleCallback || ((cb: Function) => setTimeout(cb, 150));
   idleCb(() => {
     void loadSummaryTab();
     void loadMonthlySummaryTab();
     void loadEntryTab();
     void loadDetailsTab();
     void loadBajarListTab();
+    void loadMoneyPlant365Tab();
   });
 } catch {}
 
@@ -135,6 +137,7 @@ const MonthlyStatementTab = lazyWithRetry(() => loadMonthlyStatementTab().then(m
 const Upcoming3MonthTab = lazyWithRetry(() => loadUpcoming3MonthTab().then(m => ({ default: m.Upcoming3MonthTab })));
 const UsersTab = lazyWithRetry(() => loadUsersTab().then(m => ({ default: m.UsersTab })));
 const PocketAuditTab = lazyWithRetry(() => loadPocketAuditTab().then(m => ({ default: m.PocketAuditTab })));
+const MoneyPlant365Tab = lazyWithRetry(() => loadMoneyPlant365Tab().then(m => ({ default: m.MoneyPlant365Tab })));
 const loadModals = () => import('./components/Modals');
 
 const preloadedTabs = new Set<AppTab>();
@@ -156,6 +159,7 @@ function preloadAppTab(tab: AppTab) {
     case 'upcoming_3_month': void loadUpcoming3MonthTab(); break;
     case 'users': void loadUsersTab(); break;
     case 'pocket_audit': void loadPocketAuditTab(); break;
+    case 'money_plant_365': void loadMoneyPlant365Tab(); break;
   }
 }
 const DayDetailsModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DayDetailsModal })));
@@ -191,16 +195,17 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
   const defaultTabs: AppTab[] =
     role === 'super_admin_2'
-      ? ['summary', 'monthly_summary', 'monthly_statement', 'details', 'lifetime_details', 'pocket_audit']
+      ? ['summary', 'monthly_summary', 'monthly_statement', 'details', 'lifetime_details', 'pocket_audit', 'money_plant_365']
       : isSuper
-        ? ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'settings'];
+        ? ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'upcoming_3_month', 'users', 'settings']
+        : ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'settings'];
 
   let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
   if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
   if (!tabs.includes('monthly_statement')) tabs.push('monthly_statement');
   if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
   if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
+  if (!tabs.includes('money_plant_365')) tabs.push('money_plant_365');
   if (!tabs.includes('bajar_list')) tabs.push('bajar_list');
   if (!tabs.includes('budget')) tabs.push('budget');
   if (!tabs.includes('settings')) tabs.push('settings');
@@ -1320,6 +1325,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const handleOpenBudgetFromSummary = useCallback(() => {
     setTabDirection(1);
     setActiveTab('budget');
+  }, []);
+
+  const handleOpenBajarListFromSummary = useCallback(() => {
+    preloadAppTab('bajar_list');
+    setTabDirection(1);
+    setActiveTab('bajar_list');
+  }, []);
+
+  const handleOpenMoneyPlantFromSummary = useCallback(() => {
+    preloadAppTab('money_plant_365');
+    setTabDirection(1);
+    setActiveTab('money_plant_365');
   }, []);
 
   useEffect(() => {
@@ -3304,8 +3321,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     showToast(
       newTx.type === 'Expense'
-        ? (lang === 'en' ? 'Added New Expense' : 'Added New Expense • নতুন খরচ যুক্ত হয়েছে')
-        : (lang === 'en' ? 'Added New Income' : 'Added New Income • নতুন আয় যুক্ত হয়েছে'),
+        ? (lang === 'en' ? 'Added New Expense' : 'নতুন খরচ যুক্ত হয়েছে')
+        : (lang === 'en' ? 'Added New Income' : 'নতুন আয় যুক্ত হয়েছে'),
       newTx.type === 'Expense' ? 'expense' : 'income'
     );
 
@@ -3325,6 +3342,110 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         pendingInsertMapRef.current.delete(newTx.id);
       });
   };
+
+  const handlePayMoneyPlantDay = useCallback((day: number, amount: number, dateStr: string) => {
+    if (isReadOnly) return;
+    const isSavCat = (cat: string) => {
+      const lower = cleanCategoryName(cat, 'en').toLowerCase().trim();
+      return (
+        lower.includes('saving') ||
+        lower.includes('সঞ্চয়') ||
+        lower.includes('সঞ্চয়') ||
+        lower === 'dps' ||
+        lower.includes('money plant')
+      );
+    };
+    const existingSavingsCat = expenseCategories.find(isSavCat);
+    const savingsCat = existingSavingsCat || 'Savings';
+
+    if (!existingSavingsCat) {
+      const nextCats = [...expenseCategories, 'Savings'];
+      setExpenseCategories(nextCats);
+      try {
+        localStorage.setItem(`app_expense_categories_${currentTab}`, JSON.stringify(nextCats));
+      } catch {}
+    }
+
+    const newTx: Transaction = {
+      id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      datetime: formatCleanDateTime(new Date().toString(), 'en'),
+      type: 'Expense',
+      category: savingsCat,
+      date: normalizeDate(dateStr) || normalizeDate(new Date()),
+      value: amount,
+      note: `365 Money Plant - Day ${day}`
+    };
+
+    pendingInsertMapRef.current.set(newTx.id, newTx);
+    saveTransactionsLocally([newTx, ...transactions]);
+    playSound('success');
+
+    const payload = { action: 'insert', sheetTab: currentTab, ...newTx };
+    if (!navigator.onLine) {
+      pendingInsertMapRef.current.delete(newTx.id);
+      addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
+      showToast(
+        lang === 'en'
+          ? `Day ${day} (৳${amount}) saved offline to ${savingsCat}!`
+          : `দিন ${day} (৳${amount}) অফলাইনে ${savingsCat} ক্যাটাগরিতে সেভ হয়েছে!`,
+        'info'
+      );
+      return;
+    }
+
+    showToast(
+      lang === 'en'
+        ? `Day ${day} (৳${amount}) saved to ${savingsCat}!`
+        : `দিন ${day} (৳${amount}) ${savingsCat} ক্যাটাগরিতে যুক্ত হয়েছে!`,
+      'income'
+    );
+
+    fetchSheetApi('/api/sheet-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('Proxy failed');
+      })
+      .catch(() => {
+        addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
+      })
+      .finally(() => {
+        pendingInsertMapRef.current.delete(newTx.id);
+      });
+  }, [isReadOnly, expenseCategories, currentTab, transactions, saveTransactionsLocally, lang, showToast]);
+
+  const handleUndoMoneyPlantDay = useCallback((day: number, txId?: string) => {
+    if (isReadOnly) return;
+    const notePattern = new RegExp(`365\\s*money\\s*plant\\s*[-–:]\\s*day\\s*${day}(?:\\D|$)`, 'i');
+    const targetTx = transactions.find(t =>
+      (txId && t.id === txId) || (t.note && notePattern.test(t.note))
+    );
+    if (!targetTx) {
+      showToast(lang === 'en' ? `Day ${day} marked as pending` : `দিন ${day} বাকি হিসেবে চিহ্নিত হয়েছে`, 'info');
+      return;
+    }
+    saveTransactionsLocally(transactions.filter(t => t.id !== targetTx.id));
+    playSound('delete');
+    const payload = { action: 'delete', sheetTab: currentTab, id: targetTx.id };
+    if (!navigator.onLine) {
+      addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
+    } else {
+      fetchSheetApi('/api/sheet-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Proxy failed');
+        })
+        .catch(() => {
+          addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
+        });
+    }
+    showToast(lang === 'en' ? `Day ${day} reverted to pending` : `দিন ${day} আবার বাকি করা হয়েছে`, 'info');
+  }, [isReadOnly, transactions, saveTransactionsLocally, currentTab, lang, showToast]);
 
   const handlePayBajarList = async (payData: {
     date: string;
@@ -4566,9 +4687,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             >
             <m.div
               key={activeTab}
-              initial={{ opacity: 0, x: tabDirection * 10 }}
+              initial={{ opacity: 0, x: tabDirection * 8 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.09, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.06, ease: [0.22, 1, 0.36, 1] }}
               className="w-full"
             >
               {activeTab === 'summary' && (
@@ -4581,6 +4702,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onSelectDate={setSelectedDateModal}
                   onQuickEntry={!isReadOnly && allowedTabs.includes('entry') ? handleQuickEntryFromSummary : undefined}
                   onOpenBudget={allowedTabs.includes('budget') ? handleOpenBudgetFromSummary : undefined}
+                  onOpenBajarList={allowedTabs.includes('bajar_list') ? handleOpenBajarListFromSummary : undefined}
+                  onOpenMoneyPlant={handleOpenMoneyPlantFromSummary}
                   onEdit={setEditingTx}
                   onDelete={setDeletingTx}
                   isReadOnly={isReadOnly}
@@ -4757,6 +4880,19 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onSavePocketAudit={handleSavePocketAudit}
                 />
               )}
+
+              {activeTab === 'money_plant_365' && (
+                <MoneyPlant365Tab
+                  transactions={effectiveTransactions}
+                  currentTab={currentTab}
+                  expenseCategories={expenseCategories}
+                  onPayDay={handlePayMoneyPlantDay}
+                  onUndoPaidDay={handleUndoMoneyPlantDay}
+                  isReadOnly={isReadOnly}
+                  lang={lang}
+                  t={t}
+                />
+              )}
             </m.div>
             </Suspense>
             </TabErrorBoundary>
@@ -4845,40 +4981,42 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     }
 
                     return (
-                      <m.button
+                      <button
                         key={item.id}
                         type="button"
-                        whileTap={{ scale: 0.93 }}
                         title={item.title}
                         aria-label={item.title}
+                        aria-current={isActive ? 'page' : undefined}
                         onPointerDown={() => preloadAppTab(item.id)}
                         onMouseEnter={() => preloadAppTab(item.id)}
                         onFocus={() => preloadAppTab(item.id)}
                         onClick={() => handleSelectFooterTab(item.id)}
-                        className="relative flex flex-col items-center justify-center min-h-[44px] py-1 px-0.5 sm:px-2 cursor-pointer transition-opacity"
+                        className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-1.5 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-100 ${
+                          isActive
+                            ? 'bg-white/[0.11] border border-white/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                            : 'bg-transparent border border-transparent hover:bg-white/[0.04]'
+                        }`}
                       >
-                        <m.div
-                          animate={{
-                            y: isActive ? -1 : 0,
-                            scale: isActive ? 1.07 : 1
-                          }}
-                          transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                          className={`relative flex items-center justify-center transition-all ${
-                            isActive ? 'brightness-115 drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)]' : 'opacity-95 hover:opacity-100'
+                        {isActive && (
+                          <span className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full bg-sky-400/90 shadow-[0_0_8px_rgba(56,189,248,0.65)]" />
+                        )}
+                        <div
+                          className={`relative flex items-center justify-center transition-transform duration-100 ${
+                            isActive ? '-translate-y-[0.5px] scale-105 brightness-115 drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)]' : 'opacity-85 hover:opacity-100'
                           }`}
                         >
                           {item.renderIcon(isActive)}
                           {item.id === 'upcoming_cost' && taskDueCount > 0 && (
                             <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#FF6B4A] ring-2 ring-[#131926] z-20" />
                           )}
-                        </m.div>
+                        </div>
 
                         <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                          isActive ? 'text-white font-semibold' : 'text-[#C0CCE0] font-medium'
+                          isActive ? 'text-white font-semibold' : 'text-[#A9B7CF] font-medium'
                         }`}>
                           {item.label}
                         </span>
-                      </m.button>
+                      </button>
                     );
                   })}
                 </div>

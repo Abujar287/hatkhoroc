@@ -20,6 +20,7 @@ import {
   TrendingUp,
   FileText,
   User,
+  Sprout,
   X
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
@@ -53,7 +54,7 @@ interface HeaderProps {
   onDefaultMonthClick?: (defaultMonth: string) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = React.memo(({
   currentUser,
   t,
   lang = 'en',
@@ -109,6 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
   const isReadOnlyUser = Boolean(currentUser?.isReadOnly || currentUser?.role === 'super_admin_2');
 
   const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean; hideIfReadOnly?: boolean }[] = [
+    { id: 'money_plant_365', label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট'), icon: Sprout },
     { id: 'summary', label: t('Summary', 'সারাংশ'), icon: BarChart3 },
     { id: 'details', label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
     { id: 'entry', label: t('Entry', 'এন্ট্রি'), icon: PlusCircle, hideIfReadOnly: true },
@@ -200,41 +202,42 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
           {typeof document !== 'undefined' && createPortal(
-            <AnimatePresence>
-              {isMenuOpen && (
-                <div className="fixed inset-0 z-[99999] flex justify-end">
-                  <m.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                    onClick={() => setIsMenuOpen(false)}
-                    className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
-                  />
-                  <m.aside
-                    initial={{ x: '100%' }}
-                    animate={{ x: 0 }}
-                    exit={{ x: '100%' }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-                    onTouchStart={e => {
-                      if (e.touches.length === 1) {
-                        drawerTouchStartX.current = e.touches[0].clientX;
-                        drawerTouchStartY.current = e.touches[0].clientY;
-                      }
-                    }}
-                    onTouchEnd={e => {
-                      if (drawerTouchStartX.current !== null && drawerTouchStartY.current !== null && e.changedTouches.length > 0) {
-                        const dx = e.changedTouches[0].clientX - drawerTouchStartX.current;
-                        const dy = e.changedTouches[0].clientY - drawerTouchStartY.current;
-                        if (dx > 45 && Math.abs(dx) > Math.abs(dy) * 1.1) {
-                          setIsMenuOpen(false);
-                        }
-                      }
-                      drawerTouchStartX.current = null;
-                      drawerTouchStartY.current = null;
-                    }}
-                    className="relative z-10 w-[276px] max-w-[84vw] h-full bg-[#16191E]/98 backdrop-blur-xl border-l border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe"
-                  >
+            <div
+              aria-hidden={!isMenuOpen}
+              className={`fixed inset-0 z-[99999] flex justify-end ${
+                isMenuOpen ? 'pointer-events-auto visible' : 'pointer-events-none invisible'
+              }`}
+              style={{ transition: isMenuOpen ? 'visibility 0ms linear 0ms' : 'visibility 0ms linear 10ms' }}
+            >
+              <div
+                onClick={() => setIsMenuOpen(false)}
+                className={`fixed inset-0 bg-black/65 transition-opacity duration-[10ms] ${
+                  isMenuOpen ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+              <aside
+                onTouchStart={e => {
+                  if (e.touches.length === 1) {
+                    drawerTouchStartX.current = e.touches[0].clientX;
+                    drawerTouchStartY.current = e.touches[0].clientY;
+                  }
+                }}
+                onTouchEnd={e => {
+                  if (drawerTouchStartX.current !== null && drawerTouchStartY.current !== null && e.changedTouches.length > 0) {
+                    const dx = e.changedTouches[0].clientX - drawerTouchStartX.current;
+                    const dy = e.changedTouches[0].clientY - drawerTouchStartY.current;
+                    if (dx > 45 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                      setIsMenuOpen(false);
+                    }
+                  }
+                  drawerTouchStartX.current = null;
+                  drawerTouchStartY.current = null;
+                }}
+                className={`relative z-10 w-[276px] max-w-[84vw] h-full bg-[#16191E] border-l border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe will-change-transform transition-transform duration-[10ms] ease-out ${
+                  isMenuOpen ? 'translate-x-0' : 'translate-x-full'
+                }`}
+                style={{ contain: 'layout paint style' }}
+              >
                     <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2.5 shrink-0">
                       <button
                         type="button"
@@ -343,10 +346,8 @@ export const Header: React.FC<HeaderProps> = ({
                         )}
                       </div>
                     )}
-                  </m.aside>
-                </div>
-              )}
-            </AnimatePresence>,
+                  </aside>
+            </div>,
             document.body
           )}
 
@@ -427,11 +428,10 @@ export const Header: React.FC<HeaderProps> = ({
               {displayDefaultMonth}
             </button>
           )}
-          <m.button
+          <button
             type="button"
-            whileTap={{ scale: 0.92 }}
             onClick={() => setIsMenuOpen(prev => !prev)}
-            className={`w-10 h-10 min-w-[44px] min-h-[44px] sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+            className={`w-10 h-10 min-w-[44px] min-h-[44px] sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-colors duration-[10ms] ${
               isMenuOpen
                 ? 'bg-white/[0.1] text-white'
                 : 'bg-transparent text-[#DCE5F2] hover:bg-white/[0.06] hover:text-white'
@@ -440,9 +440,9 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label={t('Menu', 'মেনু')}
           >
             <MenuGridDotsIcon className="w-[22px] h-[16px] sm:w-[24px] sm:h-[17px]" />
-          </m.button>
+          </button>
         </div>
       </div>
     </header>
   );
-};
+});
