@@ -255,13 +255,13 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
         </div>
 
         <span className="text-[10.5px] font-semibold text-zinc-400 whitespace-nowrap tabular-nums">
-          {t('15 per row · 1–365', 'প্রতি লাইনে ১৫টি · ১–৩৬৫')}
+          {t('10 per row · 1–365', 'প্রতি লাইনে ১০টি · ১–৩৬৫')}
         </span>
       </div>
 
-      {/* Single-Page 15-Column Grid (1-15, 16-30, ..., 361-365) */}
-      <div className="rounded-2xl bg-[#151921]/95 border border-white/[0.08] p-1.5 sm:p-3 shadow-lg shadow-black/25 overflow-x-auto">
-        <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[2.5px] sm:gap-1 min-w-[315px]">
+      {/* Single-Page 10-Column Grid (1-10, 11-20, ..., 361-365) */}
+      <div className="rounded-2xl bg-[#151921]/95 border border-white/[0.08] p-2 sm:p-3.5 shadow-lg shadow-black/25">
+        <div className="grid grid-cols-10 gap-1 min-[360px]:gap-1.5 sm:gap-2">
           {DAYS_ARRAY.map(day => {
             const isPaid = Boolean(paidMap[day]);
             const isSelected = selectedDay === day;
@@ -279,7 +279,7 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
                     ? `Day ${day} (৳${day}) - ${t('Paid', 'পরিশোধিত')}`
                     : `Day ${day} (৳${day}) - ${t('Pending', 'বাকি')}`
                 }
-                className={`aspect-square min-h-[22px] sm:min-h-[34px] rounded-[5px] sm:rounded-lg border flex items-center justify-center text-[8px] min-[380px]:text-[9px] sm:text-[11px] font-bold tabular-nums leading-none tracking-tighter cursor-pointer active:scale-90 transition-colors ${
+                className={`aspect-square min-h-[28px] sm:min-h-[40px] rounded-md sm:rounded-lg border flex items-center justify-center text-[10px] min-[380px]:text-[11px] sm:text-xs font-bold tabular-nums leading-none tracking-tight cursor-pointer active:scale-90 transition-colors ${
                   isPaid
                     ? 'bg-emerald-500 border-emerald-300/80 text-zinc-950 font-extrabold shadow-xs'
                     : 'bg-rose-500/18 border-rose-500/35 text-rose-200 hover:bg-rose-500/28'
