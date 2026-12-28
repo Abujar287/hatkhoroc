@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from "@google/genai";
 import fs from 'fs/promises';
 import zlib from 'zlib';
+import { once } from 'events';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -705,12 +706,32 @@ async function startServer() {
     }
   });
 
-  // Proxy APK download endpoint to stream binary with Content-Length for in-app percentage tracking
+  // Proxy APK download endpoint to stream binary with Content-Length & Range support for reliable progress tracking
   app.get('/api/proxy-apk', async (req, res) => {
+    const fetchWithConnectTimeout = async (url: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...init, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     try {
       const owner = 'Abujar287';
       const repo = 'hatkhoroc';
       const token = getGitHubToken();
+      const clientRange = typeof req.headers.range === 'string' && req.headers.range.trim()
+        ? req.headers.range.trim()
+        : '';
+      const baseApkHeaders: Record<string, string> = {
+        'User-Agent': 'HatKhorocUpdater/1.0',
+        Accept: 'application/vnd.android.package-archive,*/*',
+        'Accept-Encoding': 'identity',
+        ...(clientRange ? { Range: clientRange } : {})
+      };
+
       let response: Response | null = null;
 
       // For private or token-configured repos, download via GitHub Release Asset API
@@ -721,10 +742,11 @@ async function startServer() {
         ];
         for (const relUrl of releaseApiUrls) {
           try {
-            const relRes = await fetch(relUrl, {
-              headers: buildGitHubHeaders(),
-              signal: AbortSignal.timeout(10000)
-            });
+            const relRes = await fetchWithConnectTimeout(
+              relUrl,
+              { headers: buildGitHubHeaders() },
+              12000
+            );
             if (!relRes.ok) continue;
             const relJson: any = await relRes.json();
             const apkAsset = Array.isArray(relJson?.assets)
@@ -732,12 +754,18 @@ async function startServer() {
                 relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
               : null;
             if (apkAsset?.url) {
-              const assetRes = await fetch(apkAsset.url, {
-                headers: buildGitHubHeaders('application/octet-stream'),
-                signal: AbortSignal.timeout(30000)
-              });
+              const assetHeaders: Record<string, string> = {
+                ...buildGitHubHeaders('application/octet-stream'),
+                'Accept-Encoding': 'identity',
+                ...(clientRange ? { Range: clientRange } : {})
+              };
+              const assetRes = await fetchWithConnectTimeout(
+                apkAsset.url,
+                { headers: assetHeaders },
+                25000
+              );
               const ct = (assetRes.headers.get('content-type') || '').toLowerCase();
-              if (assetRes.ok && !ct.includes('text/html')) {
+              if ((assetRes.ok || assetRes.status === 206) && !ct.includes('text/html')) {
                 response = assetRes;
                 break;
               }
@@ -752,18 +780,24 @@ async function startServer() {
           'https://github.com/Abujar287/hatkhoroc/releases/latest/download/hatkhoroc.apk'
         ];
 
-        for (const apkUrl of candidateUrls) {
-          try {
-            const r = await fetch(apkUrl, {
-              headers: { 'User-Agent': 'HatKhorocUpdater/1.0', Accept: 'application/vnd.android.package-archive,*/*' },
-              signal: AbortSignal.timeout(30000)
-            });
-            const ct = (r.headers.get('content-type') || '').toLowerCase();
-            if (r.ok && !ct.includes('text/html')) {
-              response = r;
-              break;
-            }
-          } catch {}
+        for (let attempt = 0; attempt < 2 && !response; attempt++) {
+          for (const apkUrl of candidateUrls) {
+            try {
+              const r = await fetchWithConnectTimeout(
+                apkUrl,
+                { headers: baseApkHeaders },
+                25000
+              );
+              const ct = (r.headers.get('content-type') || '').toLowerCase();
+              if ((r.ok || r.status === 206) && !ct.includes('text/html')) {
+                response = r;
+                break;
+              }
+            } catch {}
+          }
+          if (!response && attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+          }
         }
       }
 
@@ -771,27 +805,54 @@ async function startServer() {
         return res.status(502).json({ error: 'Valid APK release file not available yet' });
       }
 
+      if (response.status === 206) {
+        res.status(206);
+      }
+      const contentEncoding = (response.headers.get('content-encoding') || '').toLowerCase();
       const contentLength = response.headers.get('content-length');
-      if (contentLength) {
+      if (contentLength && (!contentEncoding || contentEncoding === 'identity')) {
         res.setHeader('Content-Length', contentLength);
       }
+      const contentRange = response.headers.get('content-range');
+      if (contentRange) {
+        res.setHeader('Content-Range', contentRange);
+      }
+      res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader('Content-Disposition', 'attachment; filename="hatkhoroc.apk"');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('X-Accel-Buffering', 'no');
 
       if (response.body) {
         const reader = response.body.getReader();
         let closed = false;
-        req.on('close', () => {
-          closed = true;
-          reader.cancel().catch(() => {});
-        });
-        while (!closed) {
-          const { done, value } = await reader.read();
-          if (done || closed) break;
-          res.write(value);
+        const onClientClose = () => {
+          if (!res.writableEnded) {
+            closed = true;
+            reader.cancel().catch(() => {});
+          }
+        };
+        res.on('close', onClientClose);
+        try {
+          while (!closed) {
+            const { done, value } = await reader.read();
+            if (done || closed) break;
+            if (value && value.byteLength > 0) {
+              const canContinue = res.write(value);
+              if (!canContinue && !closed && !res.destroyed) {
+                await Promise.race([
+                  once(res, 'drain'),
+                  once(res, 'close')
+                ]);
+              }
+            }
+          }
+          if (!closed && !res.writableEnded) {
+            res.end();
+          }
+        } finally {
+          res.off('close', onClientClose);
         }
-        if (!closed) res.end();
       } else {
         const buffer = await response.arrayBuffer();
         res.send(Buffer.from(buffer));
@@ -799,9 +860,9 @@ async function startServer() {
     } catch (err: any) {
       console.error('Proxy APK error:', err);
       if (!res.headersSent) {
-        res.status(500).json({ error: err.message });
-      } else {
-        res.end();
+        res.status(502).json({ error: err?.message || 'APK download interrupted' });
+      } else if (!res.destroyed) {
+        res.destroy(err instanceof Error ? err : new Error('APK stream interrupted'));
       }
     }
   });

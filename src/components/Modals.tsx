@@ -2667,7 +2667,25 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   const newVersionStr = updateInfo?.newVersion || getDisplayAppVersion();
   const newDateTimeStr = updateInfo?.newDateTime || getAppLastUpdateTime();
 
-  const defaultTotalBytes = updateInfo?.apkSizeBytes || Math.round(4.37 * 1024 * 1024);
+  const defaultTotalBytes = updateInfo?.apkSizeBytes || Math.round(10.5 * 1024 * 1024);
+
+  const formatDownloadError = React.useCallback((raw?: string) => {
+    const msg = (raw || '').trim();
+    const lower = msg.toLowerCase();
+    if (
+      lower.includes('unexpected end of stream') ||
+      lower.includes('end of file') ||
+      lower.includes('eof') ||
+      lower.includes('networkerror') ||
+      lower.includes('failed to fetch')
+    ) {
+      return t(
+        'Connection interrupted mid-download. Please tap Update again on a stable connection.',
+        'ডাউনলোডের মাঝপথে ইন্টারনেট সংযোগ কেটে গেছে। অনুগ্রহ করে আবার Update বাটনে চাপুন।'
+      );
+    }
+    return msg || t('Download failed. Please try again.', 'ডাউনলোড ব্যর্থ হয়েছে।');
+  }, [t]);
 
   const markUpdateShaInstalled = React.useCallback(() => {
     if (updateInfo?.latestSha || updateInfo?.releaseUpdatedAt || updateInfo?.latestBuildNumber || updateInfo?.newVersion) {
@@ -2778,85 +2796,101 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
       t('Downloading hatkhoroc.apk...', 'নতুন hatkhoroc.apk ফাইল ডাউনলোড হচ্ছে...')
     );
 
-    const controller = new AbortController();
-    webAbortRef.current = controller;
+    const maxAttempts = 3;
+    let lastError: any = null;
 
-    try {
-      const response = await fetch(`/api/proxy-apk?_t=${Date.now()}`, {
-        signal: controller.signal,
-        cache: 'no-store'
-      });
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      webAbortRef.current = controller;
 
-      if (!response.ok) {
-        throw new Error(t('Could not download APK file from server.', 'সার্ভার থেকে APK ফাইল ডাউনলোড করা যায়নি।'));
-      }
+      try {
+        const response = await fetch(`/api/proxy-apk?_t=${Date.now()}`, {
+          signal: controller.signal,
+          cache: 'no-store'
+        });
 
-      const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      if (contentType.includes('text/html')) {
-        throw new Error(t('Invalid APK package response.', 'সঠিক APK প্যাকেজ পাওয়া যায়নি।'));
-      }
-
-      const headerLen = Number(response.headers.get('content-length') || 0);
-      const expectedTotal = headerLen > 0 ? headerLen : defaultTotalBytes;
-      setTotalBytes(expectedTotal);
-
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-
-      if (response.body) {
-        const reader = response.body.getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value && value.length > 0) {
-            chunks.push(value);
-            received += value.length;
-            setDownloadedBytes(received);
-            const pct = expectedTotal > 0
-              ? Math.min(99, Math.max(3, Math.round((received * 100) / expectedTotal)))
-              : 50;
-            setDownloadProgress(pct);
-          }
+        if (!response.ok) {
+          throw new Error(t('Could not download APK file from server.', 'সার্ভার থেকে APK ফাইল ডাউনলোড করা যায়নি।'));
         }
-      } else {
-        const buf = new Uint8Array(await response.arrayBuffer());
-        chunks.push(buf);
-        received = buf.length;
+
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/html')) {
+          throw new Error(t('Invalid APK package response.', 'সঠিক APK প্যাকেজ পাওয়া যায়নি।'));
+        }
+
+        const headerLen = Number(response.headers.get('content-length') || 0);
+        const expectedTotal = headerLen > 0 ? headerLen : defaultTotalBytes;
+        setTotalBytes(expectedTotal);
+
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+
+        if (response.body) {
+          const reader = response.body.getReader();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.length > 0) {
+              chunks.push(value);
+              received += value.length;
+              setDownloadedBytes(received);
+              const pct = expectedTotal > 0
+                ? Math.min(99, Math.max(3, Math.round((received * 100) / expectedTotal)))
+                : 50;
+              setDownloadProgress(pct);
+            }
+          }
+        } else {
+          const buf = new Uint8Array(await response.arrayBuffer());
+          chunks.push(buf);
+          received = buf.length;
+          setDownloadedBytes(received);
+        }
+
+        if (headerLen > 0 && received < headerLen) {
+          throw new Error('unexpected end of stream');
+        }
+        if (received < 100_000) {
+          throw new Error(t('Downloaded APK file is incomplete.', 'ডাউনলোড হওয়া APK ফাইলটি অসম্পূর্ণ।'));
+        }
+
+        // Verify ZIP/APK magic bytes ("PK")
+        const firstChunk = chunks[0];
+        if (!firstChunk || firstChunk.length < 2 || firstChunk[0] !== 0x50 || firstChunk[1] !== 0x4B) {
+          throw new Error(t('Downloaded file is not a valid Android APK package.', 'ডাউনলোড করা ফাইলটি সঠিক APK প্যাকেজ নয়।'));
+        }
+
+        const blob = new Blob(chunks as BlobPart[], { type: 'application/vnd.android.package-archive' });
+        const blobUrl = URL.createObjectURL(blob);
+        webBlobUrlRef.current = blobUrl;
+
+        setTotalBytes(received);
         setDownloadedBytes(received);
+        setDownloadProgress(100);
+        triggerBrowserApkSave(blobUrl);
+        const mbStr = (received / (1024 * 1024)).toFixed(2);
+        void notifyBrowserDownload(
+          t('হাত খরচ — Update Ready', 'হাত খরচ — আপডেট ডাউনলোড সম্পন্ন'),
+          t(`Saved hatkhoroc.apk (${mbStr} MB) to Downloads.`, `Downloads ফোল্ডারে hatkhoroc.apk (${mbStr} MB) সেভ হয়েছে।`)
+        );
+        setUpdatePhase('ready');
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        lastError = err;
+        if (attempt < maxAttempts) {
+          setDownloadedBytes(0);
+          setDownloadProgress(2);
+          await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+        }
       }
-
-      if (received < 100_000) {
-        throw new Error(t('Downloaded APK file is incomplete.', 'ডাউনলোড হওয়া APK ফাইলটি অসম্পূর্ণ।'));
-      }
-
-      // Verify ZIP/APK magic bytes ("PK")
-      const firstChunk = chunks[0];
-      if (!firstChunk || firstChunk.length < 2 || firstChunk[0] !== 0x50 || firstChunk[1] !== 0x4B) {
-        throw new Error(t('Downloaded file is not a valid Android APK package.', 'ডাউনলোড করা ফাইলটি সঠিক APK প্যাকেজ নয়।'));
-      }
-
-      const blob = new Blob(chunks as BlobPart[], { type: 'application/vnd.android.package-archive' });
-      const blobUrl = URL.createObjectURL(blob);
-      webBlobUrlRef.current = blobUrl;
-
-      setTotalBytes(received);
-      setDownloadedBytes(received);
-      setDownloadProgress(100);
-      triggerBrowserApkSave(blobUrl);
-      const mbStr = (received / (1024 * 1024)).toFixed(2);
-      void notifyBrowserDownload(
-        t('হাত খরচ — Update Ready', 'হাত খরচ — আপডেট ডাউনলোড সম্পন্ন'),
-        t(`Saved hatkhoroc.apk (${mbStr} MB) to Downloads.`, `Downloads ফোল্ডারে hatkhoroc.apk (${mbStr} MB) সেভ হয়েছে।`)
-      );
-      setUpdatePhase('ready');
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-      console.warn('Web APK download failed:', err);
-      hasStartedSessionRef.current = false;
-      setUpdatePhase('idle');
-      setDownloadError(err?.message || t('Download failed. Please try again.', 'ডাউনলোড ব্যর্থ হয়েছে।'));
     }
-  }, [apkUrl, clearWebResources, defaultTotalBytes, markUpdateShaInstalled, notifyBrowserDownload, t, triggerBrowserApkSave]);
+
+    console.warn('Web APK download failed:', lastError);
+    hasStartedSessionRef.current = false;
+    setUpdatePhase('idle');
+    setDownloadError(formatDownloadError(lastError?.message));
+  }, [apkUrl, clearWebResources, defaultTotalBytes, formatDownloadError, notifyBrowserDownload, t, triggerBrowserApkSave]);
 
   const handleInstallNow = React.useCallback(() => {
     setDownloadError('');
@@ -2981,7 +3015,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         if (!hasStartedSessionRef.current) return;
         hasStartedSessionRef.current = false;
         setUpdatePhase('idle');
-        setDownloadError(error || t('Download failed. Please try again.', 'ডাউনলোড ব্যর্থ হয়েছে।'));
+        setDownloadError(formatDownloadError(error));
       }
     };
 
@@ -3020,7 +3054,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         delete win.__onNativeApkDownloadState;
       }
     };
-  }, [isOpen, markUpdateShaInstalled, t]);
+  }, [isOpen, formatDownloadError, markUpdateShaInstalled, t]);
 
   if (!isOpen) return null;
 
