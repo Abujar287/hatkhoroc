@@ -109,7 +109,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const isSuperAdmin = currentUser?.role === 'super_admin' || currentUser?.username?.toLowerCase() === 'abujar287';
   const isReadOnlyUser = Boolean(currentUser?.isReadOnly || currentUser?.role === 'super_admin_2');
 
-  const menuItems: { id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean; hideIfReadOnly?: boolean }[] = [
+  const menuItems = React.useMemo<{ id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean; hideIfReadOnly?: boolean }[]>(() => [
     { id: 'money_plant_365', label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট'), icon: Sprout },
     { id: 'summary', label: t('Summary', 'সারাংশ'), icon: BarChart3 },
     { id: 'details', label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
@@ -124,13 +124,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
     { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: TrendingUp, superAdminOnly: true },
     { id: 'users', label: t('User Management', 'ইউজার ম্যানেজমেন্ট'), icon: Users, superAdminOnly: true },
-  ];
+  ], [t]);
 
-  const visibleMenuItems = menuItems.filter(item => {
+  const visibleMenuItems = React.useMemo(() => menuItems.filter(item => {
     if (item.superAdminOnly && !isSuperAdmin) return false;
     if (item.hideIfReadOnly && isReadOnlyUser) return false;
     return true;
-  });
+  }), [menuItems, isSuperAdmin, isReadOnlyUser]);
 
   const defaultMonthMapping = React.useMemo(
     () => monthMappings.find(m => m.isDefault),

@@ -3,7 +3,7 @@ import React from 'react';
 /**
  * 3x5 Grid Dots + Pill Dashes Menu Icon matching user reference
  */
-export const MenuGridDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-5' }) => (
+export const MenuGridDotsIcon: React.FC<{ className?: string }> = React.memo(({ className = 'w-6 h-5' }) => (
   <svg viewBox="0 0 28 20" fill="none" className={className} aria-hidden="true">
     {[3.2, 10, 16.8].map((y, rowIdx) => (
       <g key={rowIdx} fill="currentColor">
@@ -15,9 +15,9 @@ export const MenuGridDotsIcon: React.FC<{ className?: string }> = ({ className =
       </g>
     ))}
   </svg>
-);
+));
 
-export const SummaryNavIcon: React.FC<{ active?: boolean; className?: string }> = ({
+export const SummaryNavIcon: React.FC<{ active?: boolean; className?: string }> = React.memo(({
   active = false,
   className = 'w-[22px] h-[22px]'
 }) => (
@@ -54,9 +54,9 @@ export const SummaryNavIcon: React.FC<{ active?: boolean; className?: string }> 
       strokeWidth="0.7"
     />
   </svg>
-);
+));
 
-export const EntryDetailsNavIcon: React.FC<{ active?: boolean; className?: string }> = ({
+export const EntryDetailsNavIcon: React.FC<{ active?: boolean; className?: string }> = React.memo(({
   active = false,
   className = 'w-[22px] h-[22px]'
 }) => (
@@ -113,9 +113,9 @@ export const EntryDetailsNavIcon: React.FC<{ active?: boolean; className?: strin
       $
     </text>
   </svg>
-);
+));
 
-export const UpcomingCostNavIcon: React.FC<{ active?: boolean; className?: string }> = ({
+export const UpcomingCostNavIcon: React.FC<{ active?: boolean; className?: string }> = React.memo(({
   active = false,
   className = 'w-[22px] h-[22px]'
 }) => (
@@ -141,9 +141,9 @@ export const UpcomingCostNavIcon: React.FC<{ active?: boolean; className?: strin
     <rect x="13.4" y="12.2" width="5.2" height="12.7" rx="1.3" fill="url(#hkUpBar2)" stroke="#E0F2FE" strokeOpacity="0.75" strokeWidth="0.8" />
     <rect x="21" y="6.2" width="5.2" height="18.7" rx="1.3" fill="url(#hkUpBar3)" stroke="#ECFEFF" strokeOpacity="0.9" strokeWidth="0.9" />
   </svg>
-);
+));
 
-export const PocketAuditNavIcon: React.FC<{ active?: boolean; className?: string }> = ({
+export const PocketAuditNavIcon: React.FC<{ active?: boolean; className?: string }> = React.memo(({
   active = false,
   className = 'w-[22px] h-[22px]'
 }) => (
@@ -174,4 +174,4 @@ export const PocketAuditNavIcon: React.FC<{ active?: boolean; className?: string
     <rect x="11.3" y="21.7" width="2.5" height="2.5" rx="0.7" stroke="#475569" strokeWidth="1.4" />
     <rect x="15.8" y="22" width="4.4" height="1.9" rx="0.95" fill="#475569" />
   </svg>
-);
+));

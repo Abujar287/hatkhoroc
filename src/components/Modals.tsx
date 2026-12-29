@@ -664,7 +664,7 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('member');
-  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
+  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
   const [isReadOnly, setIsReadOnly] = useState<boolean>(false);
   const [viewTargetTab, setViewTargetTab] = useState<string>('abujar287');
   const [error, setError] = useState('');
@@ -672,25 +672,26 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
     if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'users', 'settings']);
+      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'users', 'settings']);
       setIsReadOnly(false);
     } else if (newRole === 'admin') {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings', 'users']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings', 'users']);
       setIsReadOnly(false);
     } else if (newRole === 'super_admin_2') {
-      setAllowedTabs(['summary', 'details']);
+      setAllowedTabs(['summary', 'details', 'money_plant_365']);
       setIsReadOnly(true);
       setViewTargetTab('abujar287');
     } else if (newRole === 'senior_member') {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
       setIsReadOnly(false);
     } else {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'settings']);
+      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
       setIsReadOnly(false);
     }
   };
 
   const toggleTab = (tab: AppTab) => {
+    if (tab === 'money_plant_365') return;
     if (allowedTabs.includes(tab)) {
       setAllowedTabs(allowedTabs.filter(t => t !== tab));
     } else {
@@ -810,20 +811,23 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
                 { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
                 { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                 { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
+                { id: 'money_plant_365' as AppTab, label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট') },
                 { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
                 { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
               ].map(tabItem => {
-                const checked = allowedTabs.includes(tabItem.id);
+                const isAlwaysEnabled = tabItem.id === 'money_plant_365';
+                const checked = isAlwaysEnabled || allowedTabs.includes(tabItem.id);
                 return (
                   <label
                     key={tabItem.id}
-                    className="flex items-center gap-1.5 p-1 rounded hover:bg-white/[0.06] cursor-pointer select-none text-[10px] transition-colors"
+                    className={`flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors ${isAlwaysEnabled ? 'opacity-80 cursor-default' : 'hover:bg-white/[0.06] cursor-pointer'}`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
+                      disabled={isAlwaysEnabled}
                       onChange={() => toggleTab(tabItem.id)}
-                      className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3"
+                      className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer disabled:cursor-default w-3 h-3"
                     />
                     <span className="text-zinc-200 font-medium">{tabItem.label}</span>
                   </label>
@@ -1284,9 +1288,13 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
   const [password, setPassword] = useState(user.password);
   const [role, setRole] = useState<UserRole>(user.role || 'member');
   const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(() => {
-    if (user.allowedTabs && user.allowedTabs.length > 0) return user.allowedTabs;
-    if (user.role === 'super_admin_2') return ['summary', 'details'];
-    return ['summary', 'entry', 'details', 'users', 'settings'];
+    const base: AppTab[] = user.allowedTabs && user.allowedTabs.length > 0
+      ? [...user.allowedTabs]
+      : user.role === 'super_admin_2'
+        ? ['summary', 'details']
+        : ['summary', 'entry', 'details', 'users', 'settings'];
+    if (!base.includes('money_plant_365')) base.push('money_plant_365');
+    return base;
   });
   const [isReadOnly, setIsReadOnly] = useState<boolean>(() => {
     if (user.isReadOnly !== undefined) return user.isReadOnly;
@@ -1296,18 +1304,19 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
     if (newRole === 'super_admin_2') {
-      setAllowedTabs(['summary', 'details']);
+      setAllowedTabs(['summary', 'details', 'money_plant_365']);
       setIsReadOnly(true);
     } else if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'users', 'settings']);
+      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'users', 'settings']);
       setIsReadOnly(false);
     } else if (newRole === 'admin') {
-      setAllowedTabs(['summary', 'entry', 'details', 'users', 'settings']);
+      setAllowedTabs(['summary', 'entry', 'details', 'money_plant_365', 'users', 'settings']);
       setIsReadOnly(false);
     }
   };
 
   const toggleTab = (tab: AppTab) => {
+    if (tab === 'money_plant_365') return;
     setAllowedTabs(prev => {
       if (prev.includes(tab)) {
         if (prev.length <= 1) return prev;
@@ -1423,20 +1432,23 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                     { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
                     { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
                     { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
+                    { id: 'money_plant_365' as AppTab, label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট') },
                     { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
                     { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
                   ].map(tabItem => {
-                    const checked = allowedTabs.includes(tabItem.id);
+                    const isAlwaysEnabled = tabItem.id === 'money_plant_365';
+                    const checked = isAlwaysEnabled || allowedTabs.includes(tabItem.id);
                     return (
                       <label
                         key={tabItem.id}
-                        className="flex items-center gap-1.5 p-1 rounded hover:bg-white/[0.06] cursor-pointer select-none text-[10px] transition-colors"
+                        className={`flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors ${isAlwaysEnabled ? 'opacity-80 cursor-default' : 'hover:bg-white/[0.06] cursor-pointer'}`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={isAlwaysEnabled}
                           onChange={() => toggleTab(tabItem.id)}
-                          className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3"
+                          className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer disabled:cursor-default w-3 h-3"
                         />
                         <span className="text-zinc-200 font-medium">{tabItem.label}</span>
                       </label>

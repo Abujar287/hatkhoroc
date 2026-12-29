@@ -638,7 +638,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   initialUsername: 'abujar287',
   createdAt: '2026-01-01',
   role: 'super_admin',
-  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'upcoming_3_month', 'users', 'settings'],
+  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'upcoming_3_month', 'users', 'settings'],
   isActive: true,
   isReadOnly: false,
   recordCount: 896
@@ -3873,7 +3873,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         password: user.password,
         userSheetTab: user.sheetTab || user.username,
         role: user.role,
-        accessTab: (user.allowedTabs || ['summary', 'monthly_summary', 'entry', 'details', 'settings']).join(', '),
+        accessTab: (user.allowedTabs || ['summary', 'monthly_summary', 'entry', 'details', 'money_plant_365', 'settings']).join(', '),
         isActive: user.isActive !== false,
         isReadOnly: Boolean(user.isReadOnly),
         viewTargetTab: user.viewTargetTab || '',
@@ -5003,10 +5003,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                             onMouseEnter={() => preloadAppTab(item.id)}
                             onFocus={() => preloadAppTab(item.id)}
                             onClick={() => handleSelectFooterTab(item.id)}
-                            className={`relative -top-[17px] sm:-top-[19px] w-[44px] h-[44px] sm:w-[48px] sm:h-[48px] rounded-full bg-gradient-to-br from-[#4FA8FF] via-[#4D79FF] to-[#5F4DFF] text-white flex items-center justify-center cursor-pointer transition-all ${
+                            className={`relative -top-[17px] sm:-top-[19px] w-[44px] h-[44px] sm:w-[48px] sm:h-[48px] rounded-full bg-gradient-to-br from-[#4FA8FF] via-[#4D79FF] to-[#5F4DFF] text-white flex items-center justify-center cursor-pointer transition-transform duration-150 ${
                               isActive
-                                ? 'scale-105 ring-2 ring-sky-300/70 shadow-[0_6px_20px_rgba(79,140,255,0.65)]'
-                                : 'ring-1 ring-white/25 shadow-[0_4px_16px_rgba(79,130,255,0.48)] hover:brightness-110'
+                                ? 'ring-2 ring-white/45 shadow-[0_6px_18px_rgba(79,130,255,0.52)]'
+                                : 'ring-1 ring-white/25 shadow-[0_4px_16px_rgba(79,130,255,0.42)] hover:brightness-110'
                             }`}
                           >
                             <Plus className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.4] shrink-0" />
@@ -5026,18 +5026,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                         onMouseEnter={() => preloadAppTab(item.id)}
                         onFocus={() => preloadAppTab(item.id)}
                         onClick={() => handleSelectFooterTab(item.id)}
-                        className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-1.5 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-100 ${
+                        className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-2 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-colors duration-150 ${
                           isActive
-                            ? 'bg-white/[0.11] border border-white/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                            : 'bg-transparent border border-transparent hover:bg-white/[0.04]'
+                            ? 'bg-white/[0.065]'
+                            : 'bg-transparent hover:bg-white/[0.035]'
                         }`}
                       >
                         {isActive && (
-                          <span className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full bg-sky-400/90 shadow-[0_0_8px_rgba(56,189,248,0.65)]" />
+                          <span className="absolute top-0 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-sky-300/80" />
                         )}
                         <div
-                          className={`relative flex items-center justify-center transition-transform duration-100 ${
-                            isActive ? '-translate-y-[0.5px] scale-105 brightness-115 drop-shadow-[0_1px_6px_rgba(255,255,255,0.22)]' : 'opacity-85 hover:opacity-100'
+                          className={`relative flex items-center justify-center transition-opacity duration-150 ${
+                            isActive ? 'opacity-100 -translate-y-[0.5px]' : 'opacity-65 hover:opacity-90'
                           }`}
                         >
                           {item.renderIcon(isActive)}
@@ -5046,8 +5046,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                           )}
                         </div>
 
-                        <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                          isActive ? 'text-white font-semibold' : 'text-[#A9B7CF] font-medium'
+                        <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors duration-150 ${
+                          isActive ? 'text-white font-semibold' : 'text-[#8B9BB5] font-medium'
                         }`}>
                           {item.label}
                         </span>
