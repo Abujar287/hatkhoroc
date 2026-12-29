@@ -26,7 +26,7 @@ import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
 import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
-import { processOfflineQueue, addToOfflineQueue, getOfflineQueue } from './utils/offlineQueue';
+import { processOfflineQueue, addToOfflineQueue, getOfflineQueue, removeOfflineQueueInsertsById } from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
 import {
   getBajarTaskId,
@@ -710,6 +710,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const isRefreshingUserCountsRef = React.useRef(false);
   const fetchedUserTabsRef = React.useRef<Set<string>>(new Set());
   const pendingInsertMapRef = React.useRef<Map<string, Transaction>>(new Map());
+  const pendingDeleteMapRef = React.useRef<Map<string, number>>(new Map());
+
+  const markTxPendingDelete = useCallback((sheetTab: string, txId: string) => {
+    const cleanId = String(txId).trim();
+    if (!cleanId) return;
+    pendingInsertMapRef.current.delete(cleanId);
+    pendingDeleteMapRef.current.set(`${sheetTab}::${cleanId}`, Date.now());
+    removeOfflineQueueInsertsById(sheetTab, cleanId);
+  }, []);
 
   const mapUserFromSheet = useCallback((
     u: any,
@@ -2471,8 +2480,28 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
         if (Array.isArray(data.transactions)) {
           const seenTxIds = new Set<string>();
-          const formatted: Transaction[] = new Array(data.transactions.length);
+          const formatted: Transaction[] = [];
           const nowFallback = Date.now();
+          const offlineQueueSnapshot = getOfflineQueue();
+          const deletedIdsForTab = new Set<string>();
+          const tabPrefix = `${tabToSync}::`;
+
+          for (let q = 0; q < offlineQueueSnapshot.length; q++) {
+            const qItem = offlineQueueSnapshot[q];
+            if (qItem.action === 'delete' && qItem.sheetTab === tabToSync && qItem.payload?.id) {
+              deletedIdsForTab.add(String(qItem.payload.id).trim());
+            }
+          }
+
+          pendingDeleteMapRef.current.forEach((deletedAt, key) => {
+            if (!key.startsWith(tabPrefix)) return;
+            const idPart = key.slice(tabPrefix.length);
+            if (nowFallback - deletedAt < 60_000 || deletedIdsForTab.has(idPart)) {
+              deletedIdsForTab.add(idPart);
+            } else {
+              pendingDeleteMapRef.current.delete(key);
+            }
+          });
 
           for (let idx = 0; idx < data.transactions.length; idx++) {
             const t = data.transactions[idx];
@@ -2481,6 +2510,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               rawId = `${rawId}_row${t.rowNumber || t.row || idx}`;
             }
             seenTxIds.add(rawId);
+            if (deletedIdsForTab.has(rawId)) {
+              continue;
+            }
             if (pendingInsertMapRef.current.has(rawId)) {
               pendingInsertMapRef.current.delete(rawId);
             }
@@ -2507,7 +2539,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               }
             }
 
-            formatted[idx] = {
+            formatted.push({
               id: rawId,
               rowNumber: t.rowNumber || t.row || t.rowIndex,
               datetime: formatCleanDateTime(t.datetime, 'en') || t.datetime || '',
@@ -2516,20 +2548,21 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               date: normalizeDate(t.date),
               value: Math.abs(cleanVal),
               note: String(rawNote).trim()
-            };
+            });
           }
 
           const preservedPending: Transaction[] = [];
           pendingInsertMapRef.current.forEach((pendingTx, id) => {
-            if (!seenTxIds.has(id)) {
+            if (!seenTxIds.has(id) && !deletedIdsForTab.has(id)) {
               preservedPending.push(pendingTx);
               seenTxIds.add(id);
             }
           });
-          getOfflineQueue().forEach(qItem => {
+          for (let q = 0; q < offlineQueueSnapshot.length; q++) {
+            const qItem = offlineQueueSnapshot[q];
             if (qItem.action === 'insert' && qItem.sheetTab === tabToSync && qItem.payload?.id) {
               const qId = String(qItem.payload.id).trim();
-              if (qId && !seenTxIds.has(qId)) {
+              if (qId && !seenTxIds.has(qId) && !deletedIdsForTab.has(qId)) {
                 preservedPending.push({
                   id: qId,
                   datetime: formatCleanDateTime(qItem.payload.datetime, 'en') || qItem.payload.datetime || '',
@@ -2542,7 +2575,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 seenTxIds.add(qId);
               }
             }
-          });
+          }
 
           finalTransactions = preservedPending.length > 0 ? [...preservedPending, ...formatted] : formatted;
           setTransactions(finalTransactions);
@@ -3426,6 +3459,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       showToast(lang === 'en' ? `Day ${day} marked as pending` : `দিন ${day} বাকি হিসেবে চিহ্নিত হয়েছে`, 'info');
       return;
     }
+    markTxPendingDelete(currentTab, targetTx.id);
     saveTransactionsLocally(transactions.filter(t => t.id !== targetTx.id));
     playSound('delete');
     const payload = { action: 'delete', sheetTab: currentTab, id: targetTx.id };
@@ -3445,7 +3479,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         });
     }
     showToast(lang === 'en' ? `Day ${day} reverted to pending` : `দিন ${day} আবার বাকি করা হয়েছে`, 'info');
-  }, [isReadOnly, transactions, saveTransactionsLocally, currentTab, lang, showToast]);
+  }, [isReadOnly, transactions, saveTransactionsLocally, currentTab, lang, showToast, markTxPendingDelete]);
 
   const handlePayBajarList = async (payData: {
     date: string;
@@ -3598,6 +3632,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
   const handleConfirmDelete = async (txToDelete: Transaction) => {
     if (isReadOnly || txToDelete.isAutoArrear) return;
+    markTxPendingDelete(currentTab, txToDelete.id);
     saveTransactionsLocally(transactions.filter(t => t.id !== txToDelete.id));
     playSound('delete');
     setIsDeleting(false);

@@ -51,6 +51,34 @@ export function removeFromOfflineQueue(id: string): void {
   } catch {}
 }
 
+/**
+ * Remove any pending offline insert matching a deleted transaction ID so it cannot reappear on sync.
+ */
+export function removeOfflineQueueInsertsById(sheetTab: string, txId: string): void {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    if (!raw) return;
+    const queue: PendingSyncItem[] = JSON.parse(raw);
+    if (!Array.isArray(queue) || queue.length === 0) return;
+    const targetId = String(txId).trim();
+    let changed = false;
+    const filtered = queue.filter(item => {
+      if (
+        item.action === 'insert' &&
+        item.sheetTab === sheetTab &&
+        String(item.payload?.id || '').trim() === targetId
+      ) {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    if (changed) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(filtered));
+    }
+  } catch {}
+}
+
 let inFlightQueuePromise: Promise<number> | null = null;
 
 /**

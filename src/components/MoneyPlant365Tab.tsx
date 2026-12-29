@@ -9,12 +9,50 @@ import { ModalPortal } from './ModalPortal';
 const TOTAL_DAYS = 365;
 const TOTAL_TARGET_AMOUNT = (TOTAL_DAYS * (TOTAL_DAYS + 1)) / 2; // 66,795
 const DAYS_ARRAY = Array.from({ length: TOTAL_DAYS }, (_, i) => i + 1);
-const MONEY_PLANT_NOTE_REGEX = /365\s*money\s*plant\s*[-–:]\s*day\s*(\d{1,3})/i;
+const MONEY_PLANT_NOTE_REGEX = /365\s*money\s*plant\s*[-–:]\s*day\s*(\d{1,3})(?:\D|$)/i;
+export const DEFAULT_CHALLENGE_START_DATE = '2026-11-17';
+
+const MONTH_SHORT_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const MONTH_SHORT_BN = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'] as const;
+
+function parseIsoToUtcMs(iso: string): number | null {
+  const normalized = normalizeDate(iso);
+  const parts = normalized.split('-');
+  if (parts.length !== 3) return null;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (!y || !m || !d) return null;
+  return Date.UTC(y, m - 1, d);
+}
+
+function calculateExpectedDays(startIso: string, todayIso: string): number {
+  const startMs = parseIsoToUtcMs(startIso);
+  const todayMs = parseIsoToUtcMs(todayIso);
+  if (startMs === null || todayMs === null || todayMs < startMs) return 0;
+  const diffDays = Math.floor((todayMs - startMs) / 86_400_000) + 1;
+  return Math.min(TOTAL_DAYS, Math.max(0, diffDays));
+}
+
+function formatChallengeDate(iso: string, lang: 'en' | 'bn'): string {
+  const normalized = normalizeDate(iso);
+  const parts = normalized.split('-');
+  if (parts.length !== 3) return iso;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (!y || m < 1 || m > 12 || !d) return iso;
+  const monthName = lang === 'bn' ? MONTH_SHORT_BN[m - 1] : MONTH_SHORT_EN[m - 1];
+  const dayStr = lang === 'bn' ? formatNumberLocale(d, 'bn') : String(d);
+  const yearStr = lang === 'bn' ? formatNumberLocale(y, 'bn').replace(/,/g, '') : String(y);
+  return `${dayStr} ${monthName} ${yearStr}`;
+}
 
 interface PaidRecord {
   date: string;
   amount: number;
-  txId?: string;
+  txId: string;
+  count: number;
 }
 
 export function isSavingsCategoryName(cat?: string): boolean {
@@ -34,12 +72,48 @@ export function resolveSavingsCategoryName(expenseCategories: string[]): string 
   return existing || 'Savings';
 }
 
+interface DayCellProps {
+  day: number;
+  isPaid: boolean;
+  isSelected: boolean;
+  isDimmed: boolean;
+  paidLabel: string;
+  pendingLabel: string;
+  onSelect: (day: number) => void;
+}
+
+const DayCell = React.memo<DayCellProps>(({
+  day,
+  isPaid,
+  isSelected,
+  isDimmed,
+  paidLabel,
+  pendingLabel,
+  onSelect
+}) => (
+  <button
+    type="button"
+    onClick={() => onSelect(day)}
+    title={`Day ${day} (৳${day}) - ${isPaid ? paidLabel : pendingLabel}`}
+    className={`aspect-square min-h-[28px] sm:min-h-[40px] rounded-md sm:rounded-lg border flex items-center justify-center text-[10px] min-[380px]:text-[11px] sm:text-xs font-bold tabular-nums leading-none tracking-tight cursor-pointer active:scale-90 transition-colors ${
+      isPaid
+        ? 'bg-emerald-500 border-emerald-300/80 text-zinc-950 font-extrabold shadow-xs'
+        : 'bg-rose-500/18 border-rose-500/35 text-rose-200 hover:bg-rose-500/28'
+    } ${isSelected ? 'ring-2 ring-amber-300 z-10' : ''} ${
+      isDimmed ? 'opacity-20' : 'opacity-100'
+    }`}
+  >
+    {day}
+  </button>
+));
+
 interface MoneyPlant365TabProps {
   transactions: Transaction[];
   currentTab: string;
   expenseCategories: string[];
   onPayDay: (day: number, amount: number, date: string) => void;
   onUndoPaidDay?: (day: number, txId?: string) => void;
+  startDate?: string;
   isReadOnly?: boolean;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
@@ -51,93 +125,124 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
   expenseCategories,
   onPayDay,
   onUndoPaidDay,
+  startDate = DEFAULT_CHALLENGE_START_DATE,
   isReadOnly = false,
   lang,
   t
 }) => {
-  const storageKey = `app_money_plant_365_${currentTab}`;
-
-  const [localPaidMap, setLocalPaidMap] = useState<Record<number, PaidRecord>>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch {}
-    return {};
-  });
-
+  // Clean up any legacy localStorage map so Entry Details stays the single source of truth
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setLocalPaidMap(parsed && typeof parsed === 'object' ? parsed : {});
-      } else {
-        setLocalPaidMap({});
-      }
-    } catch {
-      setLocalPaidMap({});
-    }
-  }, [storageKey]);
+      localStorage.removeItem(`app_money_plant_365_${currentTab}`);
+    } catch {}
+  }, [currentTab]);
 
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [payDate, setPayDate] = useState<string>(() => getTodayIsoDate());
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'paid'>('all');
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayIsoDate());
 
-  // Merge local paid map with transactions matching "365 Money Plant - Day X"
-  const { paidMap, totalSavingsCategoryAmount } = useMemo(() => {
-    const merged: Record<number, PaidRecord> = { ...localPaidMap };
+  useEffect(() => {
+    const syncToday = () => {
+      const next = getTodayIsoDate();
+      setTodayIso(prev => (prev === next ? prev : next));
+    };
+    window.addEventListener('focus', syncToday);
+    document.addEventListener('visibilitychange', syncToday);
+    return () => {
+      window.removeEventListener('focus', syncToday);
+      document.removeEventListener('visibilitychange', syncToday);
+    };
+  }, []);
+
+  // Single-pass derivation from Entry Details (transactions) as single source of truth.
+  // Keeps a day paid as long as at least one active matching entry exists for that day.
+  const { paidMap, totalSavingsCategoryAmount, stats } = useMemo(() => {
+    const byDay: (PaidRecord | undefined)[] = new Array(TOTAL_DAYS + 1);
+    const catCache = new Map<string, boolean>();
     let savingsSum = 0;
+    let paidCount = 0;
+    let paidAmount = 0;
 
     for (let i = 0; i < transactions.length; i++) {
       const tx = transactions[i];
       if (tx.isAutoArrear) continue;
+
       const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
       const absVal = Math.abs(val || 0);
 
-      if (isSavingsCategoryName(tx.category)) {
-        savingsSum += absVal;
+      const cat = tx.category;
+      if (cat) {
+        let isSav = catCache.get(cat);
+        if (isSav === undefined) {
+          isSav = isSavingsCategoryName(cat);
+          catCache.set(cat, isSav);
+        }
+        if (isSav) {
+          savingsSum += absVal;
+        }
       }
 
-      if (tx.note) {
-        const match = tx.note.match(MONEY_PLANT_NOTE_REGEX);
+      const note = tx.note;
+      if (note && note.indexOf('365') !== -1) {
+        const match = note.match(MONEY_PLANT_NOTE_REGEX);
         if (match) {
           const dayNum = parseInt(match[1], 10);
           if (dayNum >= 1 && dayNum <= TOTAL_DAYS) {
-            merged[dayNum] = {
-              date: normalizeDate(tx.date) || getTodayIsoDate(),
-              amount: absVal || dayNum,
-              txId: tx.id
-            };
+            const txDate = normalizeDate(tx.date) || getTodayIsoDate();
+            const existing = byDay[dayNum];
+            if (!existing) {
+              byDay[dayNum] = {
+                date: txDate,
+                amount: absVal || dayNum,
+                txId: tx.id,
+                count: 1
+              };
+              paidCount += 1;
+              paidAmount += dayNum;
+            } else {
+              existing.count += 1;
+              if (txDate > existing.date) {
+                existing.date = txDate;
+                existing.amount = absVal || dayNum;
+                existing.txId = tx.id;
+              }
+            }
           }
         }
       }
     }
 
-    return { paidMap: merged, totalSavingsCategoryAmount: savingsSum };
-  }, [localPaidMap, transactions]);
-
-  const stats = useMemo(() => {
-    let paidCount = 0;
-    let paidAmount = 0;
-    for (let d = 1; d <= TOTAL_DAYS; d++) {
-      if (paidMap[d]) {
-        paidCount += 1;
-        paidAmount += d;
-      }
-    }
     const pendingCount = TOTAL_DAYS - paidCount;
     const pendingAmount = TOTAL_TARGET_AMOUNT - paidAmount;
     const progressPct = Math.min(100, (paidAmount / TOTAL_TARGET_AMOUNT) * 100);
-    return { paidCount, paidAmount, pendingCount, pendingAmount, progressPct };
-  }, [paidMap]);
+
+    return {
+      paidMap: byDay,
+      totalSavingsCategoryAmount: savingsSum,
+      stats: { paidCount, paidAmount, pendingCount, pendingAmount, progressPct }
+    };
+  }, [transactions]);
 
   const savingsCategoryLabel = useMemo(
     () => cleanCategoryName(resolveSavingsCategoryName(expenseCategories), lang),
     [expenseCategories, lang]
   );
+
+  const challengeSummary = useMemo(() => {
+    const expectedDays = calculateExpectedDays(startDate, todayIso);
+    const completedDays = stats.paidCount;
+    const dueDays = Math.max(0, expectedDays - completedDays);
+    return {
+      startDateLabel: formatChallengeDate(startDate, lang),
+      expectedDays,
+      completedDays,
+      dueDays
+    };
+  }, [startDate, todayIso, stats.paidCount, lang]);
+
+  const paidLabel = t('Paid', 'পরিশোধিত');
+  const pendingLabel = t('Pending', 'বাকি');
 
   const handleOpenDay = useCallback((day: number) => {
     setSelectedDay(day);
@@ -148,33 +253,17 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
     if (selectedDay === null || isReadOnly) return;
     const day = selectedDay;
     const dateStr = normalizeDate(payDate) || getTodayIsoDate();
-
-    const updated: Record<number, PaidRecord> = {
-      ...localPaidMap,
-      [day]: { date: dateStr, amount: day }
-    };
-    setLocalPaidMap(updated);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch {}
-
     onPayDay(day, day, dateStr);
     setSelectedDay(null);
-  }, [selectedDay, payDate, isReadOnly, localPaidMap, storageKey, onPayDay]);
+  }, [selectedDay, payDate, isReadOnly, onPayDay]);
 
   const handleUndoDay = useCallback(() => {
     if (selectedDay === null || isReadOnly) return;
     const day = selectedDay;
     const existing = paidMap[day];
-    const updated = { ...localPaidMap };
-    delete updated[day];
-    setLocalPaidMap(updated);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch {}
     onUndoPaidDay?.(day, existing?.txId);
     setSelectedDay(null);
-  }, [selectedDay, isReadOnly, paidMap, localPaidMap, storageKey, onUndoPaidDay]);
+  }, [selectedDay, isReadOnly, paidMap, onUndoPaidDay]);
 
   const selectedIsPaid = selectedDay !== null ? Boolean(paidMap[selectedDay]) : false;
 
@@ -192,6 +281,46 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
           <span className="text-[10.5px] font-bold text-emerald-300 tabular-nums shrink-0">
             {stats.paidCount}/{TOTAL_DAYS} · {stats.progressPct.toFixed(1)}%
           </span>
+        </div>
+
+        {/* Compact Challenge Schedule Summary Bar */}
+        <div className="grid grid-cols-4 gap-1 sm:gap-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] px-1.5 py-1.5 sm:px-2.5">
+          <div className="text-center min-w-0">
+            <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+              {t('Start Date', 'শুরুর তারিখ')}
+            </span>
+            <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums block mt-0.5 leading-tight truncate">
+              {challengeSummary.startDateLabel}
+            </span>
+          </div>
+          <div className="text-center min-w-0 border-l border-white/[0.08] pl-1">
+            <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+              {t('Expected Days', 'প্রত্যাশিত দিন')}
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold text-sky-300 tabular-nums block mt-0.5 leading-tight">
+              {formatNumberLocale(challengeSummary.expectedDays, lang)}
+            </span>
+          </div>
+          <div className="text-center min-w-0 border-l border-white/[0.08] pl-1">
+            <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+              {t('Completed', 'সম্পন্ন দিন')}
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold text-emerald-300 tabular-nums block mt-0.5 leading-tight">
+              {formatNumberLocale(challengeSummary.completedDays, lang)}
+            </span>
+          </div>
+          <div className="text-center min-w-0 border-l border-white/[0.08] pl-1">
+            <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+              {t('Due Days', 'বাকি দিন')}
+            </span>
+            <span
+              className={`text-[11px] sm:text-xs font-extrabold tabular-nums block mt-0.5 leading-tight ${
+                challengeSummary.dueDays > 0 ? 'text-rose-300' : 'text-emerald-300'
+              }`}
+            >
+              {formatNumberLocale(challengeSummary.dueDays, lang)}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
@@ -270,25 +399,16 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
               (filterMode === 'paid' && !isPaid);
 
             return (
-              <button
+              <DayCell
                 key={day}
-                type="button"
-                onClick={() => handleOpenDay(day)}
-                title={
-                  isPaid
-                    ? `Day ${day} (৳${day}) - ${t('Paid', 'পরিশোধিত')}`
-                    : `Day ${day} (৳${day}) - ${t('Pending', 'বাকি')}`
-                }
-                className={`aspect-square min-h-[28px] sm:min-h-[40px] rounded-md sm:rounded-lg border flex items-center justify-center text-[10px] min-[380px]:text-[11px] sm:text-xs font-bold tabular-nums leading-none tracking-tight cursor-pointer active:scale-90 transition-colors ${
-                  isPaid
-                    ? 'bg-emerald-500 border-emerald-300/80 text-zinc-950 font-extrabold shadow-xs'
-                    : 'bg-rose-500/18 border-rose-500/35 text-rose-200 hover:bg-rose-500/28'
-                } ${isSelected ? 'ring-2 ring-amber-300 z-10' : ''} ${
-                  isDimmed ? 'opacity-20' : 'opacity-100'
-                }`}
-              >
-                {day}
-              </button>
+                day={day}
+                isPaid={isPaid}
+                isSelected={isSelected}
+                isDimmed={isDimmed}
+                paidLabel={paidLabel}
+                pendingLabel={pendingLabel}
+                onSelect={handleOpenDay}
+              />
             );
           })}
         </div>
