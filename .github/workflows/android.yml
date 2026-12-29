@@ -365,7 +365,7 @@ jobs:
                   private String httpGetText(String urlStr) {
                       HttpURLConnection conn = null;
                       try {
-                          conn = openWithRedirects(urlStr, "HatKhorocUpdater/1.0");
+                          conn = openWithRedirects(urlStr, "HatKhorocUpdater/1.0", 0L);
                           int code = conn.getResponseCode();
                           if (code < 200 || code >= 300) return "";
                           java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
