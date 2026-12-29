@@ -27,7 +27,12 @@ export function getOfflineQueue(): PendingSyncItem[] {
  */
 export function addToOfflineQueue(item: Omit<PendingSyncItem, 'id' | 'createdAt'>): void {
   try {
-    const queue = getOfflineQueue();
+    let queue = getOfflineQueue();
+    if (item.action === 'savemoneyplantstartdate') {
+      queue = queue.filter(
+        q => !(q.action === 'savemoneyplantstartdate' && q.sheetTab === item.sheetTab)
+      );
+    }
     const newItem: PendingSyncItem = {
       ...item,
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -35,7 +40,7 @@ export function addToOfflineQueue(item: Omit<PendingSyncItem, 'id' | 'createdAt'
     };
     queue.push(newItem);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-    console.log('[OFFLINE QUEUE] Saved pending sync item:', newItem.action, newItem.sheetTab);
+    console.log('[OFFLINE QUEUE] Saved pending item:', newItem.action, newItem.sheetTab);
   } catch (err) {
     console.warn('[OFFLINE QUEUE] Error saving queue item:', err);
   }

@@ -397,7 +397,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
             <div className="flex items-center gap-1">
               <FileText className="w-3 h-3 text-white" />
               <span>
-                {t('Total Synced Records:', 'মোট সিঙ্ক হওয়া এন্ট্রি রেকর্ড:')} <strong className="text-white font-mono font-bold">{totalRecords}</strong>
+                {t('Total Refreshed Records:', 'মোট রিফ্রেশ হওয়া এন্ট্রি রেকর্ড:')} <strong className="text-white font-mono font-bold">{totalRecords}</strong>
               </span>
             </div>
           </div>

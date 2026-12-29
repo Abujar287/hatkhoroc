@@ -1555,7 +1555,7 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
           <p className="text-[10px] leading-snug text-amber-200/90">
             {t(
               '1. Click Copy Code below. 2. In Google Sheet, go to Extensions > Apps Script and replace Code.gs. 3. Click Deploy > Manage Deployments > Edit (New version) > Deploy. Supports Entry, Budget, Category, Month Mapping, Tasks, Users, Upcoming 3 Month & Bou Gift on abujar287 tab.',
-              '১. নিচের কোডটি কপি করুন। ২. আপনার গুগল শিটের Extensions > Apps Script-এ গিয়ে Code.gs রিপ্লেস করুন। ৩. Deploy > Manage Deployments > Edit (New version) > Deploy করুন। প্রতিটি সেকশন ও abujar287 ট্যাবের সাথে নিরাপদ সিঙ্ক কাজ করবে।'
+              '১. নিচের কোডটি কপি করুন। ২. আপনার গুগল শিটের Extensions > Apps Script-এ গিয়ে Code.gs রিপ্লেস করুন। ৩. Deploy > Manage Deployments > Edit (New version) > Deploy করুন। প্রতিটি সেকশন ও abujar287 ট্যাবের সাথে নিরাপদ রিফ্রেশ কাজ করবে।'
             )}
           </p>
         </div>

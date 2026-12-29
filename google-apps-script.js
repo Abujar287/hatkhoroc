@@ -1,8 +1,8 @@
 // ====================================================================
 // হাত খরচ: গুগল শিট Apps Script কোড (Code.gs)
-// ভার্সন: 7.3 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
+// ভার্সন: 7.4 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
 // প্রতিটি ইউজারের জন্য সম্পূর্ণ ডেটা একটি ট্যাবেই সংরক্ষিত হবে:
-// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM] [Bajar Items: BO-BQ]
+// [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM] [Bajar Items: BO-BQ] [Money Plant Settings: BS-BT] [Money Plant Data: BV-BZ]
 // কোনো এন্ট্রি ডিলিট করলে শুধুমাত্র সেই কলাম রেঞ্জ ডিলিট হবে, ডানের কলামের ডেটা অক্ষত থাকবে!
 // ====================================================================
 
@@ -283,13 +283,59 @@ function doPost(e) {
 
     // ৫.১৩.১ ৩৬৫ মানি প্ল্যান্ট স্টার্ট ডেট সেভ (SAVE MONEY PLANT START DATE - BS:BT কলামে সেভ)
     if (action === 'savemoneyplantstartdate' || action === 'moneyplantstartdate') {
-      var mpStartDate = formatDateVal(data.startDate) || String(data.startDate || '').trim();
-      saveMoneyPlantStartDateToRange(sheet, mpStartDate);
+      var savedMpStartDate = saveMoneyPlantStartDateToRange(sheet, data.startDate);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: savedMpStartDate ? 'success' : 'error',
+        sheetTab: sheet.getName(),
+        startDate: savedMpStartDate,
+        message: savedMpStartDate
+          ? '365 Money Plant স্টার্ট ডেট BS:BT কলামে সেভ হয়েছে'
+          : 'সঠিক স্টার্ট ডেট পাওয়া যায়নি'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ৫.১৩.২ ৩৬৫ মানি প্ল্যান্ট দিনভিত্তিক ডেটা সেভ (SAVE SINGLE DAY - BV:BZ কলামে সেভ)
+    if (action === 'savemoneyplantday' || action === 'paymoneyplantday') {
+      var mpDay = parseInt(data.day, 10) || 0;
+      var mpDate = formatDateVal(data.date) || String(data.date || '').trim();
+      var mpAmount = Number(data.amount !== undefined ? data.amount : mpDay) || mpDay;
+      var mpStatus = String(data.status || 'Paid').trim();
+      var mpTxId = String(data.txId || data.id || '').trim();
+      if (mpDay >= 1 && mpDay <= 365 && mpDate) {
+        upsertMoneyPlantDayToRange(sheet, mpDay, mpDate, mpAmount, mpStatus, mpTxId);
+      }
       return ContentService.createTextOutput(JSON.stringify({
         result: 'success',
         sheetTab: sheet.getName(),
-        startDate: mpStartDate,
-        message: '365 Money Plant স্টার্ট ডেট BS:BT কলামে সেভ হয়েছে'
+        day: mpDay,
+        date: mpDate,
+        amount: mpAmount,
+        message: '365 Money Plant ডেটা BV:BZ কলামে সেভ হয়েছে'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ৫.১৩.৩ ৩৬৫ মানি প্ল্যান্ট দিন ডিলিট/আনডু (DELETE SINGLE DAY - শুধুমাত্র BV:BZ কলাম ডিলিট ও শিফট আপ)
+    if (action === 'deletemoneyplantday' || action === 'undomoneyplantday') {
+      var delMpDay = parseInt(data.day, 10) || 0;
+      var delMpTxId = String(data.txId || data.id || '').trim();
+      var deletedMp = deleteMoneyPlantDayFromRange(sheet, delMpDay, delMpTxId);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        deleted: deletedMp,
+        message: '365 Money Plant ডেটা BV:BZ কলাম থেকে মুছে ফেলা হয়েছে'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ৫.১৩.৪ ৩৬৫ মানি প্ল্যান্ট সম্পূর্ণ ডেটা সিঙ্ক (SAVE ALL DAYS - BV:BZ কলামে সেভ)
+    if (action === 'savemoneyplantdata' || action === 'moneyplantdata') {
+      var mpDays = Array.isArray(data.days) ? data.days : (Array.isArray(data.items) ? data.items : []);
+      saveMoneyPlantDataToRange(sheet, mpDays);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        count: mpDays.length,
+        message: '365 Money Plant ডেটা তালিকা BV:BZ কলামে সেভ হয়েছে'
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -471,6 +517,7 @@ function doGet(e) {
   var bajarListData = readBajarListFromRange(sheet);
   var bajarCatalogData = readBajarCatalogFromRange(sheet);
   var moneyPlantStartDate = readMoneyPlantStartDateFromRange(sheet);
+  var moneyPlantData = readMoneyPlantDataFromRange(sheet);
 
   return ContentService.createTextOutput(JSON.stringify({
     result: 'success',
@@ -487,6 +534,7 @@ function doGet(e) {
     bajarList: bajarListData,
     bajarCatalog: bajarCatalogData,
     moneyPlantStartDate: moneyPlantStartDate,
+    moneyPlantData: moneyPlantData,
     count: txData.length
   })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -706,6 +754,15 @@ function insertEntryIfNotExists(sheet, id, datetime, type, category, date, value
     Number(value) || 0,
     String(note || '')
   ]]);
+
+  var mpDayNum = parseMoneyPlantDayFromNote(note);
+  if (mpDayNum > 0) {
+    var mpEntryDate = formatDateVal(date) || String(date || '').trim();
+    var mpEntryAmt = Math.abs(Number(value) || 0) || mpDayNum;
+    if (mpEntryDate) {
+      upsertMoneyPlantDayToRange(sheet, mpDayNum, mpEntryDate, mpEntryAmt, 'Paid', String(id));
+    }
+  }
 }
 
 function handleUpdateEntry(sheet, data) {
@@ -716,14 +773,25 @@ function handleUpdateEntry(sheet, data) {
     for (var i = 0; i < ids.length; i++) {
       if (String(ids[i][0]).trim() === id) {
         var r = i + 3;
+        var updatedDate = formatDateVal(data.date);
+        var updatedVal = Number(data.value || 0);
+        var updatedNote = String(data.note || '');
         sheet.getRange(r, 2, 1, 6).setValues([[
           String(data.datetime || new Date().toLocaleString()),
           String(data.type || 'Expense'),
           String(data.category || ''),
-          formatDateVal(data.date),
-          Number(data.value || 0),
-          String(data.note || '')
+          updatedDate,
+          updatedVal,
+          updatedNote
         ]]);
+
+        var mpDayNum = parseMoneyPlantDayFromNote(updatedNote);
+        if (mpDayNum > 0 && updatedDate) {
+          upsertMoneyPlantDayToRange(sheet, mpDayNum, updatedDate, Math.abs(updatedVal) || mpDayNum, 'Paid', id);
+        } else {
+          deleteMoneyPlantDayFromRange(sheet, 0, id);
+        }
+
         return ContentService.createTextOutput(JSON.stringify({
           result: 'success',
           sheetTab: sheet.getName(),
@@ -758,8 +826,14 @@ function handleDeleteEntry(sheet, data, params) {
       
       if (isMatch) {
         var rowNumber = i + 3;
+        var deletedNote = String(vals[i][6] || '');
+        var deletedMpDay = parseMoneyPlantDayFromNote(deletedNote);
         // শুধুমাত্র কলাম A-G ডিলিট ও শিফট আপ, ডানের সব কলাম সম্পূর্ণ অক্ষত!
         sheet.getRange(rowNumber, 1, 1, 7).deleteCells(SpreadsheetApp.Dimension.ROWS);
+
+        if (rowId || deletedMpDay > 0) {
+          deleteMoneyPlantDayFromRange(sheet, deletedMpDay, rowId);
+        }
         
         return ContentService.createTextOutput(JSON.stringify({
           result: 'success',
@@ -1323,20 +1397,40 @@ function parseLabelString(val) {
 
 function formatDateVal(val) {
   if (!val) return '';
+  var getTz = function() {
+    try {
+      return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Asia/Dhaka';
+    } catch (e) {
+      return 'Asia/Dhaka';
+    }
+  };
   if (val instanceof Date) {
-    var y = val.getFullYear();
-    var m = String(val.getMonth() + 1).padStart(2, '0');
-    var d = String(val.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + d;
+    if (isNaN(val.getTime())) return '';
+    try {
+      return Utilities.formatDate(val, getTz(), 'yyyy-MM-dd');
+    } catch (e) {
+      var y = val.getFullYear();
+      var m = String(val.getMonth() + 1).padStart(2, '0');
+      var d = String(val.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + d;
+    }
   }
   var str = String(val).trim();
+  var isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[\sT])/);
+  if (isoMatch) {
+    return isoMatch[1] + '-' + String(Number(isoMatch[2])).padStart(2, '0') + '-' + String(Number(isoMatch[3])).padStart(2, '0');
+  }
   if (str.indexOf('GMT') !== -1 || str.indexOf('Standard Time') !== -1) {
     var dateObj = new Date(str);
     if (!isNaN(dateObj.getTime())) {
-      var y2 = dateObj.getFullYear();
-      var m2 = String(dateObj.getMonth() + 1).padStart(2, '0');
-      var d2 = String(dateObj.getDate()).padStart(2, '0');
-      return y2 + '-' + m2 + '-' + d2;
+      try {
+        return Utilities.formatDate(dateObj, getTz(), 'yyyy-MM-dd');
+      } catch (e) {
+        var y2 = dateObj.getFullYear();
+        var m2 = String(dateObj.getMonth() + 1).padStart(2, '0');
+        var d2 = String(dateObj.getDate()).padStart(2, '0');
+        return y2 + '-' + m2 + '-' + d2;
+      }
     }
   }
   return str;
@@ -2254,9 +2348,20 @@ function readBajarCatalogFromRange(sheet) {
 }
 
 // ----------------------------------------------------
-// ১১. 365 MONEY PLANT SETTINGS ফাংশনস (BS:BT কলাম, Cols 71-72)
-//     Key | Value
+// ১১. 365 MONEY PLANT SETTINGS (BS:BT, Cols 71-72) ও DATA (BV:BZ, Cols 74-78)
+//     BS:BT -> Key | Value (startDate)
+//     BU    -> ফাঁকা সেপারেটর কলাম (Col 73)
+//     BV:BZ -> Day | Date | Amount | Status | TxID
 // ----------------------------------------------------
+
+function parseMoneyPlantDayFromNote(note) {
+  var str = String(note || '');
+  if (!str || str.indexOf('365') === -1) return 0;
+  var m = str.match(/365\s*money\s*plant\s*[-–:]\s*day\s*(\d{1,3})(?:\D|$)/i);
+  if (!m) return 0;
+  var dayNum = parseInt(m[1], 10);
+  return (dayNum >= 1 && dayNum <= 365) ? dayNum : 0;
+}
 
 function ensureMoneyPlantHeaders(sheet) {
   if (sheet.getMaxColumns() < 72) {
@@ -2274,27 +2379,189 @@ function ensureMoneyPlantHeaders(sheet) {
       sheet.getRange(3, 72, Math.max(sheet.getMaxRows() - 2, 10), 1).setNumberFormat('@');
     } catch (e) {}
   }
+  ensureMoneyPlantDataHeaders(sheet);
 }
 
-function saveMoneyPlantStartDateToRange(sheet, startDate) {
-  ensureMoneyPlantHeaders(sheet);
-  var cleanDate = formatDateVal(startDate) || String(startDate || '').trim();
-  if (!cleanDate) return;
+function ensureMoneyPlantDataHeaders(sheet) {
+  if (sheet.getMaxColumns() < 78) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 78 - sheet.getMaxColumns());
+  }
+  var r1 = String(sheet.getRange(1, 74).getValue() || '').trim();
+  var r2 = String(sheet.getRange(2, 74).getValue() || '').trim();
+  if (r1.toLowerCase() !== 'money plant data' || r2.toLowerCase() !== 'day') {
+    try { sheet.getRange(1, 74, 1, 5).breakApart(); } catch (e) {}
+    sheet.getRange(1, 74, 1, 5).merge().setValue('Money Plant Data').setFontWeight('bold').setHorizontalAlignment('center');
+    sheet.getRange(2, 74, 1, 5).setValues([['Day', 'Date', 'Amount', 'Status', 'TxID']])
+      .setFontWeight('bold').setHorizontalAlignment('center');
+    try {
+      sheet.getRange(1, 74, 2, 5).setBorder(true, true, true, true, true, true);
+      var rowsCount = Math.max(sheet.getMaxRows() - 2, 10);
+      sheet.getRange(3, 75, rowsCount, 1).setNumberFormat('@');
+      sheet.getRange(3, 78, rowsCount, 1).setNumberFormat('@');
+    } catch (e) {}
+  }
+}
+
+function upsertMoneyPlantDayToRange(sheet, day, dateStr, amount, status, txId) {
+  ensureMoneyPlantDataHeaders(sheet);
+  var dayNum = parseInt(day, 10);
+  if (!dayNum || dayNum < 1 || dayNum > 365) return false;
+  var cleanDate = formatDateVal(dateStr) || String(dateStr || '').trim();
+  if (!cleanDate) return false;
+  var cleanAmt = Math.abs(Number(amount !== undefined ? amount : dayNum)) || dayNum;
+  var cleanStatus = String(status || 'Paid').trim() || 'Paid';
+  var cleanTxId = String(txId || '').trim();
 
   var lastRow = sheet.getLastRow();
   var foundRow = -1;
-  if (lastRow >= 3 && sheet.getMaxColumns() >= 72) {
-    var vals = sheet.getRange(3, 71, lastRow - 2, 1).getValues();
+  var firstEmptyRow = -1;
+  var nonEmptyEndRow = 2;
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 78) {
+    var vals = sheet.getRange(3, 74, lastRow - 2, 5).getValues();
     for (var i = 0; i < vals.length; i++) {
-      var k = String(vals[i][0] || '').trim().toLowerCase();
-      if (k === 'startdate' || k === 'start_date' || k === 'start date') {
+      var rDay = parseInt(vals[i][0], 10);
+      var rTxId = String(vals[i][4] || '').trim();
+      var isEmpty = !vals[i][0] && !vals[i][1] && !vals[i][2] && !vals[i][3] && !vals[i][4];
+      if (!isEmpty) {
+        nonEmptyEndRow = i + 3;
+      } else if (firstEmptyRow === -1) {
+        firstEmptyRow = i + 3;
+      }
+      if ((cleanTxId && rTxId && rTxId === cleanTxId) || rDay === dayNum) {
         foundRow = i + 3;
         break;
       }
     }
   }
 
-  var targetRow = foundRow > 0 ? foundRow : 3;
+  var targetRow = foundRow > 0 ? foundRow : (firstEmptyRow > 0 ? firstEmptyRow : (nonEmptyEndRow + 1));
+
+  try {
+    sheet.getRange(targetRow, 75).setNumberFormat('@');
+    sheet.getRange(targetRow, 78).setNumberFormat('@');
+  } catch (e) {}
+  var rowRange = sheet.getRange(targetRow, 74, 1, 5);
+  rowRange.setValues([[dayNum, cleanDate, cleanAmt, cleanStatus, cleanTxId]]);
+  try {
+    rowRange.setBorder(true, true, true, true, true, true);
+  } catch (e) {}
+  return true;
+}
+
+function deleteMoneyPlantDayFromRange(sheet, day, txId) {
+  if (sheet.getMaxColumns() < 78) return false;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 3) return false;
+
+  var targetDay = parseInt(day, 10) || 0;
+  var targetTxId = String(txId || '').trim();
+  if (!targetDay && !targetTxId) return false;
+
+  var vals = sheet.getRange(3, 74, lastRow - 2, 5).getValues();
+  var removed = false;
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var rDay = parseInt(vals[i][0], 10) || 0;
+    var rTxId = String(vals[i][4] || '').trim();
+    var matchByTx = targetTxId && rTxId && rTxId === targetTxId;
+    var matchByDay = !targetTxId && targetDay > 0 && rDay === targetDay;
+    if (matchByTx || matchByDay || (targetDay > 0 && rDay === targetDay && !rTxId)) {
+      sheet.getRange(i + 3, 74, 1, 5).deleteCells(SpreadsheetApp.Dimension.ROWS);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
+function saveMoneyPlantDataToRange(sheet, daysArray) {
+  ensureMoneyPlantDataHeaders(sheet);
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 78) {
+    sheet.getRange(3, 74, lastRow - 2, 5).clearContent().setBorder(false, false, false, false, false, false);
+  }
+  if (!Array.isArray(daysArray) || daysArray.length === 0) return;
+
+  var seenDay = {};
+  var rowsToWrite = [];
+  for (var i = 0; i < daysArray.length; i++) {
+    var item = daysArray[i];
+    if (!item) continue;
+    var dNum = parseInt(item.day, 10);
+    var dDate = formatDateVal(item.date) || String(item.date || '').trim();
+    if (!dNum || dNum < 1 || dNum > 365 || !dDate) continue;
+    if (seenDay[dNum]) continue;
+    seenDay[dNum] = true;
+    var dAmt = Math.abs(Number(item.amount !== undefined ? item.amount : dNum)) || dNum;
+    var dStatus = String(item.status || 'Paid').trim() || 'Paid';
+    var dTxId = String(item.txId || item.id || '').trim();
+    rowsToWrite.push([dNum, dDate, dAmt, dStatus, dTxId]);
+  }
+
+  rowsToWrite.sort(function(a, b) { return a[0] - b[0]; });
+  if (rowsToWrite.length > 0) {
+    try {
+      sheet.getRange(3, 75, rowsToWrite.length, 1).setNumberFormat('@');
+      sheet.getRange(3, 78, rowsToWrite.length, 1).setNumberFormat('@');
+    } catch (e) {}
+    var range = sheet.getRange(3, 74, rowsToWrite.length, 5);
+    range.setValues(rowsToWrite);
+    try {
+      range.setBorder(true, true, true, true, true, true);
+    } catch (e) {}
+  }
+}
+
+function readMoneyPlantDataFromRange(sheet) {
+  var list = [];
+  if (sheet.getMaxColumns() < 78) return list;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 3) return list;
+
+  var vals = sheet.getRange(3, 74, lastRow - 2, 5).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    var dayNum = parseInt(r[0], 10);
+    if (!dayNum || dayNum < 1 || dayNum > 365) continue;
+    var dateStr = formatDateVal(r[1]) || String(r[1] || '').trim();
+    if (!dateStr) continue;
+    var amount = Math.abs(Number(String(r[2] || dayNum).replace(/,/g, ''))) || dayNum;
+    var status = String(r[3] || 'Paid').trim() || 'Paid';
+    var txId = String(r[4] || '').trim();
+    list.push({
+      day: dayNum,
+      date: dateStr,
+      amount: amount,
+      status: status,
+      txId: txId
+    });
+  }
+  return list;
+}
+
+function saveMoneyPlantStartDateToRange(sheet, startDate) {
+  ensureMoneyPlantHeaders(sheet);
+  var cleanDate = formatDateVal(startDate) || String(startDate || '').trim();
+  if (!cleanDate) return '';
+
+  var lastRow = sheet.getLastRow();
+  var foundRows = [];
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 72) {
+    var vals = sheet.getRange(3, 71, lastRow - 2, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var k = String(vals[i][0] || '').trim().toLowerCase();
+      if (k === 'startdate' || k === 'start_date' || k === 'start date') {
+        foundRows.push(i + 3);
+      }
+    }
+  }
+
+  var targetRow = foundRows.length > 0 ? foundRows[0] : 3;
+  // Clear any duplicate startDate rows so BS:BT always keeps one fixed value
+  for (var j = 1; j < foundRows.length; j++) {
+    try {
+      sheet.getRange(foundRows[j], 71, 1, 2).clearContent();
+    } catch (e) {}
+  }
+
   var cellRange = sheet.getRange(targetRow, 71, 1, 2);
   try {
     sheet.getRange(targetRow, 72).setNumberFormat('@');
@@ -2303,6 +2570,8 @@ function saveMoneyPlantStartDateToRange(sheet, startDate) {
   try {
     cellRange.setBorder(true, true, true, true, true, true);
   } catch (e) {}
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  return cleanDate;
 }
 
 function readMoneyPlantStartDateFromRange(sheet) {
@@ -2310,11 +2579,19 @@ function readMoneyPlantStartDateFromRange(sheet) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 3) return '';
 
-  var vals = sheet.getRange(3, 71, lastRow - 2, 2).getValues();
+  var range = sheet.getRange(3, 71, lastRow - 2, 2);
+  var vals = range.getValues();
+  var dispVals = range.getDisplayValues();
   for (var i = 0; i < vals.length; i++) {
-    var k = String(vals[i][0] || '').trim().toLowerCase();
+    var k = String(vals[i][0] || dispVals[i][0] || '').trim().toLowerCase();
     if (k === 'startdate' || k === 'start_date' || k === 'start date') {
-      return formatDateVal(vals[i][1]) || String(vals[i][1] || '').trim();
+      var disp = String(dispVals[i][1] || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(disp)) return disp;
+      var fromRaw = formatDateVal(vals[i][1]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fromRaw)) return fromRaw;
+      var fromDisp = formatDateVal(disp);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fromDisp)) return fromDisp;
+      return fromRaw || disp;
     }
   }
   return '';

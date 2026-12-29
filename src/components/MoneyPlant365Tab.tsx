@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { Sprout, CheckCircle2, PiggyBank, Calendar, X, Undo2, ChevronLeft } from 'lucide-react';
-import { Transaction } from '../types';
+import { Sprout, CheckCircle2, PiggyBank, Calendar, X, Undo2, ChevronLeft, Lock } from 'lucide-react';
+import { Transaction, MoneyPlantDayRecord } from '../types';
 import { formatNumberLocale, getTodayIsoDate, normalizeDate } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
@@ -15,8 +15,16 @@ export const DEFAULT_CHALLENGE_START_DATE = '2026-11-17';
 const MONTH_SHORT_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const MONTH_SHORT_BN = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'] as const;
 
+function toValidIsoDate(raw?: string | null): string {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const normalized = normalizeDate(str);
+  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : '';
+}
+
 function parseIsoToUtcMs(iso: string): number | null {
-  const normalized = normalizeDate(iso);
+  const normalized = toValidIsoDate(iso);
+  if (!normalized) return null;
   const parts = normalized.split('-');
   if (parts.length !== 3) return null;
   const y = parseInt(parts[0], 10);
@@ -155,12 +163,14 @@ const DayCell = React.memo<DayCellProps>(({
 
 interface MoneyPlant365TabProps {
   transactions: Transaction[];
+  moneyPlantData?: MoneyPlantDayRecord[];
   currentTab: string;
   expenseCategories: string[];
   onPayDay: (day: number, amount: number, date: string) => void;
   onUndoPaidDay?: (day: number, txId?: string) => void;
   onSavingsLoan?: (mode: 'take' | 'repay', amount: number, dateStr: string, noteText?: string) => void;
   startDate?: string;
+  isStartDateFixed?: boolean;
   onStartDateChange?: (newDate: string) => void;
   isReadOnly?: boolean;
   lang: 'en' | 'bn';
@@ -169,12 +179,14 @@ interface MoneyPlant365TabProps {
 
 export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
   transactions,
+  moneyPlantData = [],
   currentTab,
   expenseCategories,
   onPayDay,
   onUndoPaidDay,
   onSavingsLoan,
   startDate = DEFAULT_CHALLENGE_START_DATE,
+  isStartDateFixed = false,
   onStartDateChange,
   isReadOnly = false,
   lang,
@@ -258,8 +270,8 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
         if (match) {
           const dayNum = parseInt(match[1], 10);
           if (dayNum >= 1 && dayNum <= TOTAL_DAYS) {
-            const txDate = normalizeDate(tx.date) || getTodayIsoDate();
-            dateSet.add(txDate);
+            const txDate = toValidIsoDate(tx.date);
+            if (txDate) dateSet.add(txDate);
             const existing = byDay[dayNum];
             if (!existing) {
               byDay[dayNum] = {
@@ -272,12 +284,45 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
               paidAmount += dayNum;
             } else {
               existing.count += 1;
-              if (txDate > existing.date) {
+              if (txDate && (!existing.date || txDate > existing.date)) {
                 existing.date = txDate;
                 existing.amount = absVal || dayNum;
                 existing.txId = tx.id;
               }
             }
+          }
+        }
+      }
+    }
+
+    // Merge dedicated Google Sheet Money Plant Data (columns BV:BZ) so sheet-stored days are always honored
+    if (Array.isArray(moneyPlantData)) {
+      for (let i = 0; i < moneyPlantData.length; i++) {
+        const rec = moneyPlantData[i];
+        if (!rec) continue;
+        const dayNum = Number(rec.day);
+        if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > TOTAL_DAYS) continue;
+        const statusLower = String(rec.status || 'Paid').trim().toLowerCase();
+        if (statusLower === 'pending' || statusLower === 'unpaid' || statusLower === 'deleted') continue;
+        const recDate = toValidIsoDate(rec.date);
+        if (recDate) dateSet.add(recDate);
+        const recAmt = Math.abs(Number(rec.amount) || dayNum) || dayNum;
+        const existing = byDay[dayNum];
+        if (!existing) {
+          byDay[dayNum] = {
+            date: recDate,
+            amount: recAmt,
+            txId: String(rec.txId || ''),
+            count: 1
+          };
+          paidCount += 1;
+          paidAmount += dayNum;
+        } else {
+          if (recDate && (!existing.date || recDate > existing.date)) {
+            existing.date = recDate;
+          }
+          if (!existing.txId && rec.txId) {
+            existing.txId = String(rec.txId);
           }
         }
       }
@@ -297,27 +342,22 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
       outstandingLoan: activeLoanDue,
       stats: { paidCount, paidAmount, pendingCount, pendingAmount, progressPct }
     };
-  }, [transactions]);
+  }, [transactions, moneyPlantData]);
 
   const savingsCategoryLabel = useMemo(
     () => cleanCategoryName(resolveSavingsCategoryName(expenseCategories), lang),
     [expenseCategories, lang]
   );
 
-  const challengeSummary = useMemo(() => {
-    const expectedDays = calculateExpectedDays(startDate, todayIso);
-    const completedDays = stats.paidCount;
-    const dueDays = Math.max(0, expectedDays - completedDays);
-    return {
-      startDateLabel: formatChallengeDate(startDate, lang),
-      expectedDays,
-      completedDays,
-      dueDays
-    };
-  }, [startDate, todayIso, stats.paidCount, lang]);
+  const normalizedStartDate = useMemo(
+    () => toValidIsoDate(startDate) || DEFAULT_CHALLENGE_START_DATE,
+    [startDate]
+  );
 
+  // Check every single date from startDate through todayIso (inclusive, max 365 days).
+  // Any date without a Pay Now record is flagged as due, even if other dates have multiple payments.
   const dueDates = useMemo(() => {
-    const startMs = parseIsoToUtcMs(startDate);
+    const startMs = parseIsoToUtcMs(normalizedStartDate);
     const todayMs = parseIsoToUtcMs(todayIso);
     if (startMs === null || todayMs === null || todayMs < startMs) return [] as string[];
     const list: string[] = [];
@@ -329,7 +369,19 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
       }
     }
     return list;
-  }, [startDate, todayIso, paidDateSet]);
+  }, [normalizedStartDate, todayIso, paidDateSet]);
+
+  const challengeSummary = useMemo(() => {
+    const expectedDays = calculateExpectedDays(normalizedStartDate, todayIso);
+    const completedDays = stats.paidCount;
+    const dueDays = dueDates.length;
+    return {
+      startDateLabel: formatChallengeDate(normalizedStartDate, lang),
+      expectedDays,
+      completedDays,
+      dueDays
+    };
+  }, [normalizedStartDate, todayIso, stats.paidCount, dueDates.length, lang]);
 
   const pendingPlantDays = useMemo(() => {
     if (!showDueDatesModal || !activeDueDate) return [] as number[];
@@ -433,9 +485,14 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
           {!isReadOnly && onStartDateChange ? (
             <label
               className="relative text-center min-w-0 cursor-pointer rounded-md hover:bg-white/[0.06] transition-colors px-0.5 -mx-0.5"
-              title={t('Tap to set Start Date', 'শুরুর তারিখ সেট করতে ক্লিক করুন')}
+              title={
+                isStartDateFixed
+                  ? t('Fixed for this user (tap only to change)', 'এই ইউজারের জন্য ফিক্সড (বদলাতে চাইলে ক্লিক করুন)')
+                  : t('Tap to set Start Date', 'শুরুর তারিখ সেট করতে ক্লিক করুন')
+              }
             >
               <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 flex items-center justify-center gap-0.5 leading-none truncate">
+                {isStartDateFixed && <Lock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />}
                 {t('Start Date', 'শুরুর তারিখ')}
               </span>
               <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 underline decoration-white/25 underline-offset-2 tabular-nums block mt-0.5 leading-tight truncate">
@@ -443,10 +500,10 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
               </span>
               <input
                 type="date"
-                value={normalizeDate(startDate) || DEFAULT_CHALLENGE_START_DATE}
+                value={normalizedStartDate}
                 onChange={e => {
-                  const next = normalizeDate(e.target.value);
-                  if (next && next !== normalizeDate(startDate)) {
+                  const next = toValidIsoDate(e.target.value);
+                  if (next && next !== normalizedStartDate) {
                     onStartDateChange(next);
                   }
                 }}
@@ -456,7 +513,8 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
             </label>
           ) : (
             <div className="text-center min-w-0">
-              <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+              <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 flex items-center justify-center gap-0.5 leading-none truncate">
+                {isStartDateFixed && <Lock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />}
                 {t('Start Date', 'শুরুর তারিখ')}
               </span>
               <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums block mt-0.5 leading-tight truncate">
@@ -798,20 +856,31 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
               {!activeDueDate ? (
                 dueDates.length > 0 ? (
                   <div className="overflow-y-auto pr-0.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-[55vh]">
-                    {dueDates.map(iso => (
-                      <button
-                        key={iso}
-                        type="button"
-                        onClick={() => {
-                          if (!isReadOnly) setActiveDueDate(iso);
-                        }}
-                        disabled={isReadOnly}
-                        className="h-9 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-500/25 text-rose-200 text-[11px] font-bold tabular-nums px-2 cursor-pointer disabled:cursor-default transition-colors flex items-center justify-center gap-1"
-                      >
-                        <Calendar className="w-3 h-3 text-rose-300/80 shrink-0" />
-                        <span className="truncate">{formatChallengeDate(iso, lang)}</span>
-                      </button>
-                    ))}
+                    {dueDates.map(iso => {
+                      const isToday = iso === todayIso;
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          onClick={() => {
+                            if (!isReadOnly) setActiveDueDate(iso);
+                          }}
+                          disabled={isReadOnly}
+                          className={`h-9 rounded-lg border text-[11px] font-bold tabular-nums px-2 cursor-pointer disabled:cursor-default transition-colors flex items-center justify-center gap-1 ${
+                            isToday
+                              ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/35 text-amber-200'
+                              : 'bg-rose-500/12 hover:bg-rose-500/22 border-rose-500/25 text-rose-200'
+                          }`}
+                          title={isToday ? t('Due Today', 'আজকের বকেয়া') : t('Missed / Overdue', 'বকেয়া তারিখ')}
+                        >
+                          <Calendar className={`w-3 h-3 shrink-0 ${isToday ? 'text-amber-300/90' : 'text-rose-300/80'}`} />
+                          <span className="truncate">
+                            {formatChallengeDate(iso, lang)}
+                            {isToday ? ` · ${t('Today', 'আজ')}` : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-4 text-center space-y-1">

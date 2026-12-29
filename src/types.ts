@@ -144,3 +144,10 @@ export interface BajarListItem {
   bought?: boolean;
 }
 
+export interface MoneyPlantDayRecord {
+  day: number; // 1..365
+  date: string; // YYYY-MM-DD
+  amount: number;
+  status?: string; // 'Paid'
+  txId?: string;
+}

@@ -9,7 +9,7 @@ import {
   Plus,
   RefreshCw
 } from 'lucide-react';
-import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem, BajarCatalogItem } from './types';
+import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem, BajarCatalogItem, MoneyPlantDayRecord } from './types';
 import {
   normalizeDate,
   normalizeTime,
@@ -141,6 +141,21 @@ const MoneyPlant365Tab = lazyWithRetry(() => loadMoneyPlant365Tab().then(m => ({
 const loadModals = () => import('./components/Modals');
 
 const preloadedTabs = new Set<AppTab>();
+const DEFAULT_MP_START_DATE = '2026-11-17';
+const MONEY_PLANT_DAY_RE = /365\s*money\s*plant\s*[-–:]\s*day\s*(\d{1,3})(?:\D|$)/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readSavedMpStartDate(tab: string): string {
+  try {
+    const raw = (localStorage.getItem(`app_money_plant_start_date_${tab}`) || '').trim();
+    if (!raw) return '';
+    if (ISO_DATE_RE.test(raw)) return raw;
+    const norm = normalizeDate(raw);
+    return ISO_DATE_RE.test(norm) ? norm : '';
+  } catch {
+    return '';
+  }
+}
 
 function preloadAppTab(tab: AppTab) {
   if (preloadedTabs.has(tab)) return;
@@ -1241,10 +1256,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         body: JSON.stringify(payload)
       });
       if (!proxyRes.ok) throw new Error('Task sync failed');
-      showToast(lang === 'en' ? 'Task saved & synced to Google Sheet!' : 'টাস্ক সেভ এবং গুগল শিটে যুক্ত হয়েছে!', 'success');
+      showToast(lang === 'en' ? 'Task saved & updated in Google Sheet!' : 'টাস্ক সেভ এবং গুগল শিটে যুক্ত হয়েছে!', 'success');
     } catch {
       addToOfflineQueue({ action: 'insertTask', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Task saved offline! Will sync when online.' : 'টাস্ক অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-সিঙ্ক হবে।', 'info');
+      showToast(lang === 'en' ? 'Task saved offline! Will refresh when online.' : 'টাস্ক অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-রিফ্রেশ হবে।', 'info');
     }
   };
 
@@ -1902,7 +1917,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       addToOfflineQueue({ action: 'savebudget', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Offline: Budget queued for Google Sheet sync' : 'অফলাইন: বাজেট সিঙ্ক কিউতে রাখা হয়েছে', 'info');
+      showToast(lang === 'en' ? 'Offline: Budget queued for Google Sheet refresh' : 'অফলাইন: বাজেট রিফ্রেশ কিউতে রাখা হয়েছে', 'info');
       return;
     }
 
@@ -1912,12 +1927,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!proxyRes.ok) throw new Error('Budget sync failed');
+      if (!proxyRes.ok) throw new Error('Budget refresh failed');
       showToast(lang === 'en' ? `Budget updated in Google Sheet for ${cleanLabel}` : `${cleanLabel} এর বাজেট গুগল শিটে আপডেট হয়েছে`, 'success');
     } catch (err) {
       console.error('Save budget error:', err);
       addToOfflineQueue({ action: 'savebudget', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Budget saved & queued for Sheet sync' : 'বাজেট সেভ হয়েছে ও শিট সিঙ্ক কিউতে আছে', 'info');
+      showToast(lang === 'en' ? 'Budget saved & queued for Sheet refresh' : 'বাজেট সেভ হয়েছে ও শিট রিফ্রেশ কিউতে আছে', 'info');
     }
   }, [currentTab, monthMappings, showToast, lang]);
 
@@ -2077,62 +2092,82 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   // ----------------------------------------------------
   // 365 MONEY PLANT PER-USER START DATE (Sheet BS:BT)
   // ----------------------------------------------------
-  const DEFAULT_MP_START_DATE = '2026-11-17';
-  const [moneyPlantStartDate, setMoneyPlantStartDate] = useState<string>(() => {
-    try {
-      const saved = normalizeDate(localStorage.getItem(`app_money_plant_start_date_${currentTab}`) || '');
-      if (saved) return saved;
-    } catch {}
-    return DEFAULT_MP_START_DATE;
-  });
+  const currentTabRef = useRef(currentTab);
+  currentTabRef.current = currentTab;
+  const lastSyncAtMsRef = useRef<number>(0);
+  const [moneyPlantStartDate, setMoneyPlantStartDate] = useState<string>(
+    () => readSavedMpStartDate(currentTab) || DEFAULT_MP_START_DATE
+  );
+  const [isMoneyPlantStartDateFixed, setIsMoneyPlantStartDateFixed] = useState<boolean>(
+    () => Boolean(readSavedMpStartDate(currentTab))
+  );
   const pendingMoneyPlantDateRef = useRef<Map<string, { date: string; updatedAt: number }>>(new Map());
+  const [moneyPlantData, setMoneyPlantData] = useState<MoneyPlantDayRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(`app_money_plant_data_${currentTab}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const pendingMoneyPlantDataRef = useRef<Map<string, number>>(new Map());
+
+  const saveMoneyPlantDataLocally = useCallback((next: MoneyPlantDayRecord[], tab: string = currentTab) => {
+    setMoneyPlantData(next);
+    try {
+      localStorage.setItem(`app_money_plant_data_${tab}`, JSON.stringify(next));
+    } catch {}
+  }, [currentTab]);
 
   const prevMoneyPlantTabRef = useRef(currentTab);
   useEffect(() => {
     if (prevMoneyPlantTabRef.current === currentTab) return;
     prevMoneyPlantTabRef.current = currentTab;
+    const saved = readSavedMpStartDate(currentTab);
+    setMoneyPlantStartDate(saved || DEFAULT_MP_START_DATE);
+    setIsMoneyPlantStartDateFixed(Boolean(saved));
     try {
-      const saved = normalizeDate(localStorage.getItem(`app_money_plant_start_date_${currentTab}`) || '');
-      setMoneyPlantStartDate(saved || DEFAULT_MP_START_DATE);
+      const savedData = localStorage.getItem(`app_money_plant_data_${currentTab}`);
+      const parsed = savedData ? JSON.parse(savedData) : [];
+      setMoneyPlantData(Array.isArray(parsed) ? parsed : []);
     } catch {
-      setMoneyPlantStartDate(DEFAULT_MP_START_DATE);
+      setMoneyPlantData([]);
     }
   }, [currentTab]);
 
   const handleSaveMoneyPlantStartDate = useCallback(async (newDate: string) => {
     if (isReadOnly) return;
-    const cleanDate = normalizeDate(newDate);
-    if (!cleanDate) return;
+    const trimmed = String(newDate || '').trim();
+    if (!trimmed) return;
+    const cleanDate = ISO_DATE_RE.test(trimmed) ? trimmed : normalizeDate(trimmed);
+    if (!ISO_DATE_RE.test(cleanDate)) return;
 
+    const targetTab = currentTab;
     setMoneyPlantStartDate(cleanDate);
-    pendingMoneyPlantDateRef.current.set(currentTab, { date: cleanDate, updatedAt: Date.now() });
+    setIsMoneyPlantStartDateFixed(true);
+    pendingMoneyPlantDateRef.current.set(targetTab, { date: cleanDate, updatedAt: Date.now() });
     try {
-      localStorage.setItem(`app_money_plant_start_date_${currentTab}`, cleanDate);
+      localStorage.setItem(`app_money_plant_start_date_${targetTab}`, cleanDate);
     } catch {}
 
     const payload = {
       action: 'savemoneyplantstartdate',
-      sheetTab: currentTab,
+      sheetTab: targetTab,
       startDate: cleanDate
     };
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      addToOfflineQueue({ action: 'savemoneyplantstartdate', sheetTab: currentTab, payload });
+      addToOfflineQueue({ action: 'savemoneyplantstartdate', sheetTab: targetTab, payload });
       showToast(
         lang === 'en'
-          ? `Start date set to ${cleanDate} (offline)`
-          : `শুরুর তারিখ ${cleanDate} সেট হয়েছে (অফলাইন)`,
+          ? `Start date fixed to ${cleanDate} (offline — queued)`
+          : `শুরুর তারিখ ${cleanDate} ফিক্স করা হয়েছে (অফলাইন — কিউতে রাখা হয়েছে)`,
         'info'
       );
       return;
     }
-
-    showToast(
-      lang === 'en'
-        ? `Start date saved: ${cleanDate}`
-        : `শুরুর তারিখ সেভ হয়েছে: ${cleanDate}`,
-      'income'
-    );
 
     try {
       const res = await fetchSheetApi('/api/sheet-proxy', {
@@ -2140,9 +2175,39 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error('Money plant start date sync failed');
+      const text = await res.text();
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(text);
+      } catch {}
+      if (!res.ok || !parsed || parsed.result !== 'success') {
+        throw new Error(parsed?.message || parsed?.error || 'Start date save failed');
+      }
+      const savedDate = typeof parsed.startDate === 'string' && ISO_DATE_RE.test(parsed.startDate.trim())
+        ? parsed.startDate.trim()
+        : cleanDate;
+      pendingMoneyPlantDateRef.current.set(targetTab, { date: savedDate, updatedAt: Date.now() });
+      try {
+        localStorage.setItem(`app_money_plant_start_date_${targetTab}`, savedDate);
+      } catch {}
+      if (currentTabRef.current === targetTab) {
+        setMoneyPlantStartDate(prev => (prev === savedDate ? prev : savedDate));
+        setIsMoneyPlantStartDateFixed(true);
+      }
+      showToast(
+        lang === 'en'
+          ? `Start date saved to Sheet: ${savedDate}`
+          : `শুরুর তারিখ শিটে সেভ হয়েছে: ${savedDate}`,
+        'income'
+      );
     } catch {
-      addToOfflineQueue({ action: 'savemoneyplantstartdate', sheetTab: currentTab, payload });
+      addToOfflineQueue({ action: 'savemoneyplantstartdate', sheetTab: targetTab, payload });
+      showToast(
+        lang === 'en'
+          ? `Start date kept locally (${cleanDate}); queued to save to Sheet`
+          : `শুরুর তারিখ ডিভাইসে রাখা হয়েছে (${cleanDate}); শিটে সেভ করার জন্য কিউতে আছে`,
+        'info'
+      );
     }
   }, [isReadOnly, currentTab, lang, showToast]);
 
@@ -2507,7 +2572,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     };
   }, []);
 
-  const handleManualSync = useCallback(async (tabToSync = currentTab, isSilent = false) => {
+  const handleManualSync = useCallback(async (tabToSync = currentTab, isSilent = false, forceFresh = false) => {
     const mySeq = ++syncSeqRef.current;
     if (!isSilent) {
       if (bgRefreshTimerRef.current !== null) {
@@ -2520,8 +2585,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       let data: any = null;
       let appsScriptErrorMsg: string | null = null;
       let proxyCacheStatus: string | null = null;
+      const freshSuffix = forceFresh ? '&fresh=1' : '';
       try {
-        const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
+        const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`);
         proxyCacheStatus = proxyRes.headers.get('X-Proxy-Cache');
         const text = await proxyRes.text();
         try {
@@ -2765,11 +2831,42 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           setMonthMappings([]);
         }
 
-        // Stop sync indicator immediately so UI feels snappy (<5s)
+        // Apply Money Plant Start Date immediately in Phase 1 so BS:BT stays authoritative on refresh
+        if (typeof data.moneyPlantStartDate === 'string' && data.moneyPlantStartDate.trim().length > 0) {
+          const rawRemoteMp = data.moneyPlantStartDate.trim();
+          const remoteMpDate = ISO_DATE_RE.test(rawRemoteMp) ? rawRemoteMp : normalizeDate(rawRemoteMp);
+          if (ISO_DATE_RE.test(remoteMpDate)) {
+            const hasQueuedMpSave = getOfflineQueue().some(
+              q => q.action === 'savemoneyplantstartdate' && q.sheetTab === tabToSync
+            );
+            const pendingLocalMp = pendingMoneyPlantDateRef.current.get(tabToSync);
+            const isPendingMatch = pendingLocalMp && pendingLocalMp.date === remoteMpDate;
+            const isPendingFresh = pendingLocalMp && !isPendingMatch && (Date.now() - pendingLocalMp.updatedAt < 60_000);
+            if (isPendingMatch) {
+              pendingMoneyPlantDateRef.current.delete(tabToSync);
+            }
+            if (!hasQueuedMpSave && !isPendingFresh) {
+              if (pendingLocalMp && !isPendingMatch) pendingMoneyPlantDateRef.current.delete(tabToSync);
+              const mpDateKey = `app_money_plant_start_date_${tabToSync}`;
+              try {
+                if (localStorage.getItem(mpDateKey) !== remoteMpDate) {
+                  localStorage.setItem(mpDateKey, remoteMpDate);
+                }
+              } catch {}
+              if (currentTabRef.current === tabToSync) {
+                setMoneyPlantStartDate(prev => (prev === remoteMpDate ? prev : remoteMpDate));
+                setIsMoneyPlantStartDateFixed(true);
+              }
+            }
+          }
+        }
+
+        // Stop refresh indicator immediately so UI feels snappy (<5s)
+        lastSyncAtMsRef.current = Date.now();
         setLastSyncDate(new Date());
         if (!isSilent) {
           setIsSyncing(false);
-          showToast(lang === 'en' ? 'Synced successfully!' : 'সফলভাবে সিঙ্ক হয়েছে!', 'success');
+          showToast(lang === 'en' ? 'Refreshed successfully!' : 'সফলভাবে রিফ্রেশ হয়েছে!', 'success');
         }
 
         // PHASE 2: Defer secondary calculations, category processing, budgets/plans, localStorage writes & user sync
@@ -2862,21 +2959,49 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setPocketAuditVersion(v => v + 1);
             }
 
-            if (typeof data.moneyPlantStartDate === 'string' && data.moneyPlantStartDate.trim()) {
-              const remoteMpDate = normalizeDate(data.moneyPlantStartDate);
-              if (remoteMpDate) {
-                const hasQueuedMpSave = getOfflineQueue().some(
-                  q => q.action === 'savemoneyplantstartdate' && q.sheetTab === tabToSync
+            const hasRemoteMpData = Array.isArray(data.moneyPlantData);
+            if (hasRemoteMpData) {
+              const offlineSnapshot = getOfflineQueue();
+              const nowMs = Date.now();
+              if (hasRemoteMpData) {
+                const hasQueuedMpData = offlineSnapshot.some(
+                  q =>
+                    (q.action === 'savemoneyplantday' ||
+                      q.action === 'deletemoneyplantday' ||
+                      q.action === 'savemoneyplantdata') &&
+                    q.sheetTab === tabToSync
                 );
-                const pendingLocalMp = pendingMoneyPlantDateRef.current.get(tabToSync);
-                const isPendingFresh = pendingLocalMp && (Date.now() - pendingLocalMp.updatedAt < 60_000);
-                if (!hasQueuedMpSave && !isPendingFresh) {
-                  if (pendingLocalMp) pendingMoneyPlantDateRef.current.delete(tabToSync);
+                const pendingDataAt = pendingMoneyPlantDataRef.current.get(tabToSync) || 0;
+                const isDataPendingFresh = pendingDataAt > 0 && (nowMs - pendingDataAt < 60_000);
+                if (!hasQueuedMpData && !isDataPendingFresh) {
+                  if (pendingDataAt > 0) pendingMoneyPlantDataRef.current.delete(tabToSync);
+                  const normalizedMpData: MoneyPlantDayRecord[] = [];
+                  for (let i = 0; i < data.moneyPlantData.length; i++) {
+                    const row = data.moneyPlantData[i];
+                    if (!row) continue;
+                    const dayNum = parseInt(String(row.day ?? row.Day ?? 0), 10);
+                    if (dayNum < 1 || dayNum > 365) continue;
+                    const rawDate = String(row.date ?? row.Date ?? '').trim();
+                    if (!rawDate) continue;
+                    const cleanD = ISO_DATE_RE.test(rawDate) ? rawDate : normalizeDate(rawDate);
+                    if (!ISO_DATE_RE.test(cleanD)) continue;
+                    const amt = Math.abs(Number(String(row.amount ?? row.Amount ?? dayNum).replace(/,/g, ''))) || dayNum;
+                    const status = String(row.status ?? row.Status ?? 'Paid').trim() || 'Paid';
+                    const txId = String(row.txId ?? row.TxID ?? '').trim();
+                    normalizedMpData.push({ day: dayNum, date: cleanD, amount: amt, status, txId });
+                  }
+                  const serialized = JSON.stringify(normalizedMpData);
+                  const mpDataKey = `app_money_plant_data_${tabToSync}`;
+                  let changed = true;
                   try {
-                    localStorage.setItem(`app_money_plant_start_date_${tabToSync}`, remoteMpDate);
+                    if (localStorage.getItem(mpDataKey) === serialized) {
+                      changed = false;
+                    } else {
+                      localStorage.setItem(mpDataKey, serialized);
+                    }
                   } catch {}
-                  if (tabToSync === currentTab) {
-                    setMoneyPlantStartDate(remoteMpDate);
+                  if (changed && currentTabRef.current === tabToSync) {
+                    setMoneyPlantData(normalizedMpData);
                   }
                 }
               }
@@ -3119,13 +3244,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       } else {
         setLastSyncDate(new Date());
         if (!isSilent) {
-          showToast(lang === 'en' ? 'Synced with local device cache' : 'ডিভাইস ডাটা দিয়ে সিঙ্ক সম্পন্ন', 'info');
+          showToast(lang === 'en' ? 'Refreshed with local device cache' : 'ডিভাইস ডাটা দিয়ে রিফ্রেশ সম্পন্ন', 'info');
         }
       }
     } catch (err) {
-      console.error('Sync Error:', err);
+      console.error('Refresh Error:', err);
       if (!isSilent) {
-        showToast(lang === 'en' ? 'Sync failed' : 'সিঙ্ক করা সম্ভব হয়নি', 'error');
+        showToast(lang === 'en' ? 'Refresh failed' : 'রিফ্রেশ করা সম্ভব হয়নি', 'error');
       }
     } finally {
       if (!isSilent) {
@@ -3139,12 +3264,21 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     handleManualSyncRef.current = handleManualSync;
   }, [handleManualSync]);
 
-  // Initial sync on mount or auth / tab switch only (never re-trigger on transaction count edits)
+  // Initial refresh on mount or auth / tab switch (bypass cache so Sheet BS:BT stays fresh)
   useEffect(() => {
     if (isAuthenticated) {
-      handleManualSyncRef.current(currentTab);
+      handleManualSyncRef.current(currentTab, false, true);
     }
   }, [isAuthenticated, currentTab]);
+
+  // Auto-refresh silently when opening Money Plant tab so BS:BT Start Date stays in sync with Sheet
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== 'money_plant_365') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (Date.now() - lastSyncAtMsRef.current > 15_000) {
+      handleManualSyncRef.current(currentTab, true, true);
+    }
+  }, [isAuthenticated, activeTab, currentTab]);
 
   // Universal Pull-Down-To-Sync & Horizontal Swipe Between Footer Tabs
   const [pullDistance, setPullDistance] = useState<number>(0);
@@ -3354,33 +3488,39 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     setPullDistance(0);
 
     if (shouldSync) {
-      handleManualSync(currentTab);
+      handleManualSync(currentTab, false, true);
     }
   }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing]);
 
-  // Offline queue listener & auto-sync when back online
+  // Offline queue listener & auto-refresh when back online or returning to app
   useEffect(() => {
-    const triggerQueueSync = async () => {
-      if (getOfflineQueue().length === 0) return;
+    const triggerQueueSync = async (allowFreshRefresh = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
-      const count = await processOfflineQueue((syncedCount) => {
-        showToast(
-          lang === 'en'
-            ? `${syncedCount} offline item(s) auto-synced!`
-            : `${syncedCount}টি অফলাইন ডাটা অটো-সিঙ্ক হয়েছে!`,
-          'success'
-        );
-      });
-      if (count > 0 && isAuthenticated) {
-        handleManualSyncRef.current(currentTab);
+      if (getOfflineQueue().length > 0) {
+        const count = await processOfflineQueue((syncedCount) => {
+          showToast(
+            lang === 'en'
+              ? `${syncedCount} offline item(s) auto-refreshed!`
+              : `${syncedCount}টি অফলাইন ডাটা অটো-রিফ্রেশ হয়েছে!`,
+            'success'
+          );
+        });
+        if (count > 0 && isAuthenticated) {
+          handleManualSyncRef.current(currentTab, true, true);
+          return;
+        }
+      }
+
+      if (allowFreshRefresh && isAuthenticated && Date.now() - lastSyncAtMsRef.current > 20_000) {
+        handleManualSyncRef.current(currentTab, true, true);
       }
     };
 
-    const handleOnline = () => triggerQueueSync();
-    const handleFocus = () => triggerQueueSync();
+    const handleOnline = () => triggerQueueSync(true);
+    const handleFocus = () => triggerQueueSync(true);
     const handleVisChange = () => {
-      if (document.visibilityState === 'visible') triggerQueueSync();
+      if (document.visibilityState === 'visible') triggerQueueSync(true);
     };
 
     window.addEventListener('online', handleOnline);
@@ -3456,7 +3596,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (!navigator.onLine) {
       pendingInsertMapRef.current.delete(newTx.id);
       addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Saved offline! Will sync when online.' : 'অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-সিঙ্ক হবে।', 'info');
+      showToast(lang === 'en' ? 'Saved offline! Will refresh when online.' : 'অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-রিফ্রেশ হবে।', 'info');
       return;
     }
 
@@ -3507,24 +3647,45 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       } catch {}
     }
 
+    const cleanPayDate = normalizeDate(dateStr) || normalizeDate(new Date());
     const newTx: Transaction = {
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       datetime: formatCleanDateTime(new Date().toString(), 'en'),
       type: 'Expense',
       category: savingsCat,
-      date: normalizeDate(dateStr) || normalizeDate(new Date()),
+      date: cleanPayDate,
       value: amount,
       note: `365 Money Plant - Day ${day}`
     };
 
     pendingInsertMapRef.current.set(newTx.id, newTx);
     saveTransactionsLocally([newTx, ...transactions]);
+
+    // Mirror immediately to dedicated Money Plant Data state (synced to Sheet BV:BZ)
+    pendingMoneyPlantDataRef.current.set(currentTab, Date.now());
+    const nextMpData: MoneyPlantDayRecord[] = [
+      ...moneyPlantData.filter(r => r.day !== day && r.txId !== newTx.id),
+      { day, date: cleanPayDate, amount: Math.abs(amount) || day, status: 'Paid', txId: newTx.id }
+    ].sort((a, b) => a.day - b.day);
+    saveMoneyPlantDataLocally(nextMpData, currentTab);
+
     playSound('success');
 
     const payload = { action: 'insert', sheetTab: currentTab, ...newTx };
+    const mpPayload = {
+      action: 'savemoneyplantday',
+      sheetTab: currentTab,
+      day,
+      date: cleanPayDate,
+      amount: Math.abs(amount) || day,
+      status: 'Paid',
+      txId: newTx.id
+    };
+
     if (!navigator.onLine) {
       pendingInsertMapRef.current.delete(newTx.id);
       addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
+      addToOfflineQueue({ action: 'savemoneyplantday', sheetTab: currentTab, payload: mpPayload });
       showToast(
         lang === 'en'
           ? `Day ${day} (৳${amount}) saved offline to ${savingsCat}!`
@@ -3554,8 +3715,19 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       })
       .finally(() => {
         pendingInsertMapRef.current.delete(newTx.id);
+        fetchSheetApi('/api/sheet-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mpPayload)
+        })
+          .then(res => {
+            if (!res.ok) throw new Error('Money plant day sync failed');
+          })
+          .catch(() => {
+            addToOfflineQueue({ action: 'savemoneyplantday', sheetTab: currentTab, payload: mpPayload });
+          });
       });
-  }, [isReadOnly, expenseCategories, currentTab, transactions, saveTransactionsLocally, lang, showToast]);
+  }, [isReadOnly, expenseCategories, currentTab, transactions, moneyPlantData, saveTransactionsLocally, saveMoneyPlantDataLocally, lang, showToast]);
 
   const handleUndoMoneyPlantDay = useCallback((day: number, txId?: string) => {
     if (isReadOnly) return;
@@ -3563,8 +3735,38 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const targetTx = transactions.find(t =>
       (txId && t.id === txId) || (t.note && notePattern.test(t.note))
     );
+    const effectiveTxId = targetTx?.id || txId || '';
+
+    // Always remove from dedicated Money Plant Data state (Sheet BV:BZ)
+    pendingMoneyPlantDataRef.current.set(currentTab, Date.now());
+    const nextMpData = moneyPlantData.filter(r => r.day !== day && (!effectiveTxId || r.txId !== effectiveTxId));
+    saveMoneyPlantDataLocally(nextMpData, currentTab);
+
+    const mpDeletePayload = {
+      action: 'deletemoneyplantday',
+      sheetTab: currentTab,
+      day,
+      txId: effectiveTxId
+    };
+
     if (!targetTx) {
-      showToast(lang === 'en' ? `Day ${day} marked as pending` : `দিন ${day} বাকি হিসেবে চিহ্নিত হয়েছে`, 'info');
+      playSound('delete');
+      if (!navigator.onLine) {
+        addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
+      } else {
+        fetchSheetApi('/api/sheet-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mpDeletePayload)
+        })
+          .then(res => {
+            if (!res.ok) throw new Error('Money plant day delete failed');
+          })
+          .catch(() => {
+            addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
+          });
+      }
+      showToast(lang === 'en' ? `Day ${day} reverted to pending` : `দিন ${day} আবার বাকি করা হয়েছে`, 'info');
       return;
     }
     markTxPendingDelete(currentTab, targetTx.id);
@@ -3573,6 +3775,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const payload = { action: 'delete', sheetTab: currentTab, id: targetTx.id };
     if (!navigator.onLine) {
       addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
+      addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
     } else {
       fetchSheetApi('/api/sheet-proxy', {
         method: 'POST',
@@ -3584,10 +3787,23 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         })
         .catch(() => {
           addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
+        })
+        .finally(() => {
+          fetchSheetApi('/api/sheet-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(mpDeletePayload)
+          })
+            .then(res => {
+              if (!res.ok) throw new Error('Money plant day delete failed');
+            })
+            .catch(() => {
+              addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
+            });
         });
     }
     showToast(lang === 'en' ? `Day ${day} reverted to pending` : `দিন ${day} আবার বাকি করা হয়েছে`, 'info');
-  }, [isReadOnly, transactions, saveTransactionsLocally, currentTab, lang, showToast, markTxPendingDelete]);
+  }, [isReadOnly, transactions, moneyPlantData, saveTransactionsLocally, saveMoneyPlantDataLocally, currentTab, lang, showToast, markTxPendingDelete]);
 
   const handleSavingsLoanAction = useCallback((
     mode: 'take' | 'repay',
@@ -3797,6 +4013,25 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const updatedList = transactions.map(t => (t.id === updatedTx.id ? updatedTx : t));
     saveTransactionsLocally(updatedList);
 
+    // Keep Money Plant Data (BV:BZ) state mirrored when a Money Plant transaction is edited
+    const mpMatch = updatedTx.note && updatedTx.note.indexOf('365') !== -1 ? updatedTx.note.match(MONEY_PLANT_DAY_RE) : null;
+    const mpDayNum = mpMatch ? parseInt(mpMatch[1], 10) : 0;
+    const hadMpRow = moneyPlantData.some(r => r.txId === updatedTx.id);
+    if (mpDayNum >= 1 && mpDayNum <= 365) {
+      const cleanD = updatedTx.date ? (ISO_DATE_RE.test(updatedTx.date) ? updatedTx.date : normalizeDate(updatedTx.date)) : '';
+      if (ISO_DATE_RE.test(cleanD)) {
+        pendingMoneyPlantDataRef.current.set(currentTab, Date.now());
+        const nextMp = [
+          ...moneyPlantData.filter(r => r.txId !== updatedTx.id && r.day !== mpDayNum),
+          { day: mpDayNum, date: cleanD, amount: Math.abs(Number(updatedTx.value) || mpDayNum), status: 'Paid', txId: updatedTx.id }
+        ].sort((a, b) => a.day - b.day);
+        saveMoneyPlantDataLocally(nextMp, currentTab);
+      }
+    } else if (hadMpRow) {
+      pendingMoneyPlantDataRef.current.set(currentTab, Date.now());
+      saveMoneyPlantDataLocally(moneyPlantData.filter(r => r.txId !== updatedTx.id), currentTab);
+    }
+
     const payload = { action: 'update', sheetTab: currentTab, ...updatedTx };
 
     if (!navigator.onLine) {
@@ -3823,6 +4058,17 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (isReadOnly || txToDelete.isAutoArrear) return;
     markTxPendingDelete(currentTab, txToDelete.id);
     saveTransactionsLocally(transactions.filter(t => t.id !== txToDelete.id));
+
+    const delMpMatch = txToDelete.note && txToDelete.note.indexOf('365') !== -1 ? txToDelete.note.match(MONEY_PLANT_DAY_RE) : null;
+    const delMpDay = delMpMatch ? parseInt(delMpMatch[1], 10) : 0;
+    if (delMpDay >= 1 || moneyPlantData.some(r => r.txId === txToDelete.id)) {
+      pendingMoneyPlantDataRef.current.set(currentTab, Date.now());
+      saveMoneyPlantDataLocally(
+        moneyPlantData.filter(r => r.txId !== txToDelete.id && !(delMpDay >= 1 && r.day === delMpDay && !r.txId)),
+        currentTab
+      );
+    }
+
     playSound('delete');
     setIsDeleting(false);
     setDeletingTx(null);
@@ -4526,8 +4772,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       items.push({
         id: `offline_queue_${pendingOfflineCount}`,
         kind: 'offline_sync',
-        title: lang === 'en' ? `${pendingOfflineCount} Offline Change(s) Pending` : `${pendingOfflineCount}টি অফলাইন সিঙ্ক বাকি`,
-        message: lang === 'en' ? 'Tap to sync pending data to Google Sheet' : 'গুগল শিটে পাঠাতে ট্যাপ করুন',
+        title: lang === 'en' ? `${pendingOfflineCount} Offline Change(s) Pending` : `${pendingOfflineCount}টি অফলাইন রিফ্রেশ বাকি`,
+        message: lang === 'en' ? 'Tap to refresh pending data to Google Sheet' : 'গুগল শিটে পাঠাতে ট্যাপ করুন',
         badgeText: String(pendingOfflineCount),
         actionType: 'sync'
       });
@@ -4652,7 +4898,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
   const handleManualSyncUsers = useCallback(() => {
     setUserSyncStatus(prev => ({ ...prev, loading: true, error: null }));
-    fetchSheetApi(`/api/sheet-proxy?action=getusers&fast=1`, undefined, 8000)
+    fetchSheetApi(`/api/sheet-proxy?action=getusers&fast=1&fresh=1`, undefined, 8000)
       .then(async res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -4678,23 +4924,23 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             refreshMissingUserRecordCounts(mapped, currentTab, transactions.length, true);
           }
           setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
-          showToast(t('User list synced from Sheet AL:AQ!', 'শিট AL:AQ থেকে ইউজার সিঙ্ক সম্পন্ন!'), 'success');
+          showToast(t('User list refreshed from Sheet AL:AQ!', 'শিট AL:AQ থেকে ইউজার রিফ্রেশ সম্পন্ন!'), 'success');
         } else if (data && data.needsDeployUpdate) {
           setUserSyncStatus({
             loading: false,
             error: 'Apps Script deployment needs update (Deploy > Manage deployments > Edit > New version)',
             lastSuccess: null
           });
-          showToast(t('Deploy new version in Apps Script to sync users', 'ইউজার পেতে Apps Script এ New version দিয়ে Deploy করুন'), 'info');
+          showToast(t('Deploy new version in Apps Script to refresh users', 'ইউজার পেতে Apps Script এ New version দিয়ে Deploy করুন'), 'info');
         } else {
           setUserSyncStatus({ loading: false, error: null, lastSuccess: new Date().toLocaleTimeString() });
           showToast(t('No additional users found in AL:AQ', 'AL:AQ তে অতিরিক্ত ইউজার পাওয়া যায়নি'), 'info');
         }
       })
       .catch(err => {
-        console.warn('Manual sync error:', err);
+        console.warn('Manual refresh error:', err);
         setUserSyncStatus(prev => ({ ...prev, loading: false, error: err.message }));
-        showToast(t('Sync failed', 'সিঙ্ক ব্যর্থ হয়েছে'), 'error');
+        showToast(t('Refresh failed', 'রিফ্রেশ ব্যর্থ হয়েছে'), 'error');
       });
   }, [currentTab, getDeletedUsernamesSet, mapUserFromSheet, refreshMissingUserRecordCounts, showToast, t, transactions.length]);
 
@@ -4885,10 +5131,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 />
                 <span>
                   {isSyncing
-                    ? t('Syncing...', 'সিঙ্ক হচ্ছে...')
+                    ? t('Refreshing...', 'রিফ্রেশ হচ্ছে...')
                     : pullDistance >= 46
-                    ? t('Release to sync', 'ছেড়ে দিন সিঙ্ক হবে')
-                    : t('Pull down to sync', 'সিঙ্ক করতে নিচে টানুন')}
+                    ? t('Release to refresh', 'ছেড়ে দিন রিফ্রেশ হবে')
+                    : t('Pull down to refresh', 'রিফ্রেশ করতে নিচে টানুন')}
                 </span>
               </div>
             </div>
@@ -5108,12 +5354,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               {activeTab === 'money_plant_365' && (
                 <MoneyPlant365Tab
                   transactions={effectiveTransactions}
+                  moneyPlantData={moneyPlantData}
                   currentTab={currentTab}
                   expenseCategories={expenseCategories}
                   onPayDay={handlePayMoneyPlantDay}
                   onUndoPaidDay={handleUndoMoneyPlantDay}
                   onSavingsLoan={isReadOnly ? undefined : handleSavingsLoanAction}
                   startDate={moneyPlantStartDate}
+                  isStartDateFixed={isMoneyPlantStartDateFixed}
                   onStartDateChange={isReadOnly ? undefined : handleSaveMoneyPlantStartDate}
                   isReadOnly={isReadOnly}
                   lang={lang}
@@ -5180,10 +5428,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                         onMouseEnter={() => preloadAppTab(item.id)}
                         onFocus={() => preloadAppTab(item.id)}
                         onClick={() => handleSelectFooterTab(item.id)}
-                        className={`relative -top-[17px] sm:-top-[19px] w-[44px] h-[44px] sm:w-[48px] sm:h-[48px] rounded-full bg-gradient-to-br from-[#4FA8FF] via-[#4D79FF] to-[#5F4DFF] text-white flex items-center justify-center cursor-pointer transition-transform duration-150 ${
+                        className={`relative -top-[17px] sm:-top-[19px] w-[44px] h-[44px] sm:w-[48px] sm:h-[48px] rounded-full bg-gradient-to-br from-[#4FA8FF] via-[#4D79FF] to-[#5F4DFF] text-white flex items-center justify-center cursor-pointer transition-all duration-150 ${
                           isActive
-                            ? 'ring-2 ring-white/45 shadow-[0_6px_18px_rgba(79,130,255,0.52)]'
-                            : 'ring-1 ring-white/25 shadow-[0_4px_16px_rgba(79,130,255,0.42)] hover:brightness-110'
+                            ? 'ring-[3px] ring-sky-200/85 scale-[1.06] shadow-[0_0_24px_rgba(56,189,248,0.65),0_6px_20px_rgba(79,130,255,0.6)] brightness-110'
+                            : 'ring-1 ring-white/25 shadow-[0_4px_16px_rgba(79,130,255,0.4)] hover:brightness-110'
                         }`}
                       >
                         <Plus className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.4] shrink-0" />
@@ -5203,18 +5451,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     onMouseEnter={() => preloadAppTab(item.id)}
                     onFocus={() => preloadAppTab(item.id)}
                     onClick={() => handleSelectFooterTab(item.id)}
-                    className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-2 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-colors duration-150 ${
+                    className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-2 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-150 border ${
                       isActive
-                        ? 'bg-white/[0.065]'
-                        : 'bg-transparent hover:bg-white/[0.035]'
+                        ? 'bg-gradient-to-b from-sky-400/32 via-blue-500/26 to-indigo-600/22 border-sky-300/55 shadow-[0_0_20px_rgba(56,189,248,0.34),inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        : 'bg-transparent border-transparent hover:bg-white/[0.04]'
                     }`}
                   >
                     {isActive && (
-                      <span className="absolute top-0 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-sky-300/80" />
+                      <span className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-full bg-gradient-to-r from-cyan-300 via-sky-200 to-blue-400 shadow-[0_0_12px_rgba(125,211,252,0.95)]" />
                     )}
                     <div
-                      className={`relative flex items-center justify-center transition-opacity duration-150 ${
-                        isActive ? 'opacity-100 -translate-y-[0.5px]' : 'opacity-65 hover:opacity-90'
+                      className={`relative flex items-center justify-center transition-all duration-150 ${
+                        isActive
+                          ? 'opacity-100 scale-110 -translate-y-[1px] drop-shadow-[0_2px_10px_rgba(56,189,248,0.65)]'
+                          : 'opacity-50 scale-95 hover:opacity-85'
                       }`}
                     >
                       {item.renderIcon(isActive)}
@@ -5224,7 +5474,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     </div>
 
                     <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors duration-150 ${
-                      isActive ? 'text-white font-semibold' : 'text-[#8B9BB5] font-medium'
+                      isActive
+                        ? 'text-sky-50 font-bold drop-shadow-[0_1px_4px_rgba(56,189,248,0.45)]'
+                        : 'text-[#7A8AA6] font-medium'
                     }`}>
                       {item.label}
                     </span>
