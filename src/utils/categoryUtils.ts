@@ -1204,9 +1204,12 @@ if (typeof window !== 'undefined') {
     }
     if (!e.key || e.key === CATEGORY_COLORS_STORAGE_KEY) {
       savedColorsCache = null;
+      resolvedColorIdCache.clear();
     }
   });
 }
+
+const resolvedColorIdCache = new Map<string, CategoryColorId>();
 
 const cleanCategoryCache = new Map<string, string>();
 const MAX_CLEAN_CATEGORY_CACHE = 1000;
@@ -1275,12 +1278,21 @@ export function getSavedCategoryColors(): Record<string, CategoryColorId> {
 
 export function getSavedCategoryColorId(catName: string): CategoryColorId {
   if (!catName) return 'auto';
+  const cacheKey = String(catName);
+  const cached = resolvedColorIdCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const clean = cleanCategoryName(catName, 'en').toLowerCase().trim();
   const saved = getSavedCategoryColors();
-  if (saved[clean]) return saved[clean];
-  const rawLower = String(catName).toLowerCase().trim();
-  if (saved[rawLower]) return saved[rawLower];
-  return 'auto';
+  const result: CategoryColorId = saved[clean]
+    ? saved[clean]
+    : (saved[cacheKey.toLowerCase().trim()] || 'auto');
+
+  if (resolvedColorIdCache.size > 500) {
+    resolvedColorIdCache.clear();
+  }
+  resolvedColorIdCache.set(cacheKey, result);
+  return result;
 }
 
 export function saveCategoryColor(catName: string, colorId: CategoryColorId): void {
@@ -1294,6 +1306,7 @@ export function saveCategoryColor(catName: string, colorId: CategoryColorId): vo
       map[clean] = colorId;
     }
     savedColorsCache = map;
+    resolvedColorIdCache.clear();
     localStorage.setItem(CATEGORY_COLORS_STORAGE_KEY, JSON.stringify(map));
   } catch {}
 }

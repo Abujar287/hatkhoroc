@@ -173,6 +173,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
   const { filteredTotals, dateGroups } = useMemo(() => {
     let inc = 0;
     let exp = 0;
+    let nonArrearCount = 0;
     const map: Record<string, { txs: Transaction[]; totalIncome: number; totalExpense: number }> = {};
 
     for (let i = 0; i < filteredTransactions.length; i++) {
@@ -186,6 +187,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       map[d].txs.push(tx);
 
       if (!(isLifetime && tx.isAutoArrear)) {
+        nonArrearCount++;
         if (tx.type === 'Expense') {
           exp += val;
         } else {
@@ -211,9 +213,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
       };
     });
 
-    const totalCount = isLifetime
-      ? filteredTransactions.filter(tx => !tx.isAutoArrear).length
-      : filteredTransactions.length;
+    const totalCount = isLifetime ? nonArrearCount : filteredTransactions.length;
 
     return {
       filteredTotals: { inc, exp, net: inc - exp, count: totalCount },

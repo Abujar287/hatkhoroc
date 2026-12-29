@@ -29,7 +29,7 @@ import {
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
-import { isSavingsCategoryName } from './MoneyPlant365Tab';
+import { getSavingsDelta } from './MoneyPlant365Tab';
 
 const CategoryDetailsModal = React.lazy(() =>
   import('./CategoryDetailsModal').then(m => ({ default: m.CategoryDetailsModal }))
@@ -345,8 +345,9 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         dailyMap[cleanDate].inc += val;
       }
 
-      if (isSavingsCategoryName(tx.category)) {
-        savingsPeriod += Math.abs(val);
+      const savDelta = getSavingsDelta(tx, Math.abs(val));
+      if (savDelta !== 0) {
+        savingsPeriod += savDelta;
       }
     }
 
@@ -354,10 +355,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     for (let i = 0; i < transactions.length; i++) {
       const tx = transactions[i];
       if (tx.isAutoArrear) continue;
-      if (isSavingsCategoryName(tx.category)) {
-        const v = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
-        savingsLifetime += Math.abs(v || 0);
-      }
+      const sign = getSavingsDelta(tx, 1);
+      if (sign === 0) continue;
+      const v = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
+      savingsLifetime += sign * Math.abs(v || 0);
     }
 
     const net = inc - exp;

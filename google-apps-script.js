@@ -281,6 +281,18 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // ৫.১৩.১ ৩৬৫ মানি প্ল্যান্ট স্টার্ট ডেট সেভ (SAVE MONEY PLANT START DATE - BS:BT কলামে সেভ)
+    if (action === 'savemoneyplantstartdate' || action === 'moneyplantstartdate') {
+      var mpStartDate = formatDateVal(data.startDate) || String(data.startDate || '').trim();
+      saveMoneyPlantStartDateToRange(sheet, mpStartDate);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        startDate: mpStartDate,
+        message: '365 Money Plant স্টার্ট ডেট BS:BT কলামে সেভ হয়েছে'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
     // ৫.১৪ কাস্টম বাজার আইটেম সেভ (SAVE BAJAR ITEMS - BO:BQ কলামে সেভ)
     if (action === 'savebajaritems' || action === 'savebajarcatalog' || action === 'addbajaritem') {
       var catalogItems = [];
@@ -458,6 +470,7 @@ function doGet(e) {
   var pocketAuditData = readPocketAuditFromRange(sheet);
   var bajarListData = readBajarListFromRange(sheet);
   var bajarCatalogData = readBajarCatalogFromRange(sheet);
+  var moneyPlantStartDate = readMoneyPlantStartDateFromRange(sheet);
 
   return ContentService.createTextOutput(JSON.stringify({
     result: 'success',
@@ -473,6 +486,7 @@ function doGet(e) {
     pocketAudit: pocketAuditData,
     bajarList: bajarListData,
     bajarCatalog: bajarCatalogData,
+    moneyPlantStartDate: moneyPlantStartDate,
     count: txData.length
   })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -551,6 +565,7 @@ function createUnifiedTemplate(sheet) {
   ensurePocketAuditHeaders(sheet);
   ensureBajarListHeaders(sheet);
   ensureBajarCatalogHeaders(sheet);
+  ensureMoneyPlantHeaders(sheet);
   
   try {
     sheet.getRange(1, 1, Math.max(sheet.getMaxRows(), 50), 1).setNumberFormat('@');
@@ -628,6 +643,7 @@ function ensureUnifiedTemplateHeaders(sheet) {
   ensurePocketAuditHeaders(sheet);
   ensureBajarListHeaders(sheet);
   ensureBajarCatalogHeaders(sheet);
+  ensureMoneyPlantHeaders(sheet);
 }
 
 function getNextEmptyRowInRange(sheet, startCol, numCols) {
@@ -2235,6 +2251,73 @@ function readBajarCatalogFromRange(sheet) {
     });
   }
   return list;
+}
+
+// ----------------------------------------------------
+// ১১. 365 MONEY PLANT SETTINGS ফাংশনস (BS:BT কলাম, Cols 71-72)
+//     Key | Value
+// ----------------------------------------------------
+
+function ensureMoneyPlantHeaders(sheet) {
+  if (sheet.getMaxColumns() < 72) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 72 - sheet.getMaxColumns());
+  }
+  var r1 = String(sheet.getRange(1, 71).getValue() || '').trim();
+  var r2 = String(sheet.getRange(2, 71).getValue() || '').trim();
+  if (r1.toLowerCase() !== '365 money plant' || r2.toLowerCase() !== 'key') {
+    try { sheet.getRange(1, 71, 1, 2).breakApart(); } catch (e) {}
+    sheet.getRange(1, 71, 1, 2).merge().setValue('365 Money Plant').setFontWeight('bold').setHorizontalAlignment('center');
+    sheet.getRange(2, 71, 1, 2).setValues([['Key', 'Value']])
+      .setFontWeight('bold').setHorizontalAlignment('center');
+    try {
+      sheet.getRange(1, 71, 2, 2).setBorder(true, true, true, true, true, true);
+      sheet.getRange(3, 72, Math.max(sheet.getMaxRows() - 2, 10), 1).setNumberFormat('@');
+    } catch (e) {}
+  }
+}
+
+function saveMoneyPlantStartDateToRange(sheet, startDate) {
+  ensureMoneyPlantHeaders(sheet);
+  var cleanDate = formatDateVal(startDate) || String(startDate || '').trim();
+  if (!cleanDate) return;
+
+  var lastRow = sheet.getLastRow();
+  var foundRow = -1;
+  if (lastRow >= 3 && sheet.getMaxColumns() >= 72) {
+    var vals = sheet.getRange(3, 71, lastRow - 2, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var k = String(vals[i][0] || '').trim().toLowerCase();
+      if (k === 'startdate' || k === 'start_date' || k === 'start date') {
+        foundRow = i + 3;
+        break;
+      }
+    }
+  }
+
+  var targetRow = foundRow > 0 ? foundRow : 3;
+  var cellRange = sheet.getRange(targetRow, 71, 1, 2);
+  try {
+    sheet.getRange(targetRow, 72).setNumberFormat('@');
+  } catch (e) {}
+  cellRange.setValues([['startDate', cleanDate]]);
+  try {
+    cellRange.setBorder(true, true, true, true, true, true);
+  } catch (e) {}
+}
+
+function readMoneyPlantStartDateFromRange(sheet) {
+  if (sheet.getMaxColumns() < 72) return '';
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 3) return '';
+
+  var vals = sheet.getRange(3, 71, lastRow - 2, 2).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var k = String(vals[i][0] || '').trim().toLowerCase();
+    if (k === 'startdate' || k === 'start_date' || k === 'start date') {
+      return formatDateVal(vals[i][1]) || String(vals[i][1] || '').trim();
+    }
+  }
+  return '';
 }
 
 // ম্যানুয়াল টেস্ট বা শিট প্রাথমিক সেটআপের জন্য (Apps Script Editor থেকে সরাসরি রান করার জন্য)

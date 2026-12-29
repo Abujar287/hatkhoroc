@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { Sprout, CheckCircle2, PiggyBank, Calendar, X, Undo2 } from 'lucide-react';
+import { Sprout, CheckCircle2, PiggyBank, Calendar, X, Undo2, ChevronLeft } from 'lucide-react';
 import { Transaction } from '../types';
 import { formatNumberLocale, getTodayIsoDate, normalizeDate } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
@@ -34,6 +34,14 @@ function calculateExpectedDays(startIso: string, todayIso: string): number {
   return Math.min(TOTAL_DAYS, Math.max(0, diffDays));
 }
 
+function getIsoFromUtcMs(ms: number): string {
+  const dt = new Date(ms);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function formatChallengeDate(iso: string, lang: 'en' | 'bn'): string {
   const normalized = normalizeDate(iso);
   const parts = normalized.split('-');
@@ -55,16 +63,54 @@ interface PaidRecord {
   count: number;
 }
 
+const savingsCatCache = new Map<string, boolean>();
+
 export function isSavingsCategoryName(cat?: string): boolean {
   if (!cat) return false;
+  const cached = savingsCatCache.get(cat);
+  if (cached !== undefined) return cached;
   const lower = cleanCategoryName(cat, 'en').toLowerCase().trim();
-  return (
+  const res =
     lower.includes('saving') ||
     lower.includes('সঞ্চয়') ||
     lower.includes('সঞ্চয়') ||
     lower === 'dps' ||
-    lower.includes('money plant')
-  );
+    lower.includes('money plant');
+  if (savingsCatCache.size > 500) {
+    savingsCatCache.clear();
+  }
+  savingsCatCache.set(cat, res);
+  return res;
+}
+
+const SAVINGS_LOAN_REPAY_REGEX = /savings\s*loan\s*repay/i;
+const SAVINGS_LOAN_REGEX = /savings\s*loan/i;
+
+export function isSavingsLoanRepayNote(note?: string): boolean {
+  if (!note || note.length < 16) return false;
+  return SAVINGS_LOAN_REPAY_REGEX.test(note);
+}
+
+export function isSavingsLoanNote(note?: string): boolean {
+  if (!note || note.length < 11) return false;
+  return SAVINGS_LOAN_REGEX.test(note) && (note.length < 16 || !SAVINGS_LOAN_REPAY_REGEX.test(note));
+}
+
+export function getSavingsDelta(
+  tx: { type?: string; category?: string; note?: string },
+  absVal: number
+): number {
+  const isSavCat = isSavingsCategoryName(tx.category);
+  if (isSavCat) {
+    return tx.type === 'Income' ? -absVal : absVal;
+  }
+  if (isSavingsLoanRepayNote(tx.note) && tx.type === 'Expense') {
+    return absVal;
+  }
+  if (isSavingsLoanNote(tx.note) && tx.type === 'Income') {
+    return -absVal;
+  }
+  return 0;
 }
 
 export function resolveSavingsCategoryName(expenseCategories: string[]): string {
@@ -113,7 +159,9 @@ interface MoneyPlant365TabProps {
   expenseCategories: string[];
   onPayDay: (day: number, amount: number, date: string) => void;
   onUndoPaidDay?: (day: number, txId?: string) => void;
+  onSavingsLoan?: (mode: 'take' | 'repay', amount: number, dateStr: string, noteText?: string) => void;
   startDate?: string;
+  onStartDateChange?: (newDate: string) => void;
   isReadOnly?: boolean;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
@@ -125,7 +173,9 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
   expenseCategories,
   onPayDay,
   onUndoPaidDay,
+  onSavingsLoan,
   startDate = DEFAULT_CHALLENGE_START_DATE,
+  onStartDateChange,
   isReadOnly = false,
   lang,
   t
@@ -140,6 +190,14 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [payDate, setPayDate] = useState<string>(() => getTodayIsoDate());
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'paid'>('all');
+  const [showDueDatesModal, setShowDueDatesModal] = useState<boolean>(false);
+  const [activeDueDate, setActiveDueDate] = useState<string | null>(null);
+  const [showLoanModal, setShowLoanModal] = useState<boolean>(false);
+  const [loanMode, setLoanMode] = useState<'take' | 'repay'>('take');
+  const [loanAmount, setLoanAmount] = useState<string>('');
+  const [loanDate, setLoanDate] = useState<string>(() => getTodayIsoDate());
+  const [loanNote, setLoanNote] = useState<string>('');
+  const [loanError, setLoanError] = useState<string>('');
   const [todayIso, setTodayIso] = useState<string>(() => getTodayIsoDate());
 
   useEffect(() => {
@@ -157,10 +215,14 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
 
   // Single-pass derivation from Entry Details (transactions) as single source of truth.
   // Keeps a day paid as long as at least one active matching entry exists for that day.
-  const { paidMap, totalSavingsCategoryAmount, stats } = useMemo(() => {
+  // Savings Loan (Income) subtracts from Total Savings; Repayment (Expense) adds back,
+  // without ever touching any 365 Money Plant day entry.
+  const { paidMap, paidDateSet, totalSavingsCategoryAmount, loanTaken, loanRepaid, outstandingLoan, stats } = useMemo(() => {
     const byDay: (PaidRecord | undefined)[] = new Array(TOTAL_DAYS + 1);
-    const catCache = new Map<string, boolean>();
+    const dateSet = new Set<string>();
     let savingsSum = 0;
+    let totalLoanTaken = 0;
+    let totalLoanRepaid = 0;
     let paidCount = 0;
     let paidAmount = 0;
 
@@ -171,25 +233,33 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
       const val = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
       const absVal = Math.abs(val || 0);
 
-      const cat = tx.category;
-      if (cat) {
-        let isSav = catCache.get(cat);
-        if (isSav === undefined) {
-          isSav = isSavingsCategoryName(cat);
-          catCache.set(cat, isSav);
-        }
-        if (isSav) {
-          savingsSum += absVal;
-        }
-      }
+      const isSav = isSavingsCategoryName(tx.category);
 
       const note = tx.note;
+      const isLoanRepay = isSavingsLoanRepayNote(note);
+      const isLoanTake = !isLoanRepay && isSavingsLoanNote(note);
+
+      if (isSav) {
+        savingsSum += tx.type === 'Income' ? -absVal : absVal;
+      } else if (isLoanRepay && tx.type === 'Expense') {
+        savingsSum += absVal;
+      } else if (isLoanTake && tx.type === 'Income') {
+        savingsSum -= absVal;
+      }
+
+      if (isLoanTake && tx.type === 'Income') {
+        totalLoanTaken += absVal;
+      } else if (isLoanRepay && tx.type === 'Expense') {
+        totalLoanRepaid += absVal;
+      }
+
       if (note && note.indexOf('365') !== -1) {
         const match = note.match(MONEY_PLANT_NOTE_REGEX);
         if (match) {
           const dayNum = parseInt(match[1], 10);
           if (dayNum >= 1 && dayNum <= TOTAL_DAYS) {
             const txDate = normalizeDate(tx.date) || getTodayIsoDate();
+            dateSet.add(txDate);
             const existing = byDay[dayNum];
             if (!existing) {
               byDay[dayNum] = {
@@ -216,10 +286,15 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
     const pendingCount = TOTAL_DAYS - paidCount;
     const pendingAmount = TOTAL_TARGET_AMOUNT - paidAmount;
     const progressPct = Math.min(100, (paidAmount / TOTAL_TARGET_AMOUNT) * 100);
+    const activeLoanDue = Math.max(0, totalLoanTaken - totalLoanRepaid);
 
     return {
       paidMap: byDay,
+      paidDateSet: dateSet,
       totalSavingsCategoryAmount: savingsSum,
+      loanTaken: totalLoanTaken,
+      loanRepaid: totalLoanRepaid,
+      outstandingLoan: activeLoanDue,
       stats: { paidCount, paidAmount, pendingCount, pendingAmount, progressPct }
     };
   }, [transactions]);
@@ -241,6 +316,30 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
     };
   }, [startDate, todayIso, stats.paidCount, lang]);
 
+  const dueDates = useMemo(() => {
+    const startMs = parseIsoToUtcMs(startDate);
+    const todayMs = parseIsoToUtcMs(todayIso);
+    if (startMs === null || todayMs === null || todayMs < startMs) return [] as string[];
+    const list: string[] = [];
+    const maxEndMs = Math.min(todayMs, startMs + (TOTAL_DAYS - 1) * 86_400_000);
+    for (let ms = startMs; ms <= maxEndMs; ms += 86_400_000) {
+      const iso = getIsoFromUtcMs(ms);
+      if (!paidDateSet.has(iso)) {
+        list.push(iso);
+      }
+    }
+    return list;
+  }, [startDate, todayIso, paidDateSet]);
+
+  const pendingPlantDays = useMemo(() => {
+    if (!showDueDatesModal || !activeDueDate) return [] as number[];
+    const list: number[] = [];
+    for (let d = 1; d <= TOTAL_DAYS; d++) {
+      if (!paidMap[d]) list.push(d);
+    }
+    return list;
+  }, [showDueDatesModal, activeDueDate, paidMap]);
+
   const paidLabel = t('Paid', 'পরিশোধিত');
   const pendingLabel = t('Pending', 'বাকি');
 
@@ -248,6 +347,52 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
     setSelectedDay(day);
     setPayDate(paidMap[day]?.date || getTodayIsoDate());
   }, [paidMap]);
+
+  const handleOpenDueDatesModal = useCallback(() => {
+    setActiveDueDate(null);
+    setShowDueDatesModal(true);
+  }, []);
+
+  const handleOpenLoanModal = useCallback(() => {
+    setLoanMode(outstandingLoan > 0 ? 'repay' : 'take');
+    setLoanAmount('');
+    setLoanDate(getTodayIsoDate());
+    setLoanNote('');
+    setLoanError('');
+    setShowLoanModal(true);
+  }, [outstandingLoan]);
+
+  const handleSubmitLoan = useCallback(() => {
+    if (isReadOnly || !onSavingsLoan) return;
+    const parsed = Number(String(loanAmount).replace(/,/g, '').trim());
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setLoanError(t('Enter a valid amount', 'সঠিক পরিমাণ লিখুন'));
+      return;
+    }
+    if (loanMode === 'take' && parsed > totalSavingsCategoryAmount) {
+      setLoanError(
+        t(
+          `Available savings is ৳${formatNumberLocale(Math.max(0, totalSavingsCategoryAmount), 'en')}`,
+          `সেভিংসে পর্যাপ্ত টাকা নেই (আছে ৳${formatNumberLocale(Math.max(0, totalSavingsCategoryAmount), 'bn')})`
+        )
+      );
+      return;
+    }
+    const cleanDate = normalizeDate(loanDate) || getTodayIsoDate();
+    onSavingsLoan(loanMode, parsed, cleanDate, loanNote.trim() || undefined);
+    setShowLoanModal(false);
+    setLoanAmount('');
+    setLoanNote('');
+    setLoanError('');
+  }, [isReadOnly, onSavingsLoan, loanAmount, loanMode, totalSavingsCategoryAmount, loanDate, loanNote, t]);
+
+  const handlePickPendingDayForDueDate = useCallback((day: number) => {
+    if (!activeDueDate || isReadOnly) return;
+    setPayDate(activeDueDate);
+    setSelectedDay(day);
+    setShowDueDatesModal(false);
+    setActiveDueDate(null);
+  }, [activeDueDate, isReadOnly]);
 
   const handleConfirmPay = useCallback(() => {
     if (selectedDay === null || isReadOnly) return;
@@ -285,14 +430,40 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
 
         {/* Compact Challenge Schedule Summary Bar */}
         <div className="grid grid-cols-4 gap-1 sm:gap-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] px-1.5 py-1.5 sm:px-2.5">
-          <div className="text-center min-w-0">
-            <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
-              {t('Start Date', 'শুরুর তারিখ')}
-            </span>
-            <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums block mt-0.5 leading-tight truncate">
-              {challengeSummary.startDateLabel}
-            </span>
-          </div>
+          {!isReadOnly && onStartDateChange ? (
+            <label
+              className="relative text-center min-w-0 cursor-pointer rounded-md hover:bg-white/[0.06] transition-colors px-0.5 -mx-0.5"
+              title={t('Tap to set Start Date', 'শুরুর তারিখ সেট করতে ক্লিক করুন')}
+            >
+              <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 flex items-center justify-center gap-0.5 leading-none truncate">
+                {t('Start Date', 'শুরুর তারিখ')}
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 underline decoration-white/25 underline-offset-2 tabular-nums block mt-0.5 leading-tight truncate">
+                {challengeSummary.startDateLabel}
+              </span>
+              <input
+                type="date"
+                value={normalizeDate(startDate) || DEFAULT_CHALLENGE_START_DATE}
+                onChange={e => {
+                  const next = normalizeDate(e.target.value);
+                  if (next && next !== normalizeDate(startDate)) {
+                    onStartDateChange(next);
+                  }
+                }}
+                aria-label={t('Set challenge start date', 'চ্যালেঞ্জ শুরুর তারিখ সেট করুন')}
+                className="full-area-date-input absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              />
+            </label>
+          ) : (
+            <div className="text-center min-w-0">
+              <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
+                {t('Start Date', 'শুরুর তারিখ')}
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums block mt-0.5 leading-tight truncate">
+                {challengeSummary.startDateLabel}
+              </span>
+            </div>
+          )}
           <div className="text-center min-w-0 border-l border-white/[0.08] pl-1">
             <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
               {t('Expected Days', 'প্রত্যাশিত দিন')}
@@ -309,18 +480,25 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
               {formatNumberLocale(challengeSummary.completedDays, lang)}
             </span>
           </div>
-          <div className="text-center min-w-0 border-l border-white/[0.08] pl-1">
+          <button
+            type="button"
+            onClick={handleOpenDueDatesModal}
+            title={t('Tap to view due dates', 'বকেয়া তারিখ দেখতে ক্লিক করুন')}
+            className="text-center min-w-0 border-l border-white/[0.08] pl-1 cursor-pointer rounded-r-md hover:bg-white/[0.06] transition-colors"
+          >
             <span className="text-[8.5px] sm:text-[9.5px] font-semibold text-zinc-400 block leading-none truncate">
               {t('Due Days', 'বাকি দিন')}
             </span>
             <span
-              className={`text-[11px] sm:text-xs font-extrabold tabular-nums block mt-0.5 leading-tight ${
-                challengeSummary.dueDays > 0 ? 'text-rose-300' : 'text-emerald-300'
+              className={`text-[11px] sm:text-xs font-extrabold tabular-nums inline-block mt-0.5 leading-tight ${
+                challengeSummary.dueDays > 0
+                  ? 'text-rose-300 underline decoration-rose-300/40 underline-offset-2'
+                  : 'text-emerald-300'
               }`}
             >
               {formatNumberLocale(challengeSummary.dueDays, lang)}
             </span>
-          </div>
+          </button>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
@@ -342,14 +520,24 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
             </span>
           </div>
 
-          <div className="rounded-lg bg-sky-500/12 border border-sky-500/20 px-2 py-1.5 text-center">
+          <button
+            type="button"
+            onClick={handleOpenLoanModal}
+            title={t('Tap to take or repay loan from savings', 'সেভিংস থেকে লোন নিতে বা পরিশোধ করতে ক্লিক করুন')}
+            className="rounded-lg bg-sky-500/12 hover:bg-sky-500/20 border border-sky-500/20 px-2 py-1.5 text-center cursor-pointer transition-colors"
+          >
             <span className="text-[9.5px] font-semibold text-sky-300/90 block leading-none">
               {t('Total Savings', 'মোট সঞ্চয়')}
             </span>
-            <span className="text-xs sm:text-sm font-extrabold text-sky-300 tabular-nums block mt-0.5 leading-tight">
-              ৳{formatNumberLocale(totalSavingsCategoryAmount, lang)}
+            <span className="text-xs sm:text-sm font-extrabold text-sky-300 underline decoration-sky-300/35 underline-offset-2 tabular-nums block mt-0.5 leading-tight">
+              {totalSavingsCategoryAmount < 0 ? '-' : ''}৳{formatNumberLocale(Math.abs(totalSavingsCategoryAmount), lang)}
             </span>
-          </div>
+            {outstandingLoan > 0 && (
+              <span className="text-[8.5px] font-bold text-amber-300 tabular-nums block leading-none mt-0.5 truncate">
+                {t('Loan:', 'লোন:')} ৳{formatNumberLocale(outstandingLoan, lang)}
+              </span>
+            )}
+          </button>
         </div>
 
         <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
@@ -552,6 +740,323 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
                     </button>
                   )}
                 </div>
+              )}
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+      {/* Due Dates -> Pick Pending Day Modal */}
+      {showDueDatesModal && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4">
+            <div
+              onClick={() => {
+                setShowDueDatesModal(false);
+                setActiveDueDate(null);
+              }}
+              className="fixed inset-0 bg-black/70"
+            />
+            <div className="relative z-10 w-full max-w-[360px] max-h-[82vh] flex flex-col rounded-2xl bg-[#181D26] border border-white/12 p-4 shadow-2xl shadow-black/70 space-y-3">
+              <div className="flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  {activeDueDate && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveDueDate(null)}
+                      className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white cursor-pointer shrink-0"
+                      aria-label={t('Back to due dates', 'পিছনে যান')}
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white leading-tight truncate">
+                      {activeDueDate
+                        ? t('Select Pending Day', 'পেন্ডিং দিন বেছে নিন')
+                        : t('Due Dates', 'বকেয়া তারিখসমূহ')}
+                    </h3>
+                    <span className="text-[11px] font-medium text-zinc-400 tabular-nums block truncate">
+                      {activeDueDate
+                        ? `${t('Pay date:', 'তারিখ:')} ${formatChallengeDate(activeDueDate, lang)}`
+                        : `${formatNumberLocale(dueDates.length, lang)} ${t('missed dates', 'টি তারিখে এন্ট্রি নেই')}`}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDueDatesModal(false);
+                    setActiveDueDate(null);
+                  }}
+                  className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                  aria-label={t('Close', 'বন্ধ করুন')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {!activeDueDate ? (
+                dueDates.length > 0 ? (
+                  <div className="overflow-y-auto pr-0.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-[55vh]">
+                    {dueDates.map(iso => (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => {
+                          if (!isReadOnly) setActiveDueDate(iso);
+                        }}
+                        disabled={isReadOnly}
+                        className="h-9 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-500/25 text-rose-200 text-[11px] font-bold tabular-nums px-2 cursor-pointer disabled:cursor-default transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Calendar className="w-3 h-3 text-rose-300/80 shrink-0" />
+                        <span className="truncate">{formatChallengeDate(iso, lang)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-4 text-center space-y-1">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto" />
+                    <p className="text-xs font-bold text-emerald-200">
+                      {t('No missed dates!', 'কোনো বকেয়া তারিখ নেই!')}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">
+                      {challengeSummary.dueDays > 0
+                        ? t('All dates have at least one entry, though total paid days are still behind schedule.', 'সব তারিখে অন্তত একটি এন্ট্রি আছে, তবে মোট দিনের সংখ্যা এখনো কম।')
+                        : t('You are all caught up through today.', 'আজ পর্যন্ত আপনার সব দিন পরিশোধিত।')}
+                    </p>
+                    {!isReadOnly && challengeSummary.dueDays > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDueDate(todayIso)}
+                        className="mt-2 h-8 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        {t('Pay Pending Day for Today', 'আজকের জন্য পেন্ডিং দিন পে করুন')}
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : (
+                pendingPlantDays.length > 0 ? (
+                  <div className="space-y-2 min-h-0 flex flex-col">
+                    <p className="text-[11px] text-zinc-400 shrink-0">
+                      {t('Tap any pending number (৳ amount = day number):', 'যেকোনো পেন্ডিং সংখ্যায় ক্লিক করুন (পরিমাণ = দিনের সংখ্যা):')}
+                    </p>
+                    <div className="overflow-y-auto pr-0.5 grid grid-cols-7 gap-1.5 max-h-[52vh]">
+                      {pendingPlantDays.map(day => (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => handlePickPendingDayForDueDate(day)}
+                          className="aspect-square min-h-[34px] rounded-lg bg-rose-500/15 hover:bg-emerald-500 border border-rose-500/30 hover:border-emerald-300 text-rose-100 hover:text-zinc-950 text-[11px] font-bold tabular-nums flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
+                          title={`Day ${day} (৳${day})`}
+                        >
+                          {day}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-4 text-center">
+                    <p className="text-xs font-bold text-emerald-200">
+                      {t('All 365 days are completed!', '৩৬৫ দিনের সবগুলো সম্পন্ন হয়েছে!')}
+                    </p>
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+      {/* Savings Loan / Repay Modal */}
+      {showLoanModal && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4">
+            <div
+              onClick={() => setShowLoanModal(false)}
+              className="fixed inset-0 bg-black/70"
+            />
+            <div className="relative z-10 w-full max-w-[340px] rounded-2xl bg-[#181D26] border border-white/12 p-4 shadow-2xl shadow-black/70 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white leading-tight">
+                    {t('Savings Loan', 'সেভিংস লোন')}
+                  </h3>
+                  <span className="text-[10.5px] text-zinc-400 block mt-0.5">
+                    {t('No 365 Money Plant day will be affected', 'মানি প্ল্যান্টের কোনো দিনে প্রভাব পড়বে না')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLoanModal(false)}
+                  className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                  aria-label={t('Close', 'বন্ধ করুন')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <div className="rounded-lg bg-sky-500/12 border border-sky-500/20 px-1.5 py-1.5 text-center">
+                  <span className="text-[9px] font-semibold text-sky-300/90 block leading-none">
+                    {t('Available', 'আছে')}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-sky-300 tabular-nums block mt-0.5 leading-tight">
+                    {totalSavingsCategoryAmount < 0 ? '-' : ''}৳{formatNumberLocale(Math.abs(totalSavingsCategoryAmount), lang)}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-amber-500/12 border border-amber-500/20 px-1.5 py-1.5 text-center">
+                  <span className="text-[9px] font-semibold text-amber-300/90 block leading-none">
+                    {t('Loan Due', 'বাকি লোন')}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-amber-300 tabular-nums block mt-0.5 leading-tight">
+                    ৳{formatNumberLocale(outstandingLoan, lang)}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-emerald-500/12 border border-emerald-500/20 px-1.5 py-1.5 text-center">
+                  <span className="text-[9px] font-semibold text-emerald-300/90 block leading-none">
+                    {t('Repaid', 'পরিশোধিত')}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-emerald-300 tabular-nums block mt-0.5 leading-tight">
+                    ৳{formatNumberLocale(loanRepaid, lang)}
+                  </span>
+                </div>
+              </div>
+
+              {loanTaken > 0 && (
+                <div className="text-[10px] text-zinc-400 text-center tabular-nums">
+                  {t('Total Loan Taken:', 'মোট লোন নেওয়া হয়েছে:')} ৳{formatNumberLocale(loanTaken, lang)}
+                </div>
+              )}
+
+              {!isReadOnly && onSavingsLoan ? (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-1 bg-white/[0.04] border border-white/[0.08] p-0.5 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoanMode('take');
+                        setLoanError('');
+                      }}
+                      className={`h-8 rounded-[9px] text-[11px] font-bold cursor-pointer transition-colors ${
+                        loanMode === 'take'
+                          ? 'bg-amber-500 text-zinc-950'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {t('Take Loan', 'লোন নিন')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoanMode('repay');
+                        setLoanError('');
+                      }}
+                      className={`h-8 rounded-[9px] text-[11px] font-bold cursor-pointer transition-colors ${
+                        loanMode === 'repay'
+                          ? 'bg-emerald-500 text-zinc-950'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {t('Repay Loan', 'লোন পরিশোধ')}
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold text-zinc-300">
+                        {t('Amount (৳)', 'পরিমাণ (৳)')}
+                      </label>
+                      {loanMode === 'repay' && outstandingLoan > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoanAmount(String(outstandingLoan));
+                            setLoanError('');
+                          }}
+                          className="text-[10px] font-bold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                        >
+                          {t('Fill full due', 'সম্পূর্ণ বাকি বসান')}
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="1"
+                      step="any"
+                      value={loanAmount}
+                      onChange={e => {
+                        setLoanAmount(e.target.value);
+                        if (loanError) setLoanError('');
+                      }}
+                      placeholder="2000"
+                      className="w-full h-10 rounded-xl px-3 border border-white/12 text-sm font-bold text-white tabular-nums"
+                    />
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                      {t('Date', 'তারিখ')}
+                    </span>
+                    <input
+                      type="date"
+                      value={loanDate}
+                      onChange={e => setLoanDate(e.target.value)}
+                      className="w-full h-10 rounded-xl px-3 border border-white/12 text-sm font-semibold text-white"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-zinc-300">
+                      {t('Reason (optional)', 'কারণ (ঐচ্ছিক)')}
+                    </span>
+                    <input
+                      type="text"
+                      value={loanNote}
+                      onChange={e => setLoanNote(e.target.value)}
+                      placeholder={loanMode === 'take' ? t('e.g. Emergency need', 'যেমন: জরুরি প্রয়োজন') : t('e.g. Paid back', 'যেমন: ফেরত দেওয়া হলো')}
+                      className="w-full h-9 rounded-xl px-3 border border-white/12 text-xs text-white"
+                    />
+                  </label>
+
+                  {loanError && (
+                    <p className="text-[11px] font-semibold text-rose-300 text-center">
+                      {loanError}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-[1fr_1.5fr] gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowLoanModal(false)}
+                      className="h-10 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-xs font-bold cursor-pointer"
+                    >
+                      {t('Cancel', 'বাতিল')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSubmitLoan}
+                      className={`h-10 rounded-xl text-zinc-950 text-xs font-extrabold cursor-pointer active:scale-95 transition-transform ${
+                        loanMode === 'take'
+                          ? 'bg-amber-500 hover:bg-amber-400'
+                          : 'bg-emerald-500 hover:bg-emerald-400'
+                      }`}
+                    >
+                      {loanMode === 'take'
+                        ? t('Withdraw Loan', 'লোন নিন')
+                        : t('Repay Loan', 'পরিশোধ করুন')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowLoanModal(false)}
+                  className="w-full h-10 rounded-xl bg-white/[0.08] text-zinc-200 text-xs font-bold cursor-pointer"
+                >
+                  {t('Close', 'বন্ধ করুন')}
+                </button>
               )}
             </div>
           </div>

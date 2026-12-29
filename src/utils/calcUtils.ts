@@ -17,6 +17,29 @@ export function evaluateExpression(expr: string | number): number {
   if (typeof expr === 'number') return isNaN(expr) ? 0 : expr;
   if (!expr) return 0;
 
+  if (typeof expr === 'string') {
+    const len = expr.length;
+    let isSimple = len > 0;
+    let hasDot = false;
+    let hasDigit = false;
+    for (let k = 0; k < len; k++) {
+      const c = expr.charCodeAt(k);
+      if (c >= 48 && c <= 57) {
+        hasDigit = true;
+      } else if (c === 46 && !hasDot && hasDigit && k < len - 1) {
+        hasDot = true;
+      } else if (c === 45 && k === 0 && len > 1) {
+        // leading minus
+      } else {
+        isSimple = false;
+        break;
+      }
+    }
+    if (isSimple && hasDigit) {
+      return parseFloat(expr) || 0;
+    }
+  }
+
   const cached = exprEvalCache.get(expr);
   if (cached !== undefined) return cached;
 
