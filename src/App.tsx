@@ -401,25 +401,52 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Background idle prefetch all tabs for instant switching performance
+  // Background staged idle prefetch so initial app render and sync get full bandwidth & CPU
   useEffect(() => {
-    const timer = setTimeout(() => {
-      preloadAppTab('summary');
+    const runWhenIdle = (fn: () => void, timeoutMs: number) => {
+      if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
+        return (window as any).requestIdleCallback(fn, { timeout: timeoutMs });
+      }
+      return setTimeout(fn, timeoutMs);
+    };
+    const cancelIdle = (handle: any) => {
+      if (typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function') {
+        (window as any).cancelIdleCallback(handle);
+      } else {
+        clearTimeout(handle);
+      }
+    };
+
+    // Stage 1: Most frequented adjacent tabs
+    const id1 = runWhenIdle(() => {
       preloadAppTab('entry');
       preloadAppTab('details');
       preloadAppTab('bajar_list');
+    }, 1200);
+
+    // Stage 2: Planning & costing tabs
+    const id2 = runWhenIdle(() => {
       preloadAppTab('budget');
       preloadAppTab('upcoming_cost');
+      preloadAppTab('pocket_audit');
+      preloadAppTab('upcoming_3_month');
+    }, 2400);
+
+    // Stage 3: Secondary reports, settings & tools
+    const id3 = runWhenIdle(() => {
       preloadAppTab('monthly_summary');
       preloadAppTab('monthly_statement');
-      preloadAppTab('upcoming_3_month');
-      preloadAppTab('users');
-      preloadAppTab('pocket_audit');
       preloadAppTab('money_plant_365');
       preloadAppTab('theme');
       preloadAppTab('settings');
-    }, 800);
-    return () => clearTimeout(timer);
+      preloadAppTab('users');
+    }, 3800);
+
+    return () => {
+      cancelIdle(id1);
+      cancelIdle(id2);
+      cancelIdle(id3);
+    };
   }, []);
   const handleCheckForUpdates = useCallback(async (isManual = false) => {
     if (isManual) setIsCheckingUpdates(true);
@@ -1764,16 +1791,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.map((m: any, idx: number) => ({
-            id: String(m.id || `map_${idx}`),
-            startDate: normalizeDate(m.startDate),
-            endDate: normalizeDate(m.endDate),
-            label: cleanMappingLabel(m.label),
-            isDefault: Boolean(m.isDefault),
-            ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
-              ? { budget: Number(m.budget) }
-              : {})
-          })).filter(m => m.label && m.startDate && m.endDate);
+          return parsed.map((m: any, idx: number) => {
+            const label = cleanMappingLabel(m.label);
+            const is2025 = label.includes('2025');
+            return {
+              id: String(m.id || `map_${idx}`),
+              startDate: normalizeDate(m.startDate),
+              endDate: normalizeDate(m.endDate),
+              label,
+              isDefault: is2025 ? false : Boolean(m.isDefault),
+              ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
+                ? { budget: Number(m.budget) }
+                : {})
+            };
+          }).filter(m => m.label && m.startDate && m.endDate);
         }
       }
     } catch {}
@@ -1782,8 +1813,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
   const currentMonthValue = useMemo(() => {
     const now = new Date();
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return `${months[now.getMonth()]}-${now.getFullYear()}`;
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
   }, []);
 
   const prevMappingsTabRef = useRef(currentTab);
@@ -1795,16 +1827,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const list = parsed.map((m: any, idx: number) => ({
-            id: String(m.id || `map_${idx}`),
-            startDate: normalizeDate(m.startDate),
-            endDate: normalizeDate(m.endDate),
-            label: cleanMappingLabel(m.label),
-            isDefault: Boolean(m.isDefault),
-            ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
-              ? { budget: Number(m.budget) }
-              : {})
-          })).filter(m => m.label && m.startDate && m.endDate);
+          const list = parsed.map((m: any, idx: number) => {
+            const label = cleanMappingLabel(m.label);
+            const is2025 = label.includes('2025');
+            return {
+              id: String(m.id || `map_${idx}`),
+              startDate: normalizeDate(m.startDate),
+              endDate: normalizeDate(m.endDate),
+              label,
+              isDefault: is2025 ? false : Boolean(m.isDefault),
+              ...(m.budget !== undefined && m.budget !== null && !isNaN(Number(m.budget)) && Number(m.budget) > 0
+                ? { budget: Number(m.budget) }
+                : {})
+            };
+          }).filter(m => m.label && m.startDate && m.endDate);
           setMonthMappings(list);
 
           // Always set default month across the app when switching user tab
@@ -2869,7 +2905,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               );
 
               const existing = mapDeduplicated.get(key);
-              const finalDef = rawIsDefault || Boolean(existing && existing.isDefault);
+              const is2025 = cleanedLabel.includes('2025');
+              const finalDef = is2025 ? false : (rawIsDefault || Boolean(existing && existing.isDefault));
               const rawBudget = (m.budget !== undefined && m.budget !== null && m.budget !== '') ? (Number(m.budget) || undefined) : undefined;
 
               mapDeduplicated.set(key, {

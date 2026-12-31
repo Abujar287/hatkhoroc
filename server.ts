@@ -12,6 +12,8 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const webpush = require('web-push');
 
+import compression from 'compression';
+
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +24,28 @@ const host = '0.0.0.0';
 async function startServer() {
   console.log('Starting server...');
   const app = express();
+
+  // Compress HTTP responses (JS, CSS, HTML, JSON) to speed up asset loading over the wire
+  app.use(compression({
+    level: 6,
+    threshold: 1024,
+    filter: (req, res) => {
+      const url = req.url.toLowerCase();
+      if (
+        url.includes('/api/proxy-apk') ||
+        url.includes('/api/download-apk') ||
+        url.endsWith('.apk') ||
+        url.endsWith('.zip') ||
+        url.endsWith('.png') ||
+        url.endsWith('.wav') ||
+        url.endsWith('.ico')
+      ) {
+        return false;
+      }
+      return compression.filter(req, res);
+    }
+  }));
+
   app.use(express.json());
 
   // Serve static assets from public folder with caching (keep service workers/manifest uncached)

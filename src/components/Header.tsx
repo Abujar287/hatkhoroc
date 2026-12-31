@@ -157,7 +157,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   }, [t, isReadOnlyUser, onOpenScript, effectiveAllowedTabs]);
 
   const defaultMonthMapping = React.useMemo(
-    () => monthMappings.find(m => m.isDefault),
+    () => monthMappings.find(m => m.isDefault && !m.label.includes('2025')) || monthMappings.find(m => !m.label.includes('2025')),
     [monthMappings]
   );
   const rawDefaultMonth = defaultMonthMapping?.label || selectedMonth;

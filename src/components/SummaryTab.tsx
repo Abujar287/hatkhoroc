@@ -232,14 +232,23 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     }
   }, [selectedMonth, lang, monthMappings]);
 
-  // Month dropdown options (only months whose date has arrived)
+  useEffect(() => {
+    if (!selectedMonth || selectedMonth.includes('2025')) {
+      const now = new Date();
+      const currentVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      setSelectedMonth(currentVal);
+    }
+  }, [selectedMonth, setSelectedMonth]);
+
+  // Month dropdown options (only months whose date has arrived, excluding 2025)
   const monthOptions = useMemo(() => {
     const opts: { val: string; label: string }[] = [];
     const mappedMonthKeys = new Set<string>();
     const todayStr = getTodayIsoDate();
 
-    // Add arrived custom mappings first
+    // Add arrived custom mappings first (ignoring 2025)
     monthMappings.forEach(m => {
+      if (m.label.includes('2025') || m.startDate.startsWith('2025')) return;
       if (!isMonthMappingArrived(m, todayStr)) return;
       opts.push({
         val: m.label,
@@ -252,6 +261,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     const now = new Date();
     for (let i = -12; i <= 0; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      if (d.getFullYear() < 2026) continue;
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
       // If this month already has a custom mapping, do NOT duplicate with a bare standard month
@@ -265,8 +275,18 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         }
       }
     }
+
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    if (!opts.find(o => o.val === currentYm || getMonthKeyFromLabel(o.val) === currentYm)) {
+      const label = now.toLocaleDateString(lang === 'en' ? 'en-US' : 'bn-BD', {
+        month: 'short',
+        year: 'numeric'
+      });
+      opts.unshift({ val: currentYm, label });
+    }
+
     return opts;
-  }, [lang, monthMappings]);
+  }, [lang, monthMappings, setSelectedMonth]);
 
   // COMPUTE DATE RANGE FOR SELECTED/DEFAULT MONTH
   const dateRange = useMemo(() => {
