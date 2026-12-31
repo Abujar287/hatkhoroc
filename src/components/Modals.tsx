@@ -28,6 +28,8 @@ import {
   Camera
 } from 'lucide-react';
 import { Transaction, AppUser, TransactionType, AppTab, UserRole } from '../types';
+import { APP_TABS_REGISTRY, getDefaultTabsForRole, normalizeUserTabs } from '../constants/tabs';
+import { APP_THEMES, AppThemeId, getAppTheme } from '../constants/themes';
 import { formatNumberLocale, formatDateShortDemo, normalizeDate, formatDayHeader, getMonthKeyFromLabel, getTodayIsoDate, isMonthMappingArrived } from '../utils/dateUtils';
 import {
   CATEGORY_COLOR_PRESETS,
@@ -644,7 +646,8 @@ interface CreateUserModalProps {
     role: UserRole,
     allowedTabs: AppTab[],
     isReadOnly: boolean,
-    viewTargetTab?: string
+    viewTargetTab?: string,
+    assignedTheme?: AppThemeId
   ) => void;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
@@ -664,40 +667,35 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('member');
-  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
+  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(() => getDefaultTabsForRole('member'));
+  const [assignedTheme, setAssignedTheme] = useState<AppThemeId | ''>('');
   const [isReadOnly, setIsReadOnly] = useState<boolean>(false);
   const [viewTargetTab, setViewTargetTab] = useState<string>('abujar287');
   const [error, setError] = useState('');
 
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
-    if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'users', 'settings']);
-      setIsReadOnly(false);
-    } else if (newRole === 'admin') {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings', 'users']);
-      setIsReadOnly(false);
-    } else if (newRole === 'super_admin_2') {
-      setAllowedTabs(['summary', 'details', 'money_plant_365']);
+    setAllowedTabs(getDefaultTabsForRole(newRole));
+    if (newRole === 'super_admin_2') {
       setIsReadOnly(true);
       setViewTargetTab('abujar287');
-    } else if (newRole === 'senior_member') {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
-      setIsReadOnly(false);
     } else {
-      setAllowedTabs(['summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'settings']);
       setIsReadOnly(false);
     }
   };
 
   const toggleTab = (tab: AppTab) => {
-    if (tab === 'money_plant_365') return;
-    if (allowedTabs.includes(tab)) {
-      setAllowedTabs(allowedTabs.filter(t => t !== tab));
-    } else {
-      setAllowedTabs([...allowedTabs, tab]);
-    }
+    setAllowedTabs(prev =>
+      prev.includes(tab)
+        ? (prev.length <= 1 ? prev : prev.filter(item => item !== tab))
+        : [...prev, tab]
+    );
   };
+
+  const selectedThemePreview = useMemo(
+    () => (assignedTheme ? getAppTheme(assignedTheme) : null),
+    [assignedTheme]
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -716,7 +714,8 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
       role,
       allowedTabs,
       isReadOnly,
-      role === 'super_admin_2' ? 'abujar287' : viewTargetTab
+      role === 'super_admin_2' ? 'abujar287' : viewTargetTab,
+      assignedTheme || undefined
     );
     onClose();
   };
@@ -796,40 +795,65 @@ const CreateUserModalInner: React.FC<CreateUserModalProps> = ({
             </select>
           </div>
 
-          {/* Allowed Tabs Checkboxes */}
+          {/* Assigned Default Theme */}
           <div>
-            <label className="text-[10px] font-semibold text-zinc-300 block mb-1">
-              {t('Tab Access Permissions', 'ট্যাব এক্সেস')}
-            </label>
-            <div className="grid grid-cols-2 gap-1 p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.08]">
-              {[
-                { id: 'summary' as AppTab, label: t('Summary', 'সারাংশ') },
-                { id: 'monthly_summary' as AppTab, label: t('Monthly Summary', 'মাসিক সারসংক্ষেপ') },
-                { id: 'entry' as AppTab, label: t('Add Entry', 'হিসাব যোগ') },
-                { id: 'details' as AppTab, label: t('Details', 'বিস্তারিত') },
-                { id: 'lifetime_details' as AppTab, label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত') },
-                { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
-                { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
-                { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
-                { id: 'money_plant_365' as AppTab, label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট') },
-                { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
-                { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
-              ].map(tabItem => {
-                const isAlwaysEnabled = tabItem.id === 'money_plant_365';
-                const checked = isAlwaysEnabled || allowedTabs.includes(tabItem.id);
+            <div className="flex items-center justify-between mb-0.5">
+              <label className="text-[10px] font-semibold text-zinc-300">
+                {t('Assigned Theme', 'নির্ধারিত থিম')}
+              </label>
+              {selectedThemePreview && (
+                <div className="flex items-center gap-1">
+                  {selectedThemePreview.swatches.map((color, idx) => (
+                    <span
+                      key={idx}
+                      className="w-2.5 h-2.5 rounded-full border border-white/25"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+            <select
+              value={assignedTheme}
+              onChange={e => setAssignedTheme((e.target.value || '') as AppThemeId | '')}
+              className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
+            >
+              <option value="">{t('User Choice / Device Default', 'ব্যবহারকারীর পছন্দ / ডিফল্ট')}</option>
+              {APP_THEMES.map(th => (
+                <option key={th.id} value={th.id}>
+                  {th.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Allowed Tabs Checkboxes (Synced from APP_TABS_REGISTRY) */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[10px] font-semibold text-zinc-300">
+                {t('Tab Access Permissions', 'ট্যাব এক্সেস')}
+              </label>
+              <span className="text-[9px] font-semibold text-zinc-400 tabular-nums">
+                {allowedTabs.length}/{APP_TABS_REGISTRY.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.08] max-h-44 overflow-y-auto overscroll-contain">
+              {APP_TABS_REGISTRY.map(tabItem => {
+                const checked = allowedTabs.includes(tabItem.id);
                 return (
                   <label
                     key={tabItem.id}
-                    className={`flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors ${isAlwaysEnabled ? 'opacity-80 cursor-default' : 'hover:bg-white/[0.06] cursor-pointer'}`}
+                    className="flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors hover:bg-white/[0.06] cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={checked}
-                      disabled={isAlwaysEnabled}
                       onChange={() => toggleTab(tabItem.id)}
-                      className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer disabled:cursor-default w-3 h-3"
+                      className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3 shrink-0"
                     />
-                    <span className="text-zinc-200 font-medium">{tabItem.label}</span>
+                    <span className="text-zinc-200 font-medium truncate">
+                      {t(tabItem.labelEn, tabItem.labelBn)}
+                    </span>
                   </label>
                 );
               })}
@@ -1266,7 +1290,8 @@ interface EditProfileModalProps {
     newPass?: string,
     role?: UserRole,
     allowedTabs?: AppTab[],
-    isReadOnly?: boolean
+    isReadOnly?: boolean,
+    assignedTheme?: AppThemeId | ''
   ) => void;
   isAdmin?: boolean;
   lang: 'en' | 'bn';
@@ -1288,15 +1313,10 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
   const [displayName, setDisplayName] = useState(user.displayName);
   const [password, setPassword] = useState(user.password);
   const [role, setRole] = useState<UserRole>(user.role || 'member');
-  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(() => {
-    const base: AppTab[] = user.allowedTabs && user.allowedTabs.length > 0
-      ? [...user.allowedTabs]
-      : user.role === 'super_admin_2'
-        ? ['summary', 'details']
-        : ['summary', 'entry', 'details', 'users', 'settings'];
-    if (!base.includes('money_plant_365')) base.push('money_plant_365');
-    return base;
-  });
+  const [allowedTabs, setAllowedTabs] = useState<AppTab[]>(() =>
+    normalizeUserTabs(user.role, user.username, user.allowedTabs, user.tabSchemaVersion)
+  );
+  const [assignedTheme, setAssignedTheme] = useState<AppThemeId | ''>(() => user.assignedTheme || '');
   const [isReadOnly, setIsReadOnly] = useState<boolean>(() => {
     if (user.isReadOnly !== undefined) return user.isReadOnly;
     return user.role === 'super_admin_2';
@@ -1304,34 +1324,37 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
 
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
-    if (newRole === 'super_admin_2') {
-      setAllowedTabs(['summary', 'details', 'money_plant_365']);
-      setIsReadOnly(true);
-    } else if (newRole === 'super_admin') {
-      setAllowedTabs(['summary', 'monthly_summary', 'entry', 'details', 'bajar_list', 'budget', 'upcoming_cost', 'money_plant_365', 'users', 'settings']);
-      setIsReadOnly(false);
-    } else if (newRole === 'admin') {
-      setAllowedTabs(['summary', 'entry', 'details', 'money_plant_365', 'users', 'settings']);
-      setIsReadOnly(false);
-    }
+    setAllowedTabs(getDefaultTabsForRole(newRole, user.username));
+    setIsReadOnly(newRole === 'super_admin_2');
   };
 
   const toggleTab = (tab: AppTab) => {
-    if (tab === 'money_plant_365') return;
     setAllowedTabs(prev => {
       if (prev.includes(tab)) {
         if (prev.length <= 1) return prev;
-        return prev.filter(t => t !== tab);
+        return prev.filter(item => item !== tab);
       } else {
         return [...prev, tab];
       }
     });
   };
 
+  const selectedThemePreview = useMemo(
+    () => (assignedTheme ? getAppTheme(assignedTheme) : null),
+    [assignedTheme]
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!displayName.trim()) return;
-    onSave(displayName.trim(), password.trim(), role, allowedTabs, isReadOnly);
+    onSave(
+      displayName.trim(),
+      password.trim(),
+      role,
+      allowedTabs,
+      isReadOnly,
+      isAdmin ? assignedTheme : undefined
+    );
     onClose();
   };
 
@@ -1342,7 +1365,7 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
         onClick={onClose}
       >
         <div
-          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-[340px] rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[88vh] overflow-y-auto overscroll-contain my-auto"
+          className="bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-[350px] rounded-2xl p-4 shadow-2xl shadow-black/60 relative border border-white/10 animate-modalSpring max-h-[88vh] overflow-y-auto overscroll-contain my-auto"
           onClick={e => e.stopPropagation()}
         >
         <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
@@ -1398,6 +1421,40 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
             />
           </div>
 
+          {/* Assigned Default Theme for Admin */}
+          {isAdmin && (
+            <div>
+              <div className="flex items-center justify-between mb-0.5">
+                <label className="text-[10px] font-semibold text-zinc-300">
+                  {t('Assigned Theme', 'নির্ধারিত থিম')}
+                </label>
+                {selectedThemePreview && (
+                  <div className="flex items-center gap-1">
+                    {selectedThemePreview.swatches.map((color, idx) => (
+                      <span
+                        key={idx}
+                        className="w-2.5 h-2.5 rounded-full border border-white/25"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+              <select
+                value={assignedTheme}
+                onChange={e => setAssignedTheme((e.target.value || '') as AppThemeId | '')}
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:bg-black/45 focus:border-white/40 cursor-pointer"
+              >
+                <option value="">{t('User Choice / Device Default', 'ব্যবহারকারীর পছন্দ / ডিফল্ট')}</option>
+                {APP_THEMES.map(th => (
+                  <option key={th.id} value={th.id}>
+                    {th.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Role and Permissions for Admin */}
           {isAdmin && user.username !== 'abujar287' && (
             <>
@@ -1418,40 +1475,33 @@ const EditProfileModalInner: React.FC<Omit<EditProfileModalProps, 'user'> & { us
                 </select>
               </div>
 
-              {/* Allowed Tabs */}
+              {/* Allowed Tabs (Synced from APP_TABS_REGISTRY) */}
               <div>
-                <label className="text-[10px] font-semibold text-zinc-300 block mb-1">
-                  {t('Tab Access Permissions', 'ট্যাব এক্সেস')}
-                </label>
-                <div className="grid grid-cols-2 gap-1 p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.08]">
-                  {[
-                    { id: 'summary' as AppTab, label: t('Summary', 'সারাংশ') },
-                    { id: 'monthly_summary' as AppTab, label: t('Monthly Summary', 'মাসিক সারসংক্ষেপ') },
-                    { id: 'entry' as AppTab, label: t('Add Entry', 'হিসাব যোগ') },
-                    { id: 'details' as AppTab, label: t('Details', 'বিস্তারিত') },
-                    { id: 'lifetime_details' as AppTab, label: t('Lifetime Details', 'লাইফটাইম বিস্তারিত') },
-                    { id: 'bajar_list' as AppTab, label: t('Bajar List', 'বাজার লিস্ট') },
-                    { id: 'budget' as AppTab, label: t('Budget', 'বাজেট') },
-                    { id: 'upcoming_cost' as AppTab, label: t('Upcoming Cost', 'আপকামিং') },
-                    { id: 'money_plant_365' as AppTab, label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট') },
-                    { id: 'users' as AppTab, label: t('Users', 'ইউজার') },
-                    { id: 'settings' as AppTab, label: t('Month Mapping', 'মাস ম্যাপিং') }
-                  ].map(tabItem => {
-                    const isAlwaysEnabled = tabItem.id === 'money_plant_365';
-                    const checked = isAlwaysEnabled || allowedTabs.includes(tabItem.id);
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-semibold text-zinc-300">
+                    {t('Tab Access Permissions', 'ট্যাব এক্সেস')}
+                  </label>
+                  <span className="text-[9px] font-semibold text-zinc-400 tabular-nums">
+                    {allowedTabs.length}/{APP_TABS_REGISTRY.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.08] max-h-44 overflow-y-auto overscroll-contain">
+                  {APP_TABS_REGISTRY.map(tabItem => {
+                    const checked = allowedTabs.includes(tabItem.id);
                     return (
                       <label
                         key={tabItem.id}
-                        className={`flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors ${isAlwaysEnabled ? 'opacity-80 cursor-default' : 'hover:bg-white/[0.06] cursor-pointer'}`}
+                        className="flex items-center gap-1.5 p-1 rounded select-none text-[10px] transition-colors hover:bg-white/[0.06] cursor-pointer"
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={isAlwaysEnabled}
                           onChange={() => toggleTab(tabItem.id)}
-                          className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer disabled:cursor-default w-3 h-3"
+                          className="rounded border-white/20 bg-black/40 accent-white text-white focus:ring-0 cursor-pointer w-3 h-3 shrink-0"
                         />
-                        <span className="text-zinc-200 font-medium">{tabItem.label}</span>
+                        <span className="text-zinc-200 font-medium truncate">
+                          {t(tabItem.labelEn, tabItem.labelBn)}
+                        </span>
                       </label>
                     );
                   })}
@@ -1551,12 +1601,12 @@ const AppsScriptModalInner: React.FC<AppsScriptModalProps> = ({
         {/* Warning Banner */}
         <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/25 text-[11px] text-amber-200 font-medium space-y-1">
           <p className="font-extrabold flex items-center gap-1 text-amber-300">
-            <span>⚠️</span> {t('Apps Script v7.0 (Unified Multi-User):', 'অ্যাপস স্ক্রিপ্ট v৭.০ (ইউজার প্রতি একক ট্যাব):')}
+            <span>⚠️</span> {t('Apps Script v7.5 (Unified Multi-User + 3M Forecast):', 'অ্যাপস স্ক্রিপ্ট v৭.৫ (ইউজার প্রতি একক ট্যাব + ৩ মাসের পূর্বাভাস):')}
           </p>
           <p className="text-[10px] leading-snug text-amber-200/90">
             {t(
-              '1. Click Copy Code below. 2. In Google Sheet, go to Extensions > Apps Script and replace Code.gs. 3. Click Deploy > Manage Deployments > Edit (New version) > Deploy. Supports Entry, Budget, Category, Month Mapping, Tasks, Users, Upcoming 3 Month & Bou Gift on abujar287 tab.',
-              '১. নিচের কোডটি কপি করুন। ২. আপনার গুগল শিটের Extensions > Apps Script-এ গিয়ে Code.gs রিপ্লেস করুন। ৩. Deploy > Manage Deployments > Edit (New version) > Deploy করুন। প্রতিটি সেকশন ও abujar287 ট্যাবের সাথে নিরাপদ রিফ্রেশ কাজ করবে।'
+              '1. Click Copy Code below. 2. In Google Sheet, go to Extensions > Apps Script and replace Code.gs. 3. (Optional) Run setupSheet or syncNonAdminForecastTabs once to backfill default Next 3 Month Forecast tabs. 4. Click Deploy > Manage Deployments > Edit (New version) > Deploy.',
+              '১. নিচের কোডটি কপি করুন। ২. গুগল শিটের Extensions > Apps Script-এ গিয়ে Code.gs রিপ্লেস করুন। ৩. (ঐচ্ছিক) পুরোনো ইউজারদের ট্যাব আপডেট করতে setupSheet বা syncNonAdminForecastTabs রান করুন। ৪. Deploy > Manage Deployments > Edit (New version) > Deploy করুন।'
             )}
           </p>
         </div>

@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Palette, Check } from 'lucide-react';
-import { APP_THEMES, AppThemeId } from '../constants/themes';
+import { APP_THEMES, AppThemeId, applyAppTheme, getSavedAppTheme, saveUserLocalTheme } from '../constants/themes';
 
 interface ThemeTabProps {
-  currentTheme: AppThemeId;
-  onSelectTheme: (theme: AppThemeId) => void;
+  currentTheme?: AppThemeId;
+  onSelectTheme?: (theme: AppThemeId) => void;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
 }
@@ -12,9 +12,30 @@ interface ThemeTabProps {
 export const ThemeTab: React.FC<ThemeTabProps> = React.memo(({
   currentTheme,
   onSelectTheme,
-  lang,
   t
 }) => {
+  const [localTheme, setLocalTheme] = useState<AppThemeId>(() => currentTheme ?? getSavedAppTheme());
+  const activeTheme = currentTheme ?? localTheme;
+
+  const themes = useMemo(() => APP_THEMES, []);
+
+  const handleSelect = useCallback((id: AppThemeId) => {
+    applyAppTheme(id);
+    setLocalTheme(id);
+    try {
+      const savedUser = localStorage.getItem('active_user_v2');
+      if (savedUser) {
+        const parsed = JSON.parse(savedUser);
+        if (parsed?.username) {
+          saveUserLocalTheme(parsed.username, id);
+        }
+      }
+    } catch {}
+    if (onSelectTheme) {
+      onSelectTheme(id);
+    }
+  }, [onSelectTheme]);
+
   return (
     <div className="w-full max-w-xl mx-auto space-y-3 pb-16 pt-1 px-0.5 sm:px-3 select-none">
       <div className="rounded-2xl bg-[#1B1F26]/95 border border-white/10 px-4 py-3 shadow-lg shadow-black/25 flex items-center gap-3">
@@ -39,26 +60,26 @@ export const ThemeTab: React.FC<ThemeTabProps> = React.memo(({
       </div>
 
       <div className="rounded-2xl bg-[#1B1F26]/95 border border-white/10 divide-y divide-white/[0.07] overflow-hidden shadow-lg shadow-black/25">
-        {APP_THEMES.map(theme => {
-          const isSelected = currentTheme === theme.id;
+        {themes.map(theme => {
+          const isSelected = activeTheme === theme.id;
           return (
             <button
               key={theme.id}
               type="button"
-              onClick={() => onSelectTheme(theme.id)}
-              className={`w-full px-3.5 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer active:scale-[0.995] ${
+              onClick={() => handleSelect(theme.id)}
+              className={`w-full px-3.5 py-3 flex items-center justify-between gap-3 transition-colors duration-100 cursor-pointer active:scale-[0.995] ${
                 isSelected
                   ? 'bg-white/[0.07]'
                   : 'bg-transparent hover:bg-white/[0.04]'
               }`}
             >
               <span className="text-sm font-bold text-white truncate">
-                {lang === 'bn' ? theme.nameBn : theme.nameEn}
+                {theme.name}
               </span>
 
               <div className="flex items-center gap-3 shrink-0">
                 <div className="flex items-center gap-1.5">
-                  {theme.swatchColors.map((color, idx) => (
+                  {theme.swatches.map((color, idx) => (
                     <span
                       key={idx}
                       className="w-4 h-4 rounded-full border shadow-xs"
@@ -71,7 +92,7 @@ export const ThemeTab: React.FC<ThemeTabProps> = React.memo(({
                 </div>
 
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center border transition-colors ${
+                  className={`w-6 h-6 rounded-full flex items-center justify-center border transition-colors duration-100 ${
                     isSelected
                       ? 'bg-sky-500 border-sky-300 text-white'
                       : 'bg-transparent border-white/15 text-transparent'

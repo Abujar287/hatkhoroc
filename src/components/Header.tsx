@@ -25,13 +25,34 @@ import {
   X
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
+import { APP_TABS_REGISTRY, normalizeUserTabs } from '../constants/tabs';
 import { cleanMappingLabel } from '../utils/dateUtils';
 import { MenuGridDotsIcon } from './NavIcons';
+
+const TAB_ICON_MAP: Record<AppTab, React.FC<{ className?: string }>> = {
+  summary: BarChart3,
+  entry: PlusCircle,
+  details: ListOrdered,
+  bajar_list: ShoppingBasket,
+  pocket_audit: Calculator,
+  budget: Sliders,
+  upcoming_cost: CalendarClock,
+  upcoming_3_month: TrendingUp,
+  money_plant_365: Sprout,
+  monthly_summary: CalendarRange,
+  monthly_statement: FileText,
+  lifetime_details: History,
+  settings: Calendar,
+  theme: Palette,
+  users: Users,
+  automation_scripts: FileSpreadsheet,
+};
 
 interface HeaderProps {
   currentUser: AppUser | null;
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
+  allowedTabs?: AppTab[];
   lastSyncTime?: string;
   isSyncing?: boolean;
   onSync?: () => void;
@@ -57,6 +78,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = React.memo(({
   currentUser,
+  allowedTabs,
   t,
   lang = 'en',
   selectedMonth,
@@ -107,32 +129,32 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   }, [isMenuOpen, showLogoutConfirm]);
 
   const userDisplayName = currentUser?.displayName || currentUser?.username || 'User';
-  const isSuperAdmin = currentUser?.role === 'super_admin' || currentUser?.username?.toLowerCase() === 'abujar287';
   const isReadOnlyUser = Boolean(currentUser?.isReadOnly || currentUser?.role === 'super_admin_2');
 
-  const menuItems = React.useMemo<{ id: AppTab; label: string; icon: React.FC<{ className?: string }>; superAdminOnly?: boolean; hideIfReadOnly?: boolean }[]>(() => [
-    { id: 'money_plant_365', label: t('365 Money Plant', '৩৬৫ মানি প্ল্যান্ট'), icon: Sprout },
-    { id: 'summary', label: t('Summary', 'সারাংশ'), icon: BarChart3 },
-    { id: 'details', label: t('Entry Details', 'এন্ট্রি বিস্তারিত'), icon: ListOrdered },
-    { id: 'entry', label: t('Entry', 'এন্ট্রি'), icon: PlusCircle, hideIfReadOnly: true },
-    { id: 'upcoming_cost', label: t('Upcoming Cost', 'আপকামিং'), icon: CalendarClock },
-    { id: 'pocket_audit', label: t('Pocket Audit', 'পকেট অডিট'), icon: Calculator },
-    { id: 'bajar_list', label: t('Bajar List', 'বাজার লিস্ট'), icon: ShoppingBasket },
-    { id: 'budget', label: t('Budget Planner', 'বাজেট প্ল্যানার'), icon: Sliders },
-    { id: 'monthly_summary', label: t('Monthly Overview', 'মাসিক ওভারভিউ'), icon: CalendarRange },
-    { id: 'monthly_statement', label: t('Monthly Statement', 'মাসিক স্টেটমেন্ট'), icon: FileText },
-    { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },
-    { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
-    { id: 'theme', label: t('Theme', 'থিম'), icon: Palette },
-    { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: TrendingUp, superAdminOnly: true },
-    { id: 'users', label: t('User Management', 'ইউজার ম্যানেজমেন্ট'), icon: Users, superAdminOnly: true },
-  ], [t]);
+  const effectiveAllowedTabs = React.useMemo(
+    () =>
+      allowedTabs ??
+      normalizeUserTabs(
+        currentUser?.role,
+        currentUser?.username,
+        currentUser?.allowedTabs,
+        currentUser?.tabSchemaVersion
+      ),
+    [allowedTabs, currentUser?.role, currentUser?.username, currentUser?.allowedTabs, currentUser?.tabSchemaVersion]
+  );
 
-  const visibleMenuItems = React.useMemo(() => menuItems.filter(item => {
-    if (item.superAdminOnly && !isSuperAdmin) return false;
-    if (item.hideIfReadOnly && isReadOnlyUser) return false;
-    return true;
-  }), [menuItems, isSuperAdmin, isReadOnlyUser]);
+  const visibleMenuItems = React.useMemo(() => {
+    return APP_TABS_REGISTRY.filter(item => {
+      if (item.hideIfReadOnly && isReadOnlyUser) return false;
+      if (item.isModalAction && !onOpenScript) return false;
+      return effectiveAllowedTabs.includes(item.id);
+    }).map(item => ({
+      id: item.id,
+      label: t(item.labelEn, item.labelBn),
+      icon: TAB_ICON_MAP[item.id],
+      isModalAction: item.isModalAction,
+    }));
+  }, [t, isReadOnlyUser, onOpenScript, effectiveAllowedTabs]);
 
   const defaultMonthMapping = React.useMemo(
     () => monthMappings.find(m => m.isDefault),
@@ -281,6 +303,22 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       <div className="flex-1 min-h-0 flex flex-col justify-between gap-0.5 w-full">
                         {visibleMenuItems.map(item => {
                           const Icon = item.icon;
+                          if (item.isModalAction) {
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setIsMenuOpen(false);
+                                  onOpenScript?.();
+                                }}
+                                className="w-full flex-1 min-h-[21px] max-h-[36px] px-2.5 text-[12px] font-semibold flex items-center gap-2 transition-colors cursor-pointer rounded-lg text-zinc-200 hover:bg-white/[0.07] hover:text-white"
+                              >
+                                <Icon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span className="whitespace-nowrap truncate leading-tight">{item.label}</span>
+                              </button>
+                            );
+                          }
                           const isActive = activeTab === item.id;
                           return (
                             <button
@@ -305,19 +343,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                             </button>
                           );
                         })}
-                        {isSuperAdmin && onOpenScript && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsMenuOpen(false);
-                              onOpenScript();
-                            }}
-                            className="w-full flex-1 min-h-[21px] max-h-[36px] px-2.5 text-[12px] font-semibold flex items-center gap-2 transition-colors cursor-pointer rounded-lg text-zinc-200 hover:bg-white/[0.07] hover:text-white"
-                          >
-                            <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                            <span className="whitespace-nowrap truncate leading-tight">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
-                          </button>
-                        )}
                       </div>
                     </div>
 

@@ -1,6 +1,6 @@
 // ====================================================================
 // হাত খরচ: গুগল শিট Apps Script কোড (Code.gs)
-// ভার্সন: 7.4 (Unified 1-Tab Multi-User Architecture - 100% Dynamic Sync)
+// ভার্সন: 7.5 (Unified 1-Tab Multi-User Architecture + Scoped 3-Month Forecast)
 // প্রতিটি ইউজারের জন্য সম্পূর্ণ ডেটা একটি ট্যাবেই সংরক্ষিত হবে:
 // [Entry: A-G] [Budget: I-M] [Category: O-P] [month mapping: R-V] [Tasks: X-AJ] [Users: AL-AQ (+AR meta)] [Upcoming 3 Month: AS-AV] [Bou Gift: AX-AZ] [Pocket Audit: BB-BG] [Bajar List: BI-BM] [Bajar Items: BO-BQ] [Money Plant Settings: BS-BT] [Money Plant Data: BV-BZ]
 // কোনো এন্ট্রি ডিলিট করলে শুধুমাত্র সেই কলাম রেঞ্জ ডিলিট হবে, ডানের কলামের ডেটা অক্ষত থাকবে!
@@ -40,6 +40,7 @@ function doPost(e) {
     if (action === 'createtab') {
       ensureUnifiedTemplateHeaders(sheet);
       seedDefaultCategoriesForNewTab(sheet, ss);
+      seedDefaultUpcoming3MonthForNewTab_(sheet, ss);
       return ContentService.createTextOutput(JSON.stringify({
         result: 'success',
         sheetTab: sheet.getName(),
@@ -236,18 +237,50 @@ function doPost(e) {
       return handleDeleteTaskRange(sheet, data, e ? e.parameter : null);
     }
 
-    // ৫.৯ আগামী ৩ মাসের প্ল্যান সেভ (SAVE UPCOMING 3 MONTH - AS2:AV কলামে ফর্মুলাসহ সেভ)
-    if (action === 'saveupcoming3month' || action === 'upcoming3month') {
-      saveUpcoming3MonthToRange(sheet, data);
+    // ৫.৮.২ সব নন-সুপার-অ্যাডমিন ইউজারের ডিফল্ট আগামী ৩ মাসের পূর্বাভাস ট্যাব সিঙ্ক
+    if (action === 'syncuserpermissions' || action === 'syncnonadminforecasttabs') {
+      var syncedPermCount = syncNonAdminForecastTabs(ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        updatedCount: syncedPermCount,
+        users: readUsersFromRange(ss, false),
+        message: 'নন-সুপার-অ্যাডমিন ইউজারদের Next 3 Month Forecast ট্যাব সিঙ্ক সম্পন্ন'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ৫.৯ আগামী ৩ মাসের প্ল্যান রিড (GET UPCOMING 3 MONTH)
+    if (action === 'getupcoming3month' || action === 'getforecast') {
+      var isSimGet = isSimplifiedUpcoming3MonthContext_(ss, sheet, data);
       return ContentService.createTextOutput(JSON.stringify({
         result: 'success',
         sheetTab: sheet.getName(),
+        isSimplified: isSimGet,
+        upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, data)
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ৫.৯.১ আগামী ৩ মাসের প্ল্যান সেভ (SAVE UPCOMING 3 MONTH - AS2:AV কলামে ফর্মুলাসহ সেভ)
+    if (action === 'saveupcoming3month' || action === 'upcoming3month' || action === 'saveforecast') {
+      var isSimSave = isSimplifiedUpcoming3MonthContext_(ss, sheet, data);
+      saveUpcoming3MonthToRange(sheet, data, ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success',
+        sheetTab: sheet.getName(),
+        isSimplified: isSimSave,
+        upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, data),
         message: 'আগামী ৩ মাসের প্ল্যান AS2:AV কলামে সেভ হয়েছে'
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // ৫.১০ বউ গিফট ডেটা সেভ (SAVE BOU GIFT - AX:AZ কলামে সেভ, পুরোনো ডাটা অক্ষত রেখে)
+    // ৫.১০ বউ গিফট ডেটা সেভ (SAVE BOU GIFT - শুধুমাত্র Super Admin ট্যাবে AX:AZ কলামে সেভ)
     if (action === 'savebougift' || action === 'bougift') {
+      if (isSimplifiedUpcoming3MonthContext_(ss, sheet, data)) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'forbidden',
+          sheetTab: sheet.getName(),
+          message: 'Bou Gift শুধুমাত্র Super Admin ট্যাবের জন্য নির্ধারিত'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
       var bouRows = Array.isArray(data.bouGift) ? data.bouGift : (Array.isArray(data.rows) ? data.rows : []);
       saveBouGiftToRange(sheet, bouRows);
       return ContentService.createTextOutput(JSON.stringify({
@@ -409,6 +442,17 @@ function doGet(e) {
     return handleDeleteUserFromRange(ss, params, params);
   }
 
+  // ১.৫.১ নন-সুপার-অ্যাডমিন ইউজারদের ডিফল্ট Next 3 Month Forecast ট্যাব সিঙ্ক
+  if (action === 'syncuserpermissions' || action === 'syncnonadminforecasttabs') {
+    var syncedCountGet = syncNonAdminForecastTabs(ss);
+    return ContentService.createTextOutput(JSON.stringify({
+      result: 'success',
+      updatedCount: syncedCountGet,
+      users: readUsersFromRange(ss, false),
+      message: 'নন-সুপার-অ্যাডমিন ইউজারদের Next 3 Month Forecast ট্যাব সিঙ্ক সম্পন্ন'
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
   var isFullSync = (action === '' || action === 'getdetails');
   var sheet = getTargetSheet(ss, tabName, !isFullSync && action !== 'createtab');
   
@@ -416,6 +460,7 @@ function doGet(e) {
   if (action === 'createtab') {
     ensureUnifiedTemplateHeaders(sheet);
     seedDefaultCategoriesForNewTab(sheet, ss);
+    seedDefaultUpcoming3MonthForNewTab_(sheet, ss);
     return ContentService.createTextOutput(JSON.stringify({
       result: 'success',
       sheetTab: sheet.getName(),
@@ -504,15 +549,27 @@ function doGet(e) {
     })).setMimeType(ContentService.MimeType.JSON);
   }
 
+  // ৮.১ আগামী ৩ মাসের প্ল্যান রিড (GET UPCOMING 3 MONTH)
+  if (action === 'getupcoming3month' || action === 'getforecast') {
+    var isSimGetAction = isSimplifiedUpcoming3MonthContext_(ss, sheet, params);
+    return ContentService.createTextOutput(JSON.stringify({
+      result: 'success',
+      sheetTab: sheet.getName(),
+      isSimplified: isSimGetAction,
+      upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, params)
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
   // ৯. নির্দিষ্ট ইউজারের সব ডেটা (Transactions, Budget, Categories, Month Mappings, Tasks, Users, Upcoming 3 Month) পড়া
+  var isSimplifiedSync = isSimplifiedUpcoming3MonthContext_(ss, sheet, params);
   var txData = readEntriesFromRange(sheet);
   var catData = readCategoriesFromRange(sheet, ss);
   var mapData = readMonthMappingsFromRange(sheet, ss);
   var budgetData = readBudgetsFromRange(sheet, ss);
   var taskData = readTasksFromRange(sheet, ss);
   var userData = readUsersFromRange(ss, false);
-  var upcoming3MData = readUpcoming3MonthFromRange(sheet);
-  var bouGiftData = readBouGiftFromRange(sheet);
+  var upcoming3MData = readUpcoming3MonthFromRange(sheet, ss, params);
+  var bouGiftData = isSimplifiedSync ? [] : readBouGiftFromRange(sheet);
   var pocketAuditData = readPocketAuditFromRange(sheet);
   var bajarListData = readBajarListFromRange(sheet);
   var bajarCatalogData = readBajarCatalogFromRange(sheet);
@@ -1454,7 +1511,10 @@ function saveUserToRange(ss, data) {
   var password = String(data.password || '').trim();
   var userSheetTab = String(data.userSheetTab || data.sheetTab || username).trim();
   var role = String(data.role || 'member').trim();
-  var accessTab = String(data.accessTab || 'summary, entry, details, settings').trim();
+  var accessTab = String(
+    data.accessTab ||
+    'summary, entry, details, bajar_list, pocket_audit, budget, upcoming_cost, upcoming_3_month, money_plant_365, monthly_summary, monthly_statement, lifetime_details, settings, theme'
+  ).trim();
 
   if (!username) return;
 
@@ -1487,6 +1547,13 @@ function saveUserToRange(ss, data) {
   }
   if (data.createdAt) {
     metaObj.createdAt = String(data.createdAt).trim();
+  }
+  if (data.assignedTheme) {
+    metaObj.assignedTheme = String(data.assignedTheme).trim();
+  }
+  if (data.tabSchemaVersion !== undefined && data.tabSchemaVersion !== null && data.tabSchemaVersion !== '') {
+    var verNum = Number(data.tabSchemaVersion);
+    if (verNum > 0) metaObj.tabSchemaVersion = verNum;
   }
   var metaStr = Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : '';
 
@@ -1598,13 +1665,17 @@ function readUsersFromRange(ss, includeCounts) {
         var password = colAN;
         var sheetTab = colAO || username;
         var role = colAP || 'member';
-        var rawAllowed = colAQ || 'summary,entry,details,budget,upcoming_cost,settings';
+        var rawAllowed =
+          colAQ ||
+          'summary,entry,details,bajar_list,pocket_audit,budget,upcoming_cost,upcoming_3_month,money_plant_365,monthly_summary,monthly_statement,lifetime_details,settings,theme';
         var allowedTabs = rawAllowed.split(',').map(function(s){return s.trim().toLowerCase();}).filter(function(s){return s !== '';});
 
         var isActive = true;
         var isReadOnly = false;
         var viewTargetTab = '';
         var createdAt = '';
+        var assignedTheme = '';
+        var tabSchemaVersion = 0;
 
         if (colAR) {
           if (colAR.charAt(0) === '{') {
@@ -1615,11 +1686,19 @@ function readUsersFromRange(ss, includeCounts) {
                 if (parsedMeta.isReadOnly === true) isReadOnly = true;
                 if (parsedMeta.viewTargetTab) viewTargetTab = String(parsedMeta.viewTargetTab).trim();
                 if (parsedMeta.createdAt) createdAt = String(parsedMeta.createdAt).trim();
+                if (parsedMeta.assignedTheme) assignedTheme = String(parsedMeta.assignedTheme).trim();
+                if (parsedMeta.tabSchemaVersion) tabSchemaVersion = Number(parsedMeta.tabSchemaVersion) || 0;
               }
             } catch (e) {}
           } else if (colAR.toLowerCase() === 'inactive' || colAR.toLowerCase() === 'false') {
             isActive = false;
           }
+        }
+
+        // Backward-compatible default: backfill upcoming_3_month for pre-v3 users when reading from sheet
+        var isSuperRow = username.toLowerCase() === 'abujar287' || role.toLowerCase() === 'super_admin';
+        if (!isSuperRow && tabSchemaVersion < 3 && allowedTabs.indexOf('upcoming_3_month') === -1) {
+          allowedTabs.push('upcoming_3_month');
         }
 
         var userObj = {
@@ -1632,7 +1711,9 @@ function readUsersFromRange(ss, includeCounts) {
           isActive: isActive,
           isReadOnly: isReadOnly,
           viewTargetTab: viewTargetTab,
-          createdAt: createdAt
+          createdAt: createdAt,
+          assignedTheme: assignedTheme,
+          tabSchemaVersion: tabSchemaVersion
         };
 
         if (shouldCount) {
@@ -1684,23 +1765,200 @@ function formatBouMonthLabel(val) {
   return str;
 }
 
-function saveUpcoming3MonthToRange(sheet, data) {
+var NON_ADMIN_FORECAST_CATEGORIES_ = [
+  'Room Rent',
+  'Gas',
+  'Wi-Fi',
+  'Electricity',
+  'Bazar',
+  'Hand Cost',
+  'Savings',
+  'Shopping',
+  'Family Cost'
+];
+
+var NON_ADMIN_FORECAST_ALIASES_ = {
+  'room rent': 'Room Rent',
+  'gas': 'Gas',
+  'wi-fi': 'Wi-Fi',
+  'wifi': 'Wi-Fi',
+  'wifi & internet': 'Wi-Fi',
+  'wi-fi & internet': 'Wi-Fi',
+  'electricity': 'Electricity',
+  'bazar': 'Bazar',
+  'বাজার': 'Bazar',
+  'bazar (বাজার)': 'Bazar',
+  'hand cost': 'Hand Cost',
+  'savings': 'Savings',
+  'saving': 'Savings',
+  'shopping': 'Shopping',
+  'family cost': 'Family Cost'
+};
+
+function isSimplifiedUpcoming3MonthContext_(ss, sheet, dataOrParams) {
+  var opts = dataOrParams || {};
+  if (opts.isSimplified === true || String(opts.isSimplified || '').toLowerCase() === 'true') {
+    return true;
+  }
+  var reqRole = String(opts.role || '').trim().toLowerCase();
+  if (reqRole && reqRole !== 'super_admin') {
+    return true;
+  }
+  var sheetName = sheet ? String(sheet.getName() || '').trim().toLowerCase() : '';
+  if (sheetName && sheetName !== 'abujar287') {
+    return true;
+  }
+  if (opts.isSimplified === false || String(opts.isSimplified || '').toLowerCase() === 'false') {
+    if (sheetName === 'abujar287') return false;
+  }
+  return false;
+}
+
+function sanitizeNonAdminUpcoming3MonthData_(raw) {
+  var src = raw || {};
+  var mLabels = Array.isArray(src.monthLabels) ? src.monthLabels : ['', '', ''];
+  var toTuple = function(arr) {
+    return [
+      Number(arr && arr[0]) || 0,
+      Number(arr && arr[1]) || 0,
+      Number(arr && arr[2]) || 0
+    ];
+  };
+  var srcVals = (src.categoryValues && typeof src.categoryValues === 'object') ? src.categoryValues : {};
+  var lowerMap = {};
+  var keys = Object.keys(srcVals);
+  for (var i = 0; i < keys.length; i++) {
+    var rawKey = String(keys[i] || '').trim().toLowerCase();
+    var canonical = NON_ADMIN_FORECAST_ALIASES_[rawKey];
+    if (canonical && !lowerMap[canonical]) {
+      lowerMap[canonical] = toTuple(srcVals[keys[i]]);
+    }
+  }
+
+  var catValues = {};
+  for (var c = 0; c < NON_ADMIN_FORECAST_CATEGORIES_.length; c++) {
+    var catName = NON_ADMIN_FORECAST_CATEGORIES_[c];
+    catValues[catName] = lowerMap[catName] ? lowerMap[catName] : [0, 0, 0];
+  }
+
+  return {
+    monthLabels: [
+      mLabels[0] ? String(mLabels[0]).trim() : '',
+      mLabels[1] ? String(mLabels[1]).trim() : '',
+      mLabels[2] ? String(mLabels[2]).trim() : ''
+    ],
+    categories: NON_ADMIN_FORECAST_CATEGORIES_.slice(),
+    categoryValues: catValues,
+    salary: toTuple(src.salary),
+    have: toTuple(src.have),
+    loan: toTuple(src.loan),
+    bkashLoanTotal: 0,
+    forceRebuild: src.forceRebuild === true || String(src.forceRebuild || '').toLowerCase() === 'true',
+    isSimplified: true
+  };
+}
+
+function seedDefaultUpcoming3MonthForNewTab_(sheet, ss) {
+  if (!sheet) return;
+  if (sheet.getName().trim().toLowerCase() === 'abujar287') return;
+  var existing = readUpcoming3MonthFromRange(sheet, ss, { isSimplified: true });
+  if (existing) return;
+  saveUpcoming3MonthToRange(sheet, sanitizeNonAdminUpcoming3MonthData_({ forceRebuild: true }), ss);
+}
+
+function syncNonAdminForecastTabs(ss) {
+  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+  var mainSheet = getTargetSheet(ss, 'abujar287', true);
+  if (!mainSheet) return 0;
+
+  var lastRow = mainSheet.getLastRow();
+  if (lastRow < 3) return 0;
+
+  var numColsToRead = mainSheet.getMaxColumns() >= 44 ? 7 : 6;
+  if (mainSheet.getMaxColumns() < 44) {
+    mainSheet.insertColumnsAfter(mainSheet.getMaxColumns(), 44 - mainSheet.getMaxColumns());
+    numColsToRead = 7;
+  }
+
+  var vals = mainSheet.getRange(3, 38, lastRow - 2, numColsToRead).getValues();
+  var updatedCount = 0;
+
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    var username = String(r[1] || r[0] || '').trim().toLowerCase();
+    if (!username || username === 'username' || username === 'full name' || username === 'abujar287') {
+      continue;
+    }
+    var sheetTabName = String(r[3] || username).trim();
+    var role = String(r[4] || 'member').trim().toLowerCase();
+    if (role === 'super_admin') continue;
+
+    var rawAllowed = String(r[5] || '').trim();
+    var tabsArr = rawAllowed
+      ? rawAllowed.split(',').map(function(s) { return s.trim().toLowerCase(); }).filter(function(s) { return s !== ''; })
+      : ['summary', 'entry', 'details', 'bajar_list', 'pocket_audit', 'budget', 'upcoming_cost', 'upcoming_3_month', 'money_plant_365', 'monthly_summary', 'monthly_statement', 'lifetime_details', 'settings', 'theme'];
+
+    var colAR = String(r[6] || '').trim();
+    var metaObj = {};
+    if (colAR && colAR.charAt(0) === '{') {
+      try {
+        var parsed = JSON.parse(colAR);
+        if (parsed && typeof parsed === 'object') metaObj = parsed;
+      } catch (e) {}
+    } else if (colAR.toLowerCase() === 'inactive' || colAR.toLowerCase() === 'false') {
+      metaObj.isActive = false;
+    }
+
+    var currentVer = Number(metaObj.tabSchemaVersion) || 0;
+    var rowModified = false;
+
+    if (currentVer < 3) {
+      if (tabsArr.indexOf('upcoming_3_month') === -1) {
+        tabsArr.push('upcoming_3_month');
+      }
+      metaObj.tabSchemaVersion = 3;
+      rowModified = true;
+    }
+
+    if (rowModified) {
+      var targetRow = i + 3;
+      mainSheet.getRange(targetRow, 43).setValue(tabsArr.join(', '));
+      mainSheet.getRange(targetRow, 44).setValue(JSON.stringify(metaObj));
+      updatedCount++;
+    }
+
+    if (role !== 'super_admin_2' && sheetTabName && sheetTabName.toLowerCase() !== 'abujar287') {
+      var uSheet = ss.getSheetByName(sheetTabName);
+      if (uSheet) {
+        ensureUnifiedTemplateHeaders(uSheet);
+        seedDefaultUpcoming3MonthForNewTab_(uSheet, ss);
+      }
+    }
+  }
+
+  return updatedCount;
+}
+
+function saveUpcoming3MonthToRange(sheet, data, ss) {
   if (sheet.getMaxColumns() < 48) {
     sheet.insertColumnsAfter(sheet.getMaxColumns(), 48 - sheet.getMaxColumns());
   }
   ensureUnifiedTemplateHeaders(sheet);
 
-  var mLabels = Array.isArray(data.monthLabels) ? data.monthLabels : ['', '', ''];
+  var isSimplified = isSimplifiedUpcoming3MonthContext_(ss, sheet, data);
+  var effectiveData = isSimplified ? sanitizeNonAdminUpcoming3MonthData_(data) : (data || {});
+
+  var mLabels = Array.isArray(effectiveData.monthLabels) ? effectiveData.monthLabels : ['', '', ''];
   var m1 = mLabels[0] ? String(mLabels[0]).trim() : '';
   var m2 = mLabels[1] ? String(mLabels[1]).trim() : '';
   var m3 = mLabels[2] ? String(mLabels[2]).trim() : '';
 
-  var cats = Array.isArray(data.categories) ? data.categories : [];
-  var catValues = (data.categoryValues && typeof data.categoryValues === 'object') ? data.categoryValues : {};
-  var sal = Array.isArray(data.salary) ? data.salary : [0, 0, 0];
-  var have = Array.isArray(data.have) ? data.have : [0, 0, 0];
-  var loan = Array.isArray(data.loan) ? data.loan : [0, 0, 0];
-  var bkashTotal = Number(data.bkashLoanTotal) || 0;
+  var cats = Array.isArray(effectiveData.categories) ? effectiveData.categories : [];
+  var catValues = (effectiveData.categoryValues && typeof effectiveData.categoryValues === 'object') ? effectiveData.categoryValues : {};
+  var sal = Array.isArray(effectiveData.salary) ? effectiveData.salary : [0, 0, 0];
+  var have = Array.isArray(effectiveData.have) ? effectiveData.have : [0, 0, 0];
+  var loan = Array.isArray(effectiveData.loan) ? effectiveData.loan : [0, 0, 0];
+  var bkashTotal = isSimplified ? 0 : (Number(effectiveData.bkashLoanTotal) || 0);
 
   var targetCats = [];
   for (var i = 0; i < cats.length; i++) {
@@ -1720,7 +1978,7 @@ function saveUpcoming3MonthToRange(sheet, data) {
 
   // Check if existing AS3:AV structure matches target categories & key rows
   // If structure matches, update ONLY changed data cells in-place!
-  var forceRebuild = data.forceRebuild === true || String(data.forceRebuild).toLowerCase() === 'true';
+  var forceRebuild = effectiveData.forceRebuild === true || String(effectiveData.forceRebuild).toLowerCase() === 'true';
   var lastRow = sheet.getLastRow();
   var canUpdateInPlace = !forceRebuild && lastRow >= 3;
   var existingCats = [];
@@ -1750,8 +2008,16 @@ function saveUpcoming3MonthToRange(sheet, data) {
       } else if (low === 'bkash loan total') {
         inCatSection = false;
         rowMap.bkashTotal = { row: rNum, vals: existingRangeVals[r] };
-      } else if (low === 'total' || low === 'arrear' || low === 'bkash loan payment' || low === 'final due') {
+        if (isSimplified) {
+          canUpdateInPlace = false;
+          break;
+        }
+      } else if (low === 'total' || low === 'arrear' || low === 'arrears' || low === 'bkash loan payment' || low === 'final due') {
         inCatSection = false;
+        if (isSimplified && (low === 'bkash loan payment' || low === 'final due')) {
+          canUpdateInPlace = false;
+          break;
+        }
       } else if (inCatSection) {
         existingCats.push({ name: lbl, nameLower: low, row: rNum, vals: existingRangeVals[r] });
       }
@@ -1760,7 +2026,7 @@ function saveUpcoming3MonthToRange(sheet, data) {
     if (
       canUpdateInPlace &&
       (existingCats.length !== targetCats.length ||
-      !rowMap.salary || !rowMap.have || !rowMap.loan || !rowMap.bkashTotal)
+      !rowMap.salary || !rowMap.have || !rowMap.loan || (!isSimplified && !rowMap.bkashTotal))
     ) {
       canUpdateInPlace = false;
     } else if (canUpdateInPlace) {
@@ -1814,7 +2080,7 @@ function saveUpcoming3MonthToRange(sheet, data) {
       sheet.getRange(rowMap.loan.row, 46, 1, 3).setValues([[l1, l2, l3]]);
     }
 
-    if ((Number(rowMap.bkashTotal.vals[1]) || 0) !== bkashTotal) {
+    if (!isSimplified && rowMap.bkashTotal && (Number(rowMap.bkashTotal.vals[1]) || 0) !== bkashTotal) {
       sheet.getRange(rowMap.bkashTotal.row, 46).setValue(bkashTotal);
     }
     return;
@@ -1861,25 +2127,29 @@ function saveUpcoming3MonthToRange(sheet, data) {
     '=AV' + rTotal + '-SUM(AV' + catStartRow + ':AV' + catEndRow + ')'
   ]);
 
-  allRows.push(['', '', '', '']);
-  var rBkashTot = catStartRow + allRows.length;
-  allRows.push(['Bkash Loan Total', bkashTotal, '', '']);
+  var rBkashTot = 0;
+  var rFinalDue = 0;
+  if (!isSimplified) {
+    allRows.push(['', '', '', '']);
+    rBkashTot = catStartRow + allRows.length;
+    allRows.push(['Bkash Loan Total', bkashTotal, '', '']);
 
-  var rBkashPay = catStartRow + allRows.length;
-  allRows.push([
-    'Bkash Loan Payment',
-    '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AT' + catStartRow + ':AT' + catEndRow + ')',
-    '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AU' + catStartRow + ':AU' + catEndRow + ')',
-    '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AV' + catStartRow + ':AV' + catEndRow + ')'
-  ]);
+    var rBkashPay = catStartRow + allRows.length;
+    allRows.push([
+      'Bkash Loan Payment',
+      '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AT' + catStartRow + ':AT' + catEndRow + ')',
+      '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AU' + catStartRow + ':AU' + catEndRow + ')',
+      '=SUMIF($AS$' + catStartRow + ':$AS$' + catEndRow + ',"*Bkash*",AV' + catStartRow + ':AV' + catEndRow + ')'
+    ]);
 
-  var rFinalDue = catStartRow + allRows.length;
-  allRows.push([
-    'Final Due',
-    '=AT' + rBkashTot + '-AT' + rBkashPay,
-    '=AT' + rFinalDue + '-AU' + rBkashPay,
-    '=AU' + rFinalDue + '-AV' + rBkashPay
-  ]);
+    rFinalDue = catStartRow + allRows.length;
+    allRows.push([
+      'Final Due',
+      '=AT' + rBkashTot + '-AT' + rBkashPay,
+      '=AT' + rFinalDue + '-AU' + rBkashPay,
+      '=AU' + rFinalDue + '-AV' + rBkashPay
+    ]);
+  }
 
   var totalWritten = allRows.length;
   sheet.getRange(3, 45, totalWritten, 4).setValues(allRows);
@@ -1889,18 +2159,21 @@ function saveUpcoming3MonthToRange(sheet, data) {
     sheet.getRange(catEndRow + 1, 45, 1, 4).setBorder(false, false, false, false, false, false);
     sheet.getRange(rSal, 45, 5, 4).setBorder(true, true, true, true, true, true).setFontWeight('normal');
     sheet.getRange(rTotal, 45, 2, 4).setFontWeight('bold');
-    sheet.getRange(rArrear + 1, 45, 1, 4).setBorder(false, false, false, false, false, false);
-    sheet.getRange(rBkashTot, 45, 3, 4).setBorder(true, true, true, true, true, true).setFontWeight('normal');
-    sheet.getRange(rFinalDue, 45, 1, 4).setFontWeight('bold');
+    if (!isSimplified && rBkashTot > 0 && rFinalDue > 0) {
+      sheet.getRange(rArrear + 1, 45, 1, 4).setBorder(false, false, false, false, false, false);
+      sheet.getRange(rBkashTot, 45, 3, 4).setBorder(true, true, true, true, true, true).setFontWeight('normal');
+      sheet.getRange(rFinalDue, 45, 1, 4).setFontWeight('bold');
+    }
     sheet.getRange(3, 46, totalWritten, 3).setNumberFormat('#,##0');
   } catch (e) {}
 }
 
-function readUpcoming3MonthFromRange(sheet) {
+function readUpcoming3MonthFromRange(sheet, ss, dataOrParams) {
   if (sheet.getMaxColumns() < 48) return null;
   var lastRow = sheet.getLastRow();
   if (lastRow < 3) return null;
 
+  var isSimplified = isSimplifiedUpcoming3MonthContext_(ss, sheet, dataOrParams);
   var vals = sheet.getRange(2, 45, lastRow - 1, 4).getValues();
   if (!vals || vals.length < 2) return null;
 
@@ -1943,7 +2216,7 @@ function readUpcoming3MonthFromRange(sheet) {
       inCategories = false;
       loan = [v1, v2, v3];
       if (v1 || v2 || v3) hasFunding = true;
-    } else if (lower === 'total' || lower === 'arrear' || lower === 'bkash loan payment' || lower === 'final due') {
+    } else if (lower === 'total' || lower === 'arrear' || lower === 'arrears' || lower === 'bkash loan payment' || lower === 'final due') {
       inCategories = false;
     } else if (lower === 'bkash loan total') {
       inCategories = false;
@@ -1958,7 +2231,7 @@ function readUpcoming3MonthFromRange(sheet) {
     return null;
   }
 
-  return {
+  var parsedPlan = {
     monthLabels: monthLabels,
     categories: categories,
     categoryValues: categoryValues,
@@ -1967,6 +2240,12 @@ function readUpcoming3MonthFromRange(sheet) {
     loan: loan,
     bkashLoanTotal: bkashLoanTotal
   };
+
+  if (isSimplified) {
+    return sanitizeNonAdminUpcoming3MonthData_(parsedPlan);
+  }
+
+  return parsedPlan;
 }
 
 // ----------------------------------------------------
@@ -2602,5 +2881,6 @@ function setupSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var mainSheet = getTargetSheet(ss, 'abujar287');
   ensureUnifiedTemplateHeaders(mainSheet);
-  Logger.log('Sheet setup complete!');
+  var syncedUsers = syncNonAdminForecastTabs(ss);
+  Logger.log('Sheet setup complete! Synced non-admin forecast tabs: ' + syncedUsers);
 }

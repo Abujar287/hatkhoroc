@@ -14,7 +14,8 @@ import {
   RefreshCw,
   Gift,
   Edit3,
-  X
+  X,
+  ArrowLeft
 } from 'lucide-react';
 import { BouGiftEntry, MonthMapping, Transaction, Upcoming3MonthPlan } from '../types';
 import {
@@ -27,6 +28,10 @@ import {
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
+import {
+  SIMPLIFIED_CATEGORY_SPECS,
+  sanitizeNonAdminUpcoming3MonthPlan
+} from '../utils/forecastUtils';
 import { CategoryIcon } from './CategoryIcon';
 
 interface Upcoming3MonthTabProps {
@@ -41,6 +46,10 @@ interface Upcoming3MonthTabProps {
   remoteBouGift?: BouGiftEntry[];
   remoteBouGiftVersion?: number;
   onSaveBouGift: (rows: BouGiftEntry[]) => Promise<boolean>;
+  isSimplified?: boolean;
+  isPreview?: boolean;
+  isReadOnly?: boolean;
+  onClosePreview?: () => void;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
 }
@@ -300,9 +309,15 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
   remoteBouGift,
   remoteBouGiftVersion = 0,
   onSaveBouGift,
+  isSimplified = false,
+  isPreview = false,
+  isReadOnly = false,
+  onClosePreview,
   lang,
   t
 }) => {
+  const effectiveSimplified = isSimplified || isPreview;
+  const syncDisabled = isPreview || isReadOnly;
   const storageKey = `app_upcoming_3m_plan_v2_${currentTab}`;
   const bouStorageKey = `app_bou_gift_v1_${currentTab}`;
 
@@ -311,13 +326,16 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = normalizeLoadedPlan(JSON.parse(saved));
-        if (parsed) return parsed;
+        if (parsed) {
+          return effectiveSimplified && !isPreview ? sanitizeNonAdminUpcoming3MonthPlan(parsed) : parsed;
+        }
       }
     } catch {}
-    return createDefaultPlan();
+    return effectiveSimplified && !isPreview ? sanitizeNonAdminUpcoming3MonthPlan(null) : createDefaultPlan();
   });
 
   const [bouGiftRows, setBouGiftRows] = useState<BouGiftEntry[]>(() => {
+    if (effectiveSimplified) return [];
     try {
       const saved = localStorage.getItem(bouStorageKey);
       if (saved) {
@@ -347,6 +365,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
   // Reload when user tab switches
   useEffect(() => {
+    if (isPreview) return;
     isDirtyRef.current = false;
     structureDirtyRef.current = false;
     setSyncState('idle');
@@ -355,22 +374,30 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       if (saved) {
         const parsed = normalizeLoadedPlan(JSON.parse(saved));
         if (parsed) {
-          setPlan(parsed);
-          lastSavedJsonRef.current = JSON.stringify({ ...parsed, forceRebuild: false });
+          const finalPlan = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(parsed) : parsed;
+          setPlan(finalPlan);
+          lastSavedJsonRef.current = JSON.stringify({ ...finalPlan, forceRebuild: false });
         } else {
-          const fresh = createDefaultPlan();
+          const fresh = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(null) : createDefaultPlan();
           setPlan(fresh);
           lastSavedJsonRef.current = '';
         }
       } else {
-        const fresh = createDefaultPlan();
+        const fresh = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(null) : createDefaultPlan();
         setPlan(fresh);
         lastSavedJsonRef.current = '';
       }
     } catch {
-      const fresh = createDefaultPlan();
+      const fresh = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(null) : createDefaultPlan();
       setPlan(fresh);
       lastSavedJsonRef.current = '';
+    }
+
+    if (effectiveSimplified) {
+      bouDirtyRef.current = false;
+      setBouGiftRows([]);
+      lastSavedBouJsonRef.current = '';
+      return;
     }
 
     bouDirtyRef.current = false;
@@ -398,37 +425,42 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
     const freshBou = mergeBouGiftEntries();
     setBouGiftRows(freshBou);
     lastSavedBouJsonRef.current = '';
-  }, [storageKey, bouStorageKey]);
+  }, [storageKey, bouStorageKey, isPreview, effectiveSimplified]);
 
   // Hydrate from Google Sheet AS2:AV on sync
   useEffect(() => {
-    if (!remotePlanVersion || isDirtyRef.current) return;
+    if (isPreview || !remotePlanVersion || isDirtyRef.current) return;
     if (remotePlan === null) {
-      const fresh = createDefaultPlan();
+      const fresh = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(null) : createDefaultPlan();
       lastSavedJsonRef.current = '';
       setPlan(fresh);
-      try {
-        localStorage.removeItem(storageKey);
-      } catch {}
+      if (!isReadOnly) {
+        try {
+          localStorage.removeItem(storageKey);
+        } catch {}
+      }
       return;
     }
     if (!remotePlan) return;
     const normalized = normalizeLoadedPlan(remotePlan);
     if (!normalized) return;
+    const finalPlan = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(normalized) : normalized;
 
     lastSavedJsonRef.current = JSON.stringify({
-      ...normalized,
-      monthLabels: normalized.monthLabels || ['', '', '']
+      ...finalPlan,
+      monthLabels: finalPlan.monthLabels || ['', '', '']
     });
-    setPlan(normalized);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(normalized));
-    } catch {}
-  }, [remotePlan, remotePlanVersion, storageKey]);
+    setPlan(finalPlan);
+    if (!isReadOnly) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(finalPlan));
+      } catch {}
+    }
+  }, [remotePlan, remotePlanVersion, storageKey, isPreview, isReadOnly, effectiveSimplified]);
 
   // Hydrate Bou Gift from Google Sheet AX:AZ on sync (never wipes existing sheet rows; appends only missing new month)
   useEffect(() => {
-    if (!remoteBouGiftVersion || bouDirtyRef.current) return;
+    if (effectiveSimplified || isPreview || isReadOnly || !remoteBouGiftVersion || bouDirtyRef.current) return;
     const remoteArr = Array.isArray(remoteBouGift) ? remoteBouGift : [];
     const merged = mergeBouGiftEntries(remoteArr);
     const remoteKeys = new Set(remoteArr.map(r => normalizeBouMonthKey(r.month)).filter(Boolean));
@@ -582,6 +614,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
   // Auto-populate Funds & Arrear -> Salary with each month's Monthly Balance
   useEffect(() => {
+    if (syncDisabled) return;
     setPlan(prev => {
       let changed = false;
       const nextSalary: [number, number, number] = [...prev.salary] as [number, number, number];
@@ -631,19 +664,20 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       } catch {}
       return updated;
     });
-  }, [monthlyBalanceData, upcomingMonths, monthLabelsTuple, storageKey, remotePlanVersion]);
+  }, [monthlyBalanceData, upcomingMonths, monthLabelsTuple, storageKey, remotePlanVersion, syncDisabled]);
 
   // Debounced auto-save to Google Sheet AS2:AV whenever edited
   useEffect(() => {
-    if (!isDirtyRef.current) return;
+    if (syncDisabled || !isDirtyRef.current) return;
 
     const shouldRebuild = structureDirtyRef.current;
+    const basePlan = effectiveSimplified ? sanitizeNonAdminUpcoming3MonthPlan(plan) : plan;
     const payload: Upcoming3MonthPlan = {
-      ...plan,
+      ...basePlan,
       monthLabels: monthLabelsTuple,
       forceRebuild: shouldRebuild
     };
-    const serialized = JSON.stringify({ ...plan, monthLabels: monthLabelsTuple });
+    const serialized = JSON.stringify({ ...basePlan, monthLabels: monthLabelsTuple });
     if (!shouldRebuild && serialized === lastSavedJsonRef.current) return;
 
     setSyncState('saving');
@@ -664,11 +698,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [plan, monthLabelsTuple, onSyncPlan]);
+  }, [plan, monthLabelsTuple, onSyncPlan, syncDisabled, effectiveSimplified]);
 
   // Debounced auto-save for Bou Gift to Google Sheet AX:AZ (updates only changed cells & appends new months)
   useEffect(() => {
-    if (!bouDirtyRef.current) return;
+    if (effectiveSimplified || syncDisabled || !bouDirtyRef.current) return;
 
     const serialized = JSON.stringify(bouGiftRows);
     if (serialized === lastSavedBouJsonRef.current) return;
@@ -690,15 +724,20 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
     return () => {
       if (bouDebounceRef.current) clearTimeout(bouDebounceRef.current);
     };
-  }, [bouGiftRows, onSaveBouGift]);
+  }, [bouGiftRows, onSaveBouGift, effectiveSimplified, syncDisabled]);
 
   const updatePlan = (updater: (prev: Upcoming3MonthPlan) => Upcoming3MonthPlan) => {
-    isDirtyRef.current = true;
+    if (isReadOnly) return;
+    if (!isPreview) {
+      isDirtyRef.current = true;
+    }
     setPlan(prev => {
       const next = updater(prev);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify({ ...next, monthLabels: monthLabelsTuple }));
-      } catch {}
+      if (!isPreview) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ ...next, monthLabels: monthLabelsTuple }));
+        } catch {}
+      }
       return next;
     });
   };
@@ -713,12 +752,21 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
   // Handlers
   const handleCategoryAmountChange = (cat: string, monthIdx: 0 | 1 | 2, rawVal: string) => {
+    if (isReadOnly) return;
     const num = parseNumericInput(rawVal);
+    const needsAddToList = !plan.categories.some(c => c.toLowerCase() === cat.toLowerCase());
+    if (needsAddToList && !syncDisabled) {
+      structureDirtyRef.current = true;
+    }
     updatePlan(prev => {
       const row = [...(prev.categoryValues[cat] || [0, 0, 0])] as [number, number, number];
       row[monthIdx] = num;
+      const nextCategories = prev.categories.some(c => c.toLowerCase() === cat.toLowerCase())
+        ? prev.categories
+        : [...prev.categories, cat];
       return {
         ...prev,
+        categories: nextCategories,
         categoryValues: {
           ...prev.categoryValues,
           [cat]: row
@@ -728,6 +776,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
   };
 
   const openCategoryModal = (cat: string) => {
+    if (isReadOnly) return;
     const vals = plan.categoryValues[cat] || [0, 0, 0];
     setEditingCategory(cat);
     setEditCategoryName(cat);
@@ -771,29 +820,34 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       return;
     }
 
-    const isRenamed = cleaned !== editingCategory;
+    const isRenamed = !effectiveSimplified && cleaned !== editingCategory;
     const nextTuple: [number, number, number] = [
       parseNumericInput(editCategoryValues[0]),
       parseNumericInput(editCategoryValues[1]),
       parseNumericInput(editCategoryValues[2])
     ];
 
-    if (isRenamed) {
+    if (isRenamed && !isPreview) {
       structureDirtyRef.current = true;
     }
 
     updatePlan(prev => {
+      const targetKey = isRenamed ? cleaned : editingCategory;
       const nextVals = { ...prev.categoryValues };
       if (isRenamed) {
         delete nextVals[editingCategory];
       }
-      nextVals[cleaned] = nextTuple;
+      nextVals[targetKey] = nextTuple;
+
+      const baseCats = prev.categories.some(c => c === editingCategory)
+        ? prev.categories
+        : [...prev.categories, editingCategory];
 
       return {
         ...prev,
         categories: isRenamed
-          ? prev.categories.map(c => (c === editingCategory ? cleaned : c))
-          : prev.categories,
+          ? baseCats.map(c => (c === editingCategory ? cleaned : c))
+          : baseCats,
         categoryValues: nextVals
       };
     });
@@ -836,6 +890,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
   };
 
   const handleFundingChange = (field: 'salary' | 'have' | 'loan', monthIdx: 0 | 1 | 2, rawVal: string) => {
+    if (isReadOnly) return;
     const num = field === 'salary' ? parseSignedNumericInput(rawVal) : parseNumericInput(rawVal);
     if (field === 'salary') {
       const slotKey = upcomingMonths[monthIdx]?.key;
@@ -873,20 +928,55 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
     });
   };
 
-  // Formula Calculations (Matching Spreadsheet Exactly)
+  // Visible categories for either Super Admin (all categories, 100% untouched) or Non-Super-Admin simplified view (exact 9 categories)
+  const displayCategoryRows = useMemo(() => {
+    if (!effectiveSimplified) {
+      return plan.categories.map(cat => ({
+        storageKey: cat,
+        displayName: cat
+      }));
+    }
+
+    const existingLowerMap = new Map<string, string>();
+    plan.categories.forEach(cat => {
+      existingLowerMap.set(cat.trim().toLowerCase(), cat);
+    });
+
+    return SIMPLIFIED_CATEGORY_SPECS.map(spec => {
+      const matched = spec.aliases
+        .map(alias => existingLowerMap.get(alias))
+        .find((val): val is string => Boolean(val));
+      return {
+        storageKey: matched || spec.key,
+        displayName: lang === 'bn' ? spec.labelBn : spec.labelEn
+      };
+    });
+  }, [effectiveSimplified, plan.categories, lang]);
+
+  // Formula Calculations (Matching Spreadsheet Exactly; Super Admin logic 100% unchanged)
   const calc = useMemo(() => {
     const categoryTotals: [number, number, number] = [0, 0, 0];
     const bkashPayments: [number, number, number] = [0, 0, 0];
 
-    plan.categories.forEach(cat => {
-      const vals = plan.categoryValues[cat] || [0, 0, 0];
-      const isBkash = isBkashLoanCategory(cat);
-      for (let i = 0; i < 3; i++) {
-        const v = Number(vals[i]) || 0;
-        categoryTotals[i] += v;
-        if (isBkash) bkashPayments[i] += v;
-      }
-    });
+    if (effectiveSimplified) {
+      displayCategoryRows.forEach(row => {
+        const vals = plan.categoryValues[row.storageKey] || [0, 0, 0];
+        for (let i = 0; i < 3; i++) {
+          const v = Number(vals[i]) || 0;
+          categoryTotals[i] += v;
+        }
+      });
+    } else {
+      plan.categories.forEach(cat => {
+        const vals = plan.categoryValues[cat] || [0, 0, 0];
+        const isBkash = isBkashLoanCategory(cat);
+        for (let i = 0; i < 3; i++) {
+          const v = Number(vals[i]) || 0;
+          categoryTotals[i] += v;
+          if (isBkash) bkashPayments[i] += v;
+        }
+      });
+    }
 
     const fundingTotals: [number, number, number] = [
       (Number(plan.salary[0]) || 0) + (Number(plan.have[0]) || 0) + (Number(plan.loan[0]) || 0),
@@ -925,10 +1015,34 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       bouTotalGive,
       bouDue
     };
-  }, [plan, bouGiftRows]);
+  }, [plan, bouGiftRows, effectiveSimplified, displayCategoryRows]);
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-3 sm:space-y-4 pb-16 animate-fadeIn">
+      {isPreview && onClosePreview && (
+        <div className="bg-sky-500/15 border border-sky-400/30 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[10px] font-black uppercase tracking-wider shrink-0">
+              {t('User View Preview', 'ইউজার প্রিভিউ')}
+            </span>
+            <span className="text-[11px] sm:text-xs font-semibold text-zinc-200 truncate">
+              {t(
+                'Previewing simplified Next 3 Month Forecast (Super Admin data stays unchanged)',
+                'নন-সুপার-অ্যাডমিন ৩ মাসের পূর্বাভাস প্রিভিউ (আপনার ডাটা অপরিবর্তিত থাকবে)'
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClosePreview}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{t('Back to Users', 'ইউজারে ফিরুন')}</span>
+          </button>
+        </div>
+      )}
+
       {/* ================================================================ */}
       {/* TOP SUMMARY: NEXT 3 MONTHS AFTER DEFAULT MONTH                   */}
       {/* ================================================================ */}
@@ -943,10 +1057,12 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 <h2 className="text-xs sm:text-base font-black text-zinc-100 tracking-tight">
                   {t('Upcoming 3 Month Plan', 'আগামী ৩ মাসের পরিকল্পনা')}
                 </h2>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/25 text-purple-300 text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider">
-                  <Shield className="w-2.5 h-2.5 text-purple-400" />
-                  Super Admin
-                </span>
+                {!effectiveSimplified && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/25 text-purple-300 text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider">
+                    <Shield className="w-2.5 h-2.5 text-purple-400" />
+                    Super Admin
+                  </span>
+                )}
               </div>
               {defaultMonthLabel && (
                 <p className="text-[10px] sm:text-xs text-zinc-400 font-medium mt-0.5">
@@ -956,7 +1072,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             </div>
           </div>
 
-          {syncState !== 'idle' && (
+          {!isPreview && syncState !== 'idle' && (
             <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-white/[0.05] border border-white/10 text-[9.5px] sm:text-[10px] font-bold">
               {syncState === 'saving' && (
                 <>
@@ -1027,7 +1143,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
 
               <tr className="hover:bg-white/[0.04]">
                 <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
-                  {t('Arrear', 'বকেয়া')}
+                  {effectiveSimplified ? t('Arrears', 'বকেয়া') : t('Arrear', 'বকেয়া')}
                 </td>
                 {calc.arrears.map((arrear, idx) => (
                   <td
@@ -1042,32 +1158,36 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 ))}
               </tr>
 
-              <tr className="hover:bg-white/[0.04]">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
-                  {t('Bkash Paid', 'বিকাশ পেইড')}
-                </td>
-                {calc.bkashPayments.map((paid, idx) => (
-                  <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-white tabular-nums">
-                    {formatNumberLocale(paid, lang)}
-                  </td>
-                ))}
-              </tr>
+              {!effectiveSimplified && (
+                <>
+                  <tr className="hover:bg-white/[0.04]">
+                    <td className="py-1.5 px-2 sm:px-3.5 font-bold text-zinc-300 border-r border-white/[0.08] leading-tight">
+                      {t('Bkash Paid', 'বিকাশ পেইড')}
+                    </td>
+                    {calc.bkashPayments.map((paid, idx) => (
+                      <td key={idx} className="py-1.5 px-1 sm:px-3 text-center font-extrabold text-white tabular-nums">
+                        {formatNumberLocale(paid, lang)}
+                      </td>
+                    ))}
+                  </tr>
 
-              <tr className="bg-amber-500/10 hover:bg-amber-500/15">
-                <td className="py-1.5 px-2 sm:px-3.5 font-bold text-amber-300 border-r border-white/[0.08] leading-tight">
-                  {t('Bkash Lon Due', 'বিকাশ লোন বাকি')}
-                </td>
-                {calc.bkashFinalDue.map((due, idx) => (
-                  <td
-                    key={idx}
-                    className={`py-1.5 px-1 sm:px-3 text-center font-extrabold tabular-nums ${
-                      due <= 0 ? 'text-white' : 'text-amber-300'
-                    }`}
-                  >
-                    {formatNumberLocale(due, lang)}
-                  </td>
-                ))}
-              </tr>
+                  <tr className="bg-amber-500/10 hover:bg-amber-500/15">
+                    <td className="py-1.5 px-2 sm:px-3.5 font-bold text-amber-300 border-r border-white/[0.08] leading-tight">
+                      {t('Bkash Lon Due', 'বিকাশ লোন বাকি')}
+                    </td>
+                    {calc.bkashFinalDue.map((due, idx) => (
+                      <td
+                        key={idx}
+                        className={`py-1.5 px-1 sm:px-3 text-center font-extrabold tabular-nums ${
+                          due <= 0 ? 'text-white' : 'text-amber-300'
+                        }`}
+                      >
+                        {formatNumberLocale(due, lang)}
+                      </td>
+                    ))}
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>
@@ -1085,7 +1205,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             </h3>
           </div>
           <span className="text-[9.5px] sm:text-[10px] font-semibold text-zinc-400">
-            {plan.categories.length} {t('categories', 'টি ক্যাটাগরি')}
+            {displayCategoryRows.length} {t('categories', 'টি ক্যাটাগরি')}
           </span>
         </div>
 
@@ -1123,10 +1243,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.07] text-[10px] sm:text-xs text-zinc-100">
-            {plan.categories.map(cat => {
+            {displayCategoryRows.map(row => {
+              const cat = row.storageKey;
               const vals = plan.categoryValues[cat] || [0, 0, 0];
               const rowTotal = (Number(vals[0]) || 0) + (Number(vals[1]) || 0) + (Number(vals[2]) || 0);
-              const isBkash = isBkashLoanCategory(cat);
+              const isBkash = !effectiveSimplified && isBkashLoanCategory(cat);
 
               return (
                 <tr
@@ -1139,12 +1260,13 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                     <button
                       type="button"
                       onClick={() => openCategoryModal(cat)}
-                      title={t('Tap to edit or remove category', 'এডিট বা রিমুভ করতে ট্যাপ করুন')}
-                      className="w-full text-left flex items-center gap-1.5 min-w-0 py-0.5 rounded-md cursor-pointer group active:scale-[0.99] transition-transform"
+                      disabled={isReadOnly}
+                      title={isReadOnly ? row.displayName : t('Tap to edit category', 'এডিট করতে ট্যাপ করুন')}
+                      className="w-full text-left flex items-center gap-1.5 min-w-0 py-0.5 rounded-md cursor-pointer group active:scale-[0.99] transition-transform disabled:cursor-default"
                     >
                       <CategoryIcon category={cat} size="xs" className="hidden sm:block text-zinc-400 group-hover:text-white shrink-0 transition-colors" />
                       <span className="font-semibold text-zinc-100 group-hover:text-white text-[10px] sm:text-xs leading-tight break-words transition-colors">
-                        {cat}
+                        {row.displayName}
                       </span>
                     </button>
                   </td>
@@ -1156,12 +1278,13 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                         <input
                           type="text"
                           inputMode="numeric"
+                          disabled={isReadOnly}
                           value={val > 0 ? String(val) : ''}
                           onChange={e =>
                             handleCategoryAmountChange(cat, monthIdx as 0 | 1 | 2, e.target.value)
                           }
                           placeholder="0"
-                          className="w-full h-6 sm:h-7 bg-black/30 border border-white/10 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 tabular-nums"
+                          className="w-full h-6 sm:h-7 bg-black/30 border border-white/10 rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 tabular-nums disabled:opacity-75 disabled:cursor-not-allowed"
                         />
                       </td>
                     );
@@ -1192,31 +1315,33 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
         </table>
 
         {/* Add Extra Category Row */}
-        <form
-          onSubmit={handleAddCategoryRow}
-          className="p-2 sm:p-2.5 bg-white/[0.04] border-t border-white/[0.08] flex items-center gap-2"
-        >
-          <input
-            type="text"
-            list="upcoming-3m-cat-suggestions"
-            value={newCategoryInput}
-            onChange={e => setNewCategoryInput(e.target.value)}
-            placeholder={t('Add extra category row...', 'নতুন ক্যাটাগরি যোগ করুন...')}
-            className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
-          />
-          <datalist id="upcoming-3m-cat-suggestions">
-            {suggestedExtraCats.map(c => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-          <button
-            type="submit"
-            className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm"
+        {!effectiveSimplified && (
+          <form
+            onSubmit={handleAddCategoryRow}
+            className="p-2 sm:p-2.5 bg-white/[0.04] border-t border-white/[0.08] flex items-center gap-2"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t('Add', 'যোগ')}</span>
-          </button>
-        </form>
+            <input
+              type="text"
+              list="upcoming-3m-cat-suggestions"
+              value={newCategoryInput}
+              onChange={e => setNewCategoryInput(e.target.value)}
+              placeholder={t('Add extra category row...', 'নতুন ক্যাটাগরি যোগ করুন...')}
+              className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40"
+            />
+            <datalist id="upcoming-3m-cat-suggestions">
+              {suggestedExtraCats.map(c => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('Add', 'যোগ')}</span>
+            </button>
+          </form>
+        )}
       </div>
 
       {/* ================================================================ */}
@@ -1227,11 +1352,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />
             <h3 className="text-[11px] sm:text-sm font-black text-zinc-100">
-              {t('2. Funds & Arrear', '২. ফান্ড ও বকেয়া')}
+              {effectiveSimplified ? t('2. Funds & Arrears', '২. ফান্ড ও বকেয়া') : t('2. Funds & Arrear', '২. ফান্ড ও বকেয়া')}
             </h3>
           </div>
           <span className="text-[9.5px] sm:text-[10px] font-semibold text-zinc-400">
-            {t('Arrear = Total − Expense', 'বকেয়া = মোট − খরচ')}
+            {effectiveSimplified ? t('Arrears = Total − Expense', 'বকেয়া = মোট − খরচ') : t('Arrear = Total − Expense', 'বকেয়া = মোট − খরচ')}
           </span>
         </div>
 
@@ -1283,6 +1408,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                         <input
                           type="text"
                           inputMode="numeric"
+                          disabled={isReadOnly}
                           value={
                             row.key === 'salary'
                               ? (val !== 0 ? String(val) : (isAuto ? '0' : ''))
@@ -1297,7 +1423,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                               : undefined
                           }
                           placeholder="0"
-                          className={`w-full h-6 sm:h-7 border rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 tabular-nums ${
+                          className={`w-full h-6 sm:h-7 border rounded-md px-1 sm:px-1.5 text-center text-[10px] sm:text-xs font-bold placeholder:text-zinc-500 focus:outline-none focus:bg-black/45 focus:border-white/40 tabular-nums disabled:opacity-75 disabled:cursor-not-allowed ${
                             row.key === 'salary' && val < 0
                               ? 'text-rose-400 border-rose-500/40 bg-rose-500/10'
                               : isAuto
@@ -1333,7 +1459,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
             {/* Arrear = Total - Category Expense */}
             <tr className="bg-white/[0.06] border-t-2 border-white/15 font-black">
               <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08] text-zinc-100">
-                Arrear
+                {effectiveSimplified ? 'Arrears' : 'Arrear'}
               </td>
               {calc.arrears.map((val, idx) => (
                 <td
@@ -1360,9 +1486,11 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       </div>
 
       {/* ================================================================ */}
-      {/* SECTION 3: BKASH LOAN PAYOFF TRACKER                             */}
+      {/* SECTION 3: BKASH LOAN PAYOFF TRACKER (Super Admin Only)          */}
       {/* ================================================================ */}
-      <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
+      {!effectiveSimplified && (
+        <>
+          <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] shadow-lg shadow-black/25 overflow-hidden">
         <div className="px-2.5 sm:px-3.5 py-2 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
@@ -1565,6 +1693,8 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       {/* ================================================================ */}
       {/* CATEGORY EDIT & REMOVE POPUP MODAL                               */}
@@ -1617,13 +1747,14 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                   <input
                     type="text"
                     value={editCategoryName}
+                    disabled={effectiveSimplified}
                     onChange={e => {
                       setEditCategoryName(e.target.value);
                       if (editCategoryError) setEditCategoryError('');
                     }}
                     placeholder={t('Enter category name', 'ক্যাটাগরির নাম লিখুন')}
-                    className="w-full rounded-xl bg-black/30 text-zinc-100 placeholder:text-zinc-500 border border-white/10 px-3 py-2 text-sm font-semibold focus:outline-none focus:bg-black/45 focus:border-white/40 focus:ring-2 focus:ring-white/15"
-                    autoFocus
+                    className="w-full rounded-xl bg-black/30 text-zinc-100 placeholder:text-zinc-500 border border-white/10 px-3 py-2 text-sm font-semibold focus:outline-none focus:bg-black/45 focus:border-white/40 focus:ring-2 focus:ring-white/15 disabled:opacity-65 disabled:cursor-not-allowed"
+                    autoFocus={!effectiveSimplified}
                   />
                   {editCategoryError && (
                     <p className="text-[11px] font-semibold text-rose-400 mt-1">{editCategoryError}</p>
@@ -1680,7 +1811,7 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
                 </div>
 
                 <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
-                  {!DEFAULT_CORE_SET.has(editingCategory.toLowerCase()) ? (
+                  {!effectiveSimplified && !DEFAULT_CORE_SET.has(editingCategory.toLowerCase()) ? (
                     <button
                       type="button"
                       onClick={() => {

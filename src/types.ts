@@ -1,3 +1,5 @@
+import { AppThemeId } from './constants/themes';
+
 export type TransactionType = 'Expense' | 'Income';
 
 export type UserRole = 'super_admin' | 'super_admin_2' | 'senior_member' | 'member' | 'admin';
@@ -17,7 +19,8 @@ export type AppTab =
   | 'settings'
   | 'pocket_audit'
   | 'money_plant_365'
-  | 'theme';
+  | 'theme'
+  | 'automation_scripts';
 
 export interface CostTask {
   id: string;
@@ -69,6 +72,8 @@ export interface AppUser {
   role?: UserRole;
   isActive?: boolean;
   allowedTabs?: AppTab[];
+  tabSchemaVersion?: number;
+  assignedTheme?: AppThemeId;
   isReadOnly?: boolean;
   viewTargetTab?: string;
   googleId?: string;

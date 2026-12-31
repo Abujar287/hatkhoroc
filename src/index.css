@@ -4,6 +4,397 @@
   --font-sans: "Hind Siliguri", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+:root {
+  --theme-base-bg: #121417;
+  --theme-surface-bg: #0D131E;
+  --theme-card-bg: #1B1F26;
+  --theme-elevated-bg: #222730;
+  --theme-header-bg: rgba(13, 19, 30, 0.95);
+  --theme-dock-bg: #131926;
+  --theme-dock-notch: #131926;
+  --theme-glow: rgba(255, 255, 255, 0.04);
+  --theme-hero-from: #16202A;
+  --theme-hero-via: #18222C;
+  --theme-hero-to: #131A22;
+  --theme-border: rgba(255, 255, 255, 0.11);
+  --theme-border-strong: rgba(255, 255, 255, 0.20);
+  --theme-tile-bg: rgba(255, 255, 255, 0.05);
+  --theme-tile-hover-bg: rgba(255, 255, 255, 0.10);
+  --theme-text-primary: #FFFFFF;
+  --theme-text-secondary: #CBD5E1;
+  --theme-text-muted: #94A3B8;
+  --theme-accent: #0EA5E9;
+  --theme-accent-hover: #38BDF8;
+  --theme-accent-soft: rgba(14, 165, 233, 0.16);
+  --theme-on-accent: #FFFFFF;
+  --theme-income: #38BDF8;
+  --theme-expense: #FF6B4A;
+  --theme-income-text: #4ADE80;
+  --theme-expense-text: #F87171;
+  --theme-warning-text: #FCD34D;
+  --theme-positive-bg: rgba(16, 185, 129, 0.15);
+  --theme-negative-bg: rgba(244, 63, 94, 0.15);
+  --theme-active-pill-bg: #FFFFFF;
+  --theme-active-pill-text: #09090B;
+  --theme-input-bg: rgba(28, 31, 38, 0.85);
+  --theme-input-border: rgba(255, 255, 255, 0.14);
+  --theme-donut-track: rgba(255, 255, 255, 0.08);
+  --theme-scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --theme-scrollbar-hover: rgba(255, 255, 255, 0.28);
+  --theme-toast-bg: rgba(30, 34, 42, 0.95);
+  --theme-toast-border: rgba(255, 255, 255, 0.14);
+  --theme-fab-from: #4FA8FF;
+  --theme-fab-via: #4D79FF;
+  --theme-fab-to: #5F4DFF;
+  --theme-due-banner-bg: #D95338;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #C24127;
+}
+
+/* Light Theme: Pure White */
+:root[data-app-theme="pure-white"] {
+  --theme-base-bg: #FFFFFF;
+  --theme-surface-bg: #FFFFFF;
+  --theme-card-bg: #FFFFFF;
+  --theme-elevated-bg: #F3F4F6;
+  --theme-header-bg: rgba(255, 255, 255, 0.96);
+  --theme-dock-bg: #FFFFFF;
+  --theme-dock-notch: #FFFFFF;
+  --theme-glow: rgba(37, 99, 235, 0.05);
+  --theme-hero-from: #FFFFFF;
+  --theme-hero-via: #F8FAFC;
+  --theme-hero-to: #F3F4F6;
+  --theme-border: rgba(15, 23, 42, 0.12);
+  --theme-border-strong: rgba(15, 23, 42, 0.24);
+  --theme-tile-bg: #F3F4F6;
+  --theme-tile-hover-bg: #E5E7EB;
+  --theme-text-primary: #0F172A;
+  --theme-text-secondary: #334155;
+  --theme-text-muted: #64748B;
+  --theme-accent: #2563EB;
+  --theme-accent-hover: #1D4ED8;
+  --theme-accent-soft: rgba(37, 99, 235, 0.12);
+  --theme-on-accent: #FFFFFF;
+  --theme-income: #047857;
+  --theme-expense: #DC2626;
+  --theme-income-text: #047857;
+  --theme-expense-text: #B91C1C;
+  --theme-warning-text: #B45309;
+  --theme-positive-bg: rgba(4, 120, 87, 0.10);
+  --theme-negative-bg: rgba(220, 38, 38, 0.10);
+  --theme-active-pill-bg: #2563EB;
+  --theme-active-pill-text: #FFFFFF;
+  --theme-input-bg: #F3F4F6;
+  --theme-input-border: rgba(15, 23, 42, 0.16);
+  --theme-donut-track: rgba(15, 23, 42, 0.09);
+  --theme-scrollbar-thumb: rgba(15, 23, 42, 0.20);
+  --theme-scrollbar-hover: rgba(15, 23, 42, 0.34);
+  --theme-toast-bg: #FFFFFF;
+  --theme-toast-border: rgba(15, 23, 42, 0.16);
+  --theme-fab-from: #3B82F6;
+  --theme-fab-via: #2563EB;
+  --theme-fab-to: #1D4ED8;
+  --theme-due-banner-bg: #DC2626;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #B91C1C;
+}
+
+/* Dark/Cool Theme: Slate Gray */
+:root[data-app-theme="slate-gray"] {
+  --theme-base-bg: #2A2F36;
+  --theme-surface-bg: #323842;
+  --theme-card-bg: #3A414C;
+  --theme-elevated-bg: #464E5B;
+  --theme-header-bg: rgba(42, 47, 54, 0.96);
+  --theme-dock-bg: #242930;
+  --theme-dock-notch: #242930;
+  --theme-glow: rgba(45, 212, 191, 0.12);
+  --theme-hero-from: #3A414C;
+  --theme-hero-via: #323842;
+  --theme-hero-to: #2A2F36;
+  --theme-border: rgba(255, 255, 255, 0.14);
+  --theme-border-strong: rgba(255, 255, 255, 0.26);
+  --theme-tile-bg: rgba(255, 255, 255, 0.06);
+  --theme-tile-hover-bg: rgba(45, 212, 191, 0.16);
+  --theme-text-primary: #FFFFFF;
+  --theme-text-secondary: #E2E8F0;
+  --theme-text-muted: #CBD5E1;
+  --theme-accent: #2DD4BF;
+  --theme-accent-hover: #5EEAD4;
+  --theme-accent-soft: rgba(45, 212, 191, 0.18);
+  --theme-on-accent: #0F172A;
+  --theme-income: #5EEAD4;
+  --theme-expense: #FB7185;
+  --theme-income-text: #6EE7B7;
+  --theme-expense-text: #FDA4AF;
+  --theme-warning-text: #FCD34D;
+  --theme-positive-bg: rgba(45, 212, 191, 0.18);
+  --theme-negative-bg: rgba(251, 113, 133, 0.20);
+  --theme-active-pill-bg: #2DD4BF;
+  --theme-active-pill-text: #0F172A;
+  --theme-input-bg: #323842;
+  --theme-input-border: rgba(255, 255, 255, 0.18);
+  --theme-donut-track: rgba(255, 255, 255, 0.12);
+  --theme-scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --theme-scrollbar-hover: rgba(255, 255, 255, 0.36);
+  --theme-toast-bg: #3A414C;
+  --theme-toast-border: rgba(255, 255, 255, 0.22);
+  --theme-fab-from: #5EEAD4;
+  --theme-fab-via: #2DD4BF;
+  --theme-fab-to: #0D9488;
+  --theme-due-banner-bg: #E11D48;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #9F1239;
+}
+
+/* Dark Theme: Golden Citrine (Obsidian Amber & Gold) */
+:root[data-app-theme="golden-citrine"] {
+  --theme-base-bg: #120E04;
+  --theme-surface-bg: #1B1507;
+  --theme-card-bg: #241C0A;
+  --theme-elevated-bg: #31260F;
+  --theme-header-bg: rgba(27, 21, 7, 0.96);
+  --theme-dock-bg: #181205;
+  --theme-dock-notch: #181205;
+  --theme-glow: rgba(234, 179, 8, 0.16);
+  --theme-hero-from: #2E2208;
+  --theme-hero-via: #42300C;
+  --theme-hero-to: #120E04;
+  --theme-border: rgba(253, 224, 71, 0.20);
+  --theme-border-strong: rgba(253, 224, 71, 0.36);
+  --theme-tile-bg: rgba(234, 179, 8, 0.10);
+  --theme-tile-hover-bg: rgba(234, 179, 8, 0.22);
+  --theme-text-primary: #FEFCE8;
+  --theme-text-secondary: #FEF08A;
+  --theme-text-muted: #E5C158;
+  --theme-accent: #EAB308;
+  --theme-accent-hover: #FACC15;
+  --theme-accent-soft: rgba(234, 179, 8, 0.18);
+  --theme-on-accent: #09090B;
+  --theme-income: #4ADE80;
+  --theme-expense: #FB7185;
+  --theme-income-text: #86EFAC;
+  --theme-expense-text: #FDA4AF;
+  --theme-warning-text: #FDE047;
+  --theme-positive-bg: rgba(74, 222, 128, 0.16);
+  --theme-negative-bg: rgba(251, 113, 133, 0.18);
+  --theme-active-pill-bg: #FACC15;
+  --theme-active-pill-text: #120E04;
+  --theme-input-bg: #1B1507;
+  --theme-input-border: rgba(253, 224, 71, 0.25);
+  --theme-donut-track: rgba(253, 224, 71, 0.14);
+  --theme-scrollbar-thumb: rgba(253, 224, 71, 0.24);
+  --theme-scrollbar-hover: rgba(253, 224, 71, 0.40);
+  --theme-toast-bg: #241C0A;
+  --theme-toast-border: rgba(253, 224, 71, 0.32);
+  --theme-fab-from: #FACC15;
+  --theme-fab-via: #EAB308;
+  --theme-fab-to: #CA8A04;
+  --theme-due-banner-bg: #E11D48;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #9F1239;
+}
+
+/* Dark Theme: Forest Emerald */
+:root[data-app-theme="forest-emerald"] {
+  --theme-base-bg: #071612;
+  --theme-surface-bg: #0C241D;
+  --theme-card-bg: #113329;
+  --theme-elevated-bg: #184638;
+  --theme-header-bg: rgba(12, 36, 29, 0.96);
+  --theme-dock-bg: #091D17;
+  --theme-dock-notch: #091D17;
+  --theme-glow: rgba(16, 185, 129, 0.16);
+  --theme-hero-from: #064E3B;
+  --theme-hero-via: #047857;
+  --theme-hero-to: #071612;
+  --theme-border: rgba(110, 231, 183, 0.20);
+  --theme-border-strong: rgba(110, 231, 183, 0.34);
+  --theme-tile-bg: rgba(16, 185, 129, 0.10);
+  --theme-tile-hover-bg: rgba(16, 185, 129, 0.22);
+  --theme-text-primary: #FFFFFF;
+  --theme-text-secondary: #D1FAE5;
+  --theme-text-muted: #6EE7B7;
+  --theme-accent: #10B981;
+  --theme-accent-hover: #34D399;
+  --theme-accent-soft: rgba(16, 185, 129, 0.16);
+  --theme-on-accent: #09090B;
+  --theme-income: #34D399;
+  --theme-expense: #FBBF24;
+  --theme-income-text: #A7F3D0;
+  --theme-expense-text: #FDE68A;
+  --theme-warning-text: #FDE047;
+  --theme-positive-bg: rgba(16, 185, 129, 0.20);
+  --theme-negative-bg: rgba(245, 158, 11, 0.20);
+  --theme-active-pill-bg: #34D399;
+  --theme-active-pill-text: #071612;
+  --theme-input-bg: #0C241D;
+  --theme-input-border: rgba(110, 231, 183, 0.24);
+  --theme-donut-track: rgba(110, 231, 183, 0.14);
+  --theme-scrollbar-thumb: rgba(110, 231, 183, 0.25);
+  --theme-scrollbar-hover: rgba(110, 231, 183, 0.40);
+  --theme-toast-bg: #113329;
+  --theme-toast-border: rgba(110, 231, 183, 0.32);
+  --theme-fab-from: #34D399;
+  --theme-fab-via: #10B981;
+  --theme-fab-to: #059669;
+  --theme-due-banner-bg: #D97706;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #92400E;
+}
+
+/* Dark Theme: Sunset Copper */
+:root[data-app-theme="sunset-copper"] {
+  --theme-base-bg: #180E0A;
+  --theme-surface-bg: #271610;
+  --theme-card-bg: #381F16;
+  --theme-elevated-bg: #4C2A1E;
+  --theme-header-bg: rgba(39, 22, 16, 0.96);
+  --theme-dock-bg: #1F120D;
+  --theme-dock-notch: #1F120D;
+  --theme-glow: rgba(249, 115, 22, 0.18);
+  --theme-hero-from: #431407;
+  --theme-hero-via: #7C2D12;
+  --theme-hero-to: #180E0A;
+  --theme-border: rgba(253, 186, 116, 0.22);
+  --theme-border-strong: rgba(253, 186, 116, 0.36);
+  --theme-tile-bg: rgba(249, 115, 22, 0.12);
+  --theme-tile-hover-bg: rgba(249, 115, 22, 0.24);
+  --theme-text-primary: #FFF7ED;
+  --theme-text-secondary: #FED7AA;
+  --theme-text-muted: #FDBA74;
+  --theme-accent: #F97316;
+  --theme-accent-hover: #FB923C;
+  --theme-accent-soft: rgba(249, 115, 22, 0.18);
+  --theme-on-accent: #09090B;
+  --theme-income: #2DD4BF;
+  --theme-expense: #FB7185;
+  --theme-income-text: #5EEAD4;
+  --theme-expense-text: #FDA4AF;
+  --theme-warning-text: #FDE047;
+  --theme-positive-bg: rgba(45, 212, 191, 0.18);
+  --theme-negative-bg: rgba(251, 113, 133, 0.20);
+  --theme-active-pill-bg: #FB923C;
+  --theme-active-pill-text: #180E0A;
+  --theme-input-bg: #271610;
+  --theme-input-border: rgba(253, 186, 116, 0.26);
+  --theme-donut-track: rgba(253, 186, 116, 0.14);
+  --theme-scrollbar-thumb: rgba(253, 186, 116, 0.25);
+  --theme-scrollbar-hover: rgba(253, 186, 116, 0.40);
+  --theme-toast-bg: #381F16;
+  --theme-toast-border: rgba(253, 186, 116, 0.34);
+  --theme-fab-from: #FB923C;
+  --theme-fab-via: #F97316;
+  --theme-fab-to: #EA580C;
+  --theme-due-banner-bg: #E11D48;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #9F1239;
+}
+
+/* Dark Theme: Royal Amethyst */
+:root[data-app-theme="royal-amethyst"] {
+  --theme-base-bg: #110A1D;
+  --theme-surface-bg: #1C1130;
+  --theme-card-bg: #291847;
+  --theme-elevated-bg: #3B2264;
+  --theme-header-bg: rgba(28, 17, 48, 0.96);
+  --theme-dock-bg: #160D26;
+  --theme-dock-notch: #160D26;
+  --theme-glow: rgba(168, 85, 247, 0.20);
+  --theme-hero-from: #3B0764;
+  --theme-hero-via: #6B21A8;
+  --theme-hero-to: #110A1D;
+  --theme-border: rgba(216, 180, 254, 0.22);
+  --theme-border-strong: rgba(216, 180, 254, 0.36);
+  --theme-tile-bg: rgba(168, 85, 247, 0.12);
+  --theme-tile-hover-bg: rgba(168, 85, 247, 0.24);
+  --theme-text-primary: #FAF5FF;
+  --theme-text-secondary: #E9D5FF;
+  --theme-text-muted: #C084FC;
+  --theme-accent: #A855F7;
+  --theme-accent-hover: #C084FC;
+  --theme-accent-soft: rgba(168, 85, 247, 0.18);
+  --theme-on-accent: #FFFFFF;
+  --theme-income: #22D3EE;
+  --theme-expense: #F472B6;
+  --theme-income-text: #67E8F9;
+  --theme-expense-text: #F9A8D4;
+  --theme-warning-text: #FDE047;
+  --theme-positive-bg: rgba(34, 211, 238, 0.16);
+  --theme-negative-bg: rgba(244, 114, 182, 0.20);
+  --theme-active-pill-bg: #C084FC;
+  --theme-active-pill-text: #110A1D;
+  --theme-input-bg: #1C1130;
+  --theme-input-border: rgba(216, 180, 254, 0.26);
+  --theme-donut-track: rgba(216, 180, 254, 0.14);
+  --theme-scrollbar-thumb: rgba(216, 180, 254, 0.25);
+  --theme-scrollbar-hover: rgba(216, 180, 254, 0.40);
+  --theme-toast-bg: #291847;
+  --theme-toast-border: rgba(216, 180, 254, 0.34);
+  --theme-fab-from: #C084FC;
+  --theme-fab-via: #A855F7;
+  --theme-fab-to: #7E22CE;
+  --theme-due-banner-bg: #DB2777;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #9D174D;
+}
+
+/* Dark Theme: Cobalt Neon */
+:root[data-app-theme="cobalt-neon"] {
+  --theme-base-bg: #090D1A;
+  --theme-surface-bg: #0F172A;
+  --theme-card-bg: #172554;
+  --theme-elevated-bg: #1E3A8A;
+  --theme-header-bg: rgba(15, 23, 42, 0.96);
+  --theme-dock-bg: #0B1224;
+  --theme-dock-notch: #0B1224;
+  --theme-glow: rgba(59, 130, 246, 0.18);
+  --theme-hero-from: #172554;
+  --theme-hero-via: #1D4ED8;
+  --theme-hero-to: #0F172A;
+  --theme-border: rgba(147, 197, 253, 0.20);
+  --theme-border-strong: rgba(147, 197, 253, 0.35);
+  --theme-tile-bg: rgba(59, 130, 246, 0.10);
+  --theme-tile-hover-bg: rgba(59, 130, 246, 0.22);
+  --theme-text-primary: #FFFFFF;
+  --theme-text-secondary: #DBEAFE;
+  --theme-text-muted: #93C5FD;
+  --theme-accent: #3B82F6;
+  --theme-accent-hover: #60A5FA;
+  --theme-accent-soft: rgba(59, 130, 246, 0.18);
+  --theme-on-accent: #FFFFFF;
+  --theme-income: #60A5FA;
+  --theme-expense: #FB923C;
+  --theme-income-text: #34D399;
+  --theme-expense-text: #FDBA74;
+  --theme-warning-text: #FDE047;
+  --theme-positive-bg: rgba(52, 211, 153, 0.18);
+  --theme-negative-bg: rgba(251, 146, 60, 0.20);
+  --theme-active-pill-bg: #60A5FA;
+  --theme-active-pill-text: #090D1A;
+  --theme-input-bg: #0F172A;
+  --theme-input-border: rgba(147, 197, 253, 0.25);
+  --theme-donut-track: rgba(147, 197, 253, 0.15);
+  --theme-scrollbar-thumb: rgba(147, 197, 253, 0.25);
+  --theme-scrollbar-hover: rgba(147, 197, 253, 0.40);
+  --theme-toast-bg: #172554;
+  --theme-toast-border: rgba(147, 197, 253, 0.34);
+  --theme-fab-from: #60A5FA;
+  --theme-fab-via: #3B82F6;
+  --theme-fab-to: #2563EB;
+  --theme-due-banner-bg: #EA580C;
+  --theme-due-banner-text: #FFFFFF;
+  --theme-due-btn-bg: #FFFFFF;
+  --theme-due-btn-text: #9A3412;
+}
+
 @layer base {
   html, body, #root {
     height: 100%;
@@ -360,6 +751,18 @@
   }
 }
 
+/* Default theme keeps its exact original visual behavior */
+:root[data-app-theme="default"] .text-income { color: #38BDF8; }
+:root[data-app-theme="default"] .text-expense { color: #FF6B4A; }
+
+/* Lightweight surface-only theme transition (no transition: all) */
+:root[data-app-theme] body,
+:root[data-app-theme] header,
+:root[data-app-theme] [data-theme-hero-card],
+:root[data-app-theme] .bg-\[\#1B1F26\]\/95 {
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
 /* ============================================================================
    MULTI-THEME AUTO-CONTRAST SYSTEM (Scoped so Default remains 100% original)
    ============================================================================ */
@@ -369,6 +772,14 @@
   color: var(--theme-text-primary) !important;
 }
 
+:root[data-app-theme]:not([data-app-theme="default"]) ::-webkit-scrollbar-thumb {
+  background: var(--theme-scrollbar-thumb);
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) ::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-scrollbar-hover);
+}
+
 :root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] html,
 :root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] body,
 :root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] button,
@@ -376,14 +787,6 @@
 :root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] select,
 :root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] textarea {
   color-scheme: light !important;
-}
-
-:root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] ::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.2);
-}
-
-:root[data-app-theme]:not([data-app-theme="default"])[data-theme-mode="light"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.36);
 }
 
 :root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#121417\],

@@ -24,11 +24,13 @@ import {
 } from './utils/dateUtils';
 import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
-import { AppThemeId, applyAppTheme, getSavedAppTheme } from './constants/themes';
 import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue, removeOfflineQueueInsertsById } from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
+import { CURRENT_TAB_SCHEMA_VERSION, getDefaultTabsForRole, normalizeUserTabs } from './constants/tabs';
+import { AppThemeId, applyAppTheme, getUserLocalTheme, isValidAppThemeId } from './constants/themes';
+import { sanitizeNonAdminUpcoming3MonthPlan } from './utils/forecastUtils';
 import {
   getBajarTaskId,
   isBajarTaskId,
@@ -200,35 +202,12 @@ const isNativeCapacitorRuntime = (): boolean => {
   );
 };
 
-function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[]): AppTab[] {
-  const isSuper = role === 'super_admin' || username?.toLowerCase() === 'abujar287';
-  const defaultTabs: AppTab[] =
-    role === 'super_admin_2'
-      ? ['summary', 'monthly_summary', 'monthly_statement', 'details', 'lifetime_details', 'pocket_audit', 'money_plant_365']
-      : isSuper
-        ? ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'upcoming_3_month', 'users', 'settings']
-        : ['summary', 'monthly_summary', 'monthly_statement', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'settings'];
-
-  let tabs = rawTabs && rawTabs.length > 0 ? [...rawTabs] : [...defaultTabs];
-  if (!tabs.includes('monthly_summary')) tabs.push('monthly_summary');
-  if (!tabs.includes('monthly_statement')) tabs.push('monthly_statement');
-  if (!tabs.includes('lifetime_details')) tabs.push('lifetime_details');
-  if (!tabs.includes('pocket_audit')) tabs.push('pocket_audit');
-  if (!tabs.includes('money_plant_365')) tabs.push('money_plant_365');
-  if (!tabs.includes('bajar_list')) tabs.push('bajar_list');
-  if (!tabs.includes('budget')) tabs.push('budget');
-  if (!tabs.includes('settings')) tabs.push('settings');
-  if (!tabs.includes('theme')) tabs.push('theme');
-  if (role !== 'super_admin_2') {
-    if (!tabs.includes('upcoming_cost')) tabs.push('upcoming_cost');
+function resolveUserTheme(user?: AppUser | null): AppThemeId | null {
+  if (!user) return null;
+  if (user.assignedTheme && isValidAppThemeId(user.assignedTheme)) {
+    return user.assignedTheme;
   }
-  if (isSuper) {
-    if (!tabs.includes('users')) tabs.push('users');
-    if (!tabs.includes('upcoming_3_month')) tabs.push('upcoming_3_month');
-  } else {
-    tabs = tabs.filter(tab => tab !== 'upcoming_3_month' && tab !== 'users');
-  }
-  return Array.from(new Set(tabs));
+  return getUserLocalTheme(user.username);
 }
 
 // Web Audio API feedback (shared singleton context to avoid hitting browser AudioContext limits)
@@ -350,6 +329,7 @@ export default function App() {
   const [showUpdateModal, setShowUpdateModal] = useState<boolean>(false);
   const [updateInfoModal, setUpdateInfoModal] = useState<UpdateInfo | null>(null);
   const [updateAutoStart, setUpdateAutoStart] = useState<boolean>(false);
+  const [previewNonAdminForecast, setPreviewNonAdminForecast] = useState<boolean>(false);
 
   // ----------------------------------------------------
   // 2. BACK BUTTON EXIT LOGIC (Robust Interception)
@@ -421,6 +401,26 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Background idle prefetch all tabs for instant switching performance
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      preloadAppTab('summary');
+      preloadAppTab('entry');
+      preloadAppTab('details');
+      preloadAppTab('bajar_list');
+      preloadAppTab('budget');
+      preloadAppTab('upcoming_cost');
+      preloadAppTab('monthly_summary');
+      preloadAppTab('monthly_statement');
+      preloadAppTab('upcoming_3_month');
+      preloadAppTab('users');
+      preloadAppTab('pocket_audit');
+      preloadAppTab('money_plant_365');
+      preloadAppTab('theme');
+      preloadAppTab('settings');
+    }, 800);
+    return () => clearTimeout(timer);
+  }, []);
   const handleCheckForUpdates = useCallback(async (isManual = false) => {
     if (isManual) setIsCheckingUpdates(true);
     try {
@@ -655,7 +655,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   initialUsername: 'abujar287',
   createdAt: '2026-01-01',
   role: 'super_admin',
-  allowedTabs: ['summary', 'monthly_summary', 'entry', 'details', 'lifetime_details', 'bajar_list', 'budget', 'upcoming_cost', 'pocket_audit', 'money_plant_365', 'upcoming_3_month', 'users', 'settings'],
+  allowedTabs: getDefaultTabsForRole('super_admin', 'abujar287'),
+  tabSchemaVersion: CURRENT_TAB_SCHEMA_VERSION,
   isActive: true,
   isReadOnly: false,
   recordCount: 896
@@ -677,7 +678,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 ...u,
                 password: isSuper ? (String(u.password || '').trim() || 'abujar') : u.password,
                 role,
-                allowedTabs: normalizeUserTabs(role, u.username, u.allowedTabs as AppTab[]),
+                allowedTabs: normalizeUserTabs(role, u.username, u.allowedTabs as AppTab[], u.tabSchemaVersion),
+                tabSchemaVersion: typeof u.tabSchemaVersion === 'number' ? u.tabSchemaVersion : undefined,
+                assignedTheme: isValidAppThemeId(u.assignedTheme) ? u.assignedTheme : undefined,
                 isReadOnly: isSuper ? false : u.isReadOnly
               };
             });
@@ -705,7 +708,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             ...parsed,
             password: isSuper ? (String(parsed.password || '').trim() || 'abujar') : parsed.password,
             role,
-            allowedTabs: normalizeUserTabs(role, parsed.username, parsed.allowedTabs as AppTab[]),
+            allowedTabs: normalizeUserTabs(role, parsed.username, parsed.allowedTabs as AppTab[], parsed.tabSchemaVersion),
+            tabSchemaVersion: typeof parsed.tabSchemaVersion === 'number' ? parsed.tabSchemaVersion : undefined,
+            assignedTheme: isValidAppThemeId(parsed.assignedTheme) ? parsed.assignedTheme : undefined,
             isReadOnly: isSuper ? false : parsed.isReadOnly
           };
         }
@@ -723,6 +728,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
+
+  useEffect(() => {
+    if (currentUser?.assignedTheme && isValidAppThemeId(currentUser.assignedTheme)) {
+      applyAppTheme(currentUser.assignedTheme);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isRefreshingUserCountsRef = React.useRef(false);
   const fetchedUserTabsRef = React.useRef<Set<string>>(new Set());
@@ -743,11 +755,34 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     activeTabName?: string,
     activeTxCount?: number
   ): AppUser => {
-    const isSuper = String(u.username || '').trim().toLowerCase() === 'abujar287';
+    const unameClean = String(u.username || '').trim().toLowerCase();
+    const isSuper = unameClean === 'abujar287';
     const role = (isSuper ? 'super_admin' : (u.role || 'member')) as UserRole;
-    const tabs = normalizeUserTabs(role, u.username, u.allowedTabs as AppTab[]);
-
     const userTab = String(u.sheetTab || u.username || 'abujar287').trim().toLowerCase();
+
+    const prevMatch = prevUsers?.find(
+      p =>
+        (p.username || '').trim().toLowerCase() === unameClean ||
+        (p.sheetTab || p.username || '').trim().toLowerCase() === userTab
+    );
+
+    const sheetSchemaVer = typeof u.tabSchemaVersion === 'number' && u.tabSchemaVersion > 0
+      ? u.tabSchemaVersion
+      : undefined;
+    const effectiveSchemaVer = sheetSchemaVer ?? (
+      prevMatch?.tabSchemaVersion && prevMatch.tabSchemaVersion >= CURRENT_TAB_SCHEMA_VERSION
+        ? prevMatch.tabSchemaVersion
+        : undefined
+    );
+
+    const rawAssigned = u.assignedTheme !== undefined
+      ? (isValidAppThemeId(u.assignedTheme) ? u.assignedTheme : undefined)
+      : (sheetSchemaVer === undefined && prevMatch?.tabSchemaVersion && prevMatch.tabSchemaVersion >= CURRENT_TAB_SCHEMA_VERSION
+          ? prevMatch.assignedTheme
+          : undefined);
+
+    const tabs = normalizeUserTabs(role, u.username, u.allowedTabs as AppTab[], effectiveSchemaVer);
+
     const hasExplicitCount =
       typeof u.recordCount === 'number' ||
       typeof u.recordsCount === 'number' ||
@@ -761,9 +796,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     } else if (activeTabName && userTab === activeTabName.toLowerCase() && typeof activeTxCount === 'number') {
       recordCount = activeTxCount;
     } else {
-      const prevMatch = prevUsers?.find(
-        p => (p.sheetTab || p.username || '').trim().toLowerCase() === userTab
-      );
       if (prevMatch && typeof prevMatch.recordCount === 'number' && prevMatch.recordCount > 0) {
         recordCount = prevMatch.recordCount;
       } else {
@@ -787,6 +819,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       role: role as UserRole,
       isActive: u.isActive !== false && String(u.isActive).toLowerCase() !== 'false',
       allowedTabs: tabs,
+      tabSchemaVersion: effectiveSchemaVer,
+      assignedTheme: rawAssigned,
       isReadOnly: isSuper ? false : (u.isReadOnly === true || String(u.isReadOnly).toLowerCase() === 'true'),
       viewTargetTab: String(u.viewTargetTab || '').trim() || undefined,
       recordCount
@@ -940,6 +974,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     try {
                       localStorage.setItem('active_user_v2', nextMeJson);
                     } catch {}
+                    if (
+                      updatedMe.assignedTheme &&
+                      updatedMe.assignedTheme !== activeUserForSync.assignedTheme &&
+                      isValidAppThemeId(updatedMe.assignedTheme)
+                    ) {
+                      applyAppTheme(updatedMe.assignedTheme);
+                    }
                   }
                 }
               }
@@ -1005,7 +1046,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, [currentUser]);
 
   const allowedTabs: AppTab[] = useMemo(() => {
-    return normalizeUserTabs(currentUser?.role, currentUser?.username, currentUser?.allowedTabs);
+    return normalizeUserTabs(
+      currentUser?.role,
+      currentUser?.username,
+      currentUser?.allowedTabs,
+      currentUser?.tabSchemaVersion
+    );
   }, [currentUser]);
 
   // ----------------------------------------------------
@@ -1327,11 +1373,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   });
   const [tabDirection, setTabDirection] = useState<number>(1);
   const [globalFilterMode, setGlobalFilterMode] = useState<'month' | 'all'>('month');
-  const [appTheme, setAppTheme] = useState<AppThemeId>(() => getSavedAppTheme());
-
-  useEffect(() => {
-    applyAppTheme(appTheme);
-  }, [appTheme]);
 
   const handleSelectFooterTab = useCallback((nextTab: AppTab, directionOverride?: number) => {
     const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'];
@@ -1357,7 +1398,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       { id: 'pocket_audit' as const, label: t('Pocket Audit', 'পকেট অডিট'), title: t('Pocket Balance Audit', 'পকেট ব্যালেন্স অডিট'), renderIcon: (active: boolean) => <PocketAuditNavIcon active={active} className="w-[21px] h-[21px] sm:w-[23px] sm:h-[23px]" /> }
     ].filter(x => {
       if (x.id === 'entry') return showCenterEntry;
-      if (x.id === 'pocket_audit') return true;
       return allowedTabs.includes(x.id);
     });
     return { showCenterEntry, footerItems };
@@ -1387,10 +1427,21 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, []);
 
   useEffect(() => {
-    if ((activeTab === 'upcoming_3_month' || activeTab === 'users') && !isSuperAdmin) {
-      setActiveTab('summary');
+    if (!isAuthenticated) return;
+    const blockedByReadOnly = activeTab === 'entry' && isReadOnly;
+    if (blockedByReadOnly || !allowedTabs.includes(activeTab)) {
+      const fallback = allowedTabs.find(tId => tId !== 'automation_scripts' && !(tId === 'entry' && isReadOnly)) || 'summary';
+      if (activeTab !== fallback) {
+        setActiveTab(fallback);
+      }
     }
-  }, [activeTab, isSuperAdmin]);
+  }, [activeTab, allowedTabs, isAuthenticated, isReadOnly]);
+
+  useEffect(() => {
+    if (activeTab !== 'users' && previewNonAdminForecast) {
+      setPreviewNonAdminForecast(false);
+    }
+  }, [activeTab, previewNonAdminForecast]);
 
   // Keep active user's recordCount synced with live transactions & refresh all user tab counts when opening Users tab
   useEffect(() => {
@@ -1757,9 +1808,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           setMonthMappings(list);
 
           // Always set default month across the app when switching user tab
-          const def = list.find(m => m.isDefault);
+          const def = list.find(m => m.isDefault && !m.label.includes('2025'));
           if (def && def.label) {
             setSelectedMonth(def.label);
+          } else {
+            setSelectedMonth(currentMonthValue);
           }
           return;
         }
@@ -2003,19 +2056,23 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       if (savedMappings) {
         const parsed = JSON.parse(savedMappings);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const defMap = parsed.find((m: any) => m.isDefault || String(m['default month'] || m.isDefault).toLowerCase() === 'default');
+          const defMap = parsed.find((m: any) => (m.isDefault || String(m['default month'] || m.isDefault).toLowerCase() === 'default') && !String(m.label || '').includes('2025'));
           if (defMap && defMap.label) return defMap.label;
         }
+      }
+      const savedDefMonth = localStorage.getItem(`app_default_selected_month_${currentTab}`);
+      if (savedDefMonth && !savedDefMonth.includes('2025')) {
+        return savedDefMonth;
       }
     } catch {}
 
     return currentMonthValue;
   });
 
-  // Default to current month label only if selectedMonth is unset
+  // Default to current month label only if selectedMonth is unset or stale 2025
   useEffect(() => {
-    if (!selectedMonth) {
-      const def = monthMappings.find(m => m.isDefault);
+    if (!selectedMonth || selectedMonth.includes('2025')) {
+      const def = monthMappings.find(m => m.isDefault && !m.label.includes('2025'));
       setSelectedMonth(def?.label || currentMonthValue);
     }
   }, [monthMappings, selectedMonth, currentMonthValue]);
@@ -2482,10 +2539,16 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, [bajarItems, currentTab, currentUser?.username, expenseCategories, persistBajarItemsToSheet, saveTasks, tasks]);
 
   const handleSaveUpcoming3Month = useCallback(async (planPayload: Upcoming3MonthPlan): Promise<boolean> => {
+    if (isReadOnly) return false;
+
+    const scopedPlan = isSuperAdmin ? planPayload : sanitizeNonAdminUpcoming3MonthPlan(planPayload);
     const payload = {
       action: 'saveupcoming3month',
       sheetTab: currentTab,
-      ...planPayload
+      username: currentUser?.username || currentTab,
+      role: currentUser?.role || (isSuperAdmin ? 'super_admin' : 'member'),
+      isSimplified: !isSuperAdmin,
+      ...scopedPlan
     };
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -2505,9 +2568,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       addToOfflineQueue({ action: 'saveupcoming3month', sheetTab: currentTab, payload });
       return false;
     }
-  }, [currentTab]);
+  }, [currentTab, currentUser?.role, currentUser?.username, isReadOnly, isSuperAdmin]);
 
   const handleSaveBouGift = useCallback(async (rows: BouGiftEntry[]): Promise<boolean> => {
+    if (isReadOnly || !isSuperAdmin) return false;
     const payload = {
       action: 'savebougift',
       sheetTab: currentTab,
@@ -2531,7 +2595,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       addToOfflineQueue({ action: 'savebougift', sheetTab: currentTab, payload });
       return false;
     }
-  }, [currentTab]);
+  }, [currentTab, isReadOnly, isSuperAdmin]);
 
 
 
@@ -2823,13 +2887,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           setMonthMappings(normalizedMappings);
 
           // Auto-sync default month if designated in sheet
-          const defMap = normalizedMappings.find(x => x.isDefault);
+          const defMap = normalizedMappings.find(x => x.isDefault && !x.label.includes('2025'));
           if (defMap) {
             setSelectedMonth(defMap.label);
             defaultMonthLabelToPersist = defMap.label;
           } else if (data.defaultMonth || data.default_month) {
             const sheetDefMonth = cleanMappingLabel(data.defaultMonth || data.default_month);
-            if (sheetDefMonth) {
+            if (sheetDefMonth && !sheetDefMonth.includes('2025')) {
               setSelectedMonth(sheetDefMonth);
               defaultMonthLabelToPersist = sheetDefMonth;
             }
@@ -2937,25 +3001,34 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             }
 
             if (data.upcoming3Month && typeof data.upcoming3Month === 'object' && Array.isArray(data.upcoming3Month.categories)) {
-              try {
-                localStorage.setItem(`app_upcoming_3m_plan_v2_${tabToSync}`, JSON.stringify(data.upcoming3Month));
-              } catch {}
-              setUpcoming3MonthRemotePlan(data.upcoming3Month as Upcoming3MonthPlan);
+              const hydratedPlan = isSuperAdmin
+                ? (data.upcoming3Month as Upcoming3MonthPlan)
+                : sanitizeNonAdminUpcoming3MonthPlan(data.upcoming3Month as Upcoming3MonthPlan);
+              if (!isReadOnly) {
+                try {
+                  localStorage.setItem(`app_upcoming_3m_plan_v2_${tabToSync}`, JSON.stringify(hydratedPlan));
+                } catch {}
+              }
+              setUpcoming3MonthRemotePlan(hydratedPlan);
               setUpcoming3MonthVersion(v => v + 1);
             } else if (data.upcoming3Month === null) {
-              try {
-                localStorage.removeItem(`app_upcoming_3m_plan_v2_${tabToSync}`);
-              } catch {}
+              if (!isReadOnly) {
+                try {
+                  localStorage.removeItem(`app_upcoming_3m_plan_v2_${tabToSync}`);
+                } catch {}
+              }
               setUpcoming3MonthRemotePlan(null);
               setUpcoming3MonthVersion(v => v + 1);
             }
 
-            if (Array.isArray(data.bouGift)) {
+            if (isSuperAdmin && Array.isArray(data.bouGift)) {
               try {
                 localStorage.setItem(`app_bou_gift_v1_${tabToSync}`, JSON.stringify(data.bouGift));
               } catch {}
               setBouGiftRemote(data.bouGift as BouGiftEntry[]);
               setBouGiftVersion(v => v + 1);
+            } else if (!isSuperAdmin) {
+              setBouGiftRemote([]);
             }
 
             if (data.pocketAudit && typeof data.pocketAudit === 'object') {
@@ -3209,6 +3282,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               if (updatedMe) {
                 setCurrentUser(updatedMe);
                 localStorage.setItem('active_user_v2', JSON.stringify(updatedMe));
+                if (
+                  updatedMe.assignedTheme &&
+                  updatedMe.assignedTheme !== activeUser.assignedTheme &&
+                  isValidAppThemeId(updatedMe.assignedTheme)
+                ) {
+                  applyAppTheme(updatedMe.assignedTheme);
+                }
               }
             }
           };
@@ -3469,9 +3549,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         ).filter(id => {
           if (id === 'entry') {
             return allowedTabs.includes('entry') && !currentUser?.isReadOnly && currentUser?.role !== 'super_admin_2';
-          }
-          if (id === 'pocket_audit') {
-            return true;
           }
           return allowedTabs.includes(id);
         });
@@ -4234,18 +4311,24 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
 
     const completeLogin = (target: AppUser, isSuperAdminMatch: boolean) => {
+      const targetRole = target.username.toLowerCase() === 'abujar287' ? 'super_admin' : target.role;
       const normalizedTarget: AppUser = {
         ...target,
         password: isSuperAdminMatch ? 'abujar' : (target.password || cleanP),
-        role: target.username.toLowerCase() === 'abujar287' ? 'super_admin' : target.role,
+        role: targetRole,
         allowedTabs: normalizeUserTabs(
-          target.username.toLowerCase() === 'abujar287' ? 'super_admin' : target.role,
+          targetRole,
           target.username,
-          target.allowedTabs
+          target.allowedTabs,
+          target.tabSchemaVersion
         )
       };
       setCurrentUser(normalizedTarget);
       setIsAuthenticated(true);
+      const preferredTheme = resolveUserTheme(normalizedTarget);
+      if (preferredTheme) {
+        applyAppTheme(preferredTheme);
+      }
       if (rememberLogin) {
         localStorage.setItem('app_remember_login', 'true');
         localStorage.setItem('active_user_v2', JSON.stringify(normalizedTarget));
@@ -4342,7 +4425,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         password: user.password,
         userSheetTab: user.sheetTab || user.username,
         role: user.role,
-        accessTab: (user.allowedTabs || ['summary', 'monthly_summary', 'entry', 'details', 'money_plant_365', 'settings']).join(', '),
+        accessTab: (user.allowedTabs || getDefaultTabsForRole(user.role, user.username)).join(', '),
+        tabSchemaVersion: user.tabSchemaVersion || CURRENT_TAB_SCHEMA_VERSION,
+        assignedTheme: user.assignedTheme || '',
         isActive: user.isActive !== false,
         isReadOnly: Boolean(user.isReadOnly),
         viewTargetTab: user.viewTargetTab || '',
@@ -4440,7 +4525,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       role: 'member',
       sheetTab: cleanUname,
       isActive: true,
-      allowedTabs: normalizeUserTabs('member', cleanUname),
+      allowedTabs: normalizeUserTabs('member', cleanUname, undefined, CURRENT_TAB_SCHEMA_VERSION),
+      tabSchemaVersion: CURRENT_TAB_SCHEMA_VERSION,
       createdAt: normalizeDate(new Date())
     };
 
@@ -4476,24 +4562,40 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     pass?: string,
     role?: UserRole,
     userAllowedTabs?: AppTab[],
-    userIsReadOnly?: boolean
+    userIsReadOnly?: boolean,
+    assignedTheme?: AppThemeId | ''
   ) => {
     const targetUser = editingUser || currentUser;
     if (!targetUser) return;
 
     const nextRole = role || targetUser.role;
+    const nextSchemaVersion = userAllowedTabs ? CURRENT_TAB_SCHEMA_VERSION : targetUser.tabSchemaVersion;
+    const nextAssignedTheme =
+      assignedTheme !== undefined
+        ? (assignedTheme && isValidAppThemeId(assignedTheme) ? assignedTheme : undefined)
+        : targetUser.assignedTheme;
     const updated: AppUser = {
       ...targetUser,
       displayName: name,
       password: pass || targetUser.password,
       role: nextRole,
-      allowedTabs: normalizeUserTabs(nextRole, targetUser.username, userAllowedTabs || targetUser.allowedTabs),
+      allowedTabs: normalizeUserTabs(
+        nextRole,
+        targetUser.username,
+        userAllowedTabs || targetUser.allowedTabs,
+        nextSchemaVersion
+      ),
+      tabSchemaVersion: nextSchemaVersion,
+      assignedTheme: nextAssignedTheme,
       isReadOnly: userIsReadOnly !== undefined ? userIsReadOnly : targetUser.isReadOnly
     };
 
     if (currentUser && updated.username === currentUser.username) {
       setCurrentUser(updated);
       localStorage.setItem('active_user_v2', JSON.stringify(updated));
+      if (nextAssignedTheme) {
+        applyAppTheme(nextAssignedTheme);
+      }
     }
     const newUsersList = users.map(u => u.username === updated.username ? updated : u);
     setUsers(newUsersList);
@@ -4509,9 +4611,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     role: UserRole,
     userAllowedTabs?: AppTab[],
     userIsReadOnly?: boolean,
-    viewTargetTab?: string
+    viewTargetTab?: string,
+    assignedTheme?: AppThemeId
   ) => {
     const cleanUname = uname.trim().toLowerCase();
+    const validAssignedTheme = assignedTheme && isValidAppThemeId(assignedTheme) ? assignedTheme : undefined;
     const newUser: AppUser = {
       username: cleanUname,
       password: pass,
@@ -4520,7 +4624,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       role,
       sheetTab: cleanUname,
       isActive: true,
-      allowedTabs: normalizeUserTabs(role, cleanUname, userAllowedTabs),
+      allowedTabs: normalizeUserTabs(role, cleanUname, userAllowedTabs, CURRENT_TAB_SCHEMA_VERSION),
+      tabSchemaVersion: CURRENT_TAB_SCHEMA_VERSION,
+      assignedTheme: validAssignedTheme,
       isReadOnly: userIsReadOnly,
       viewTargetTab,
       createdAt: normalizeDate(new Date())
@@ -5124,12 +5230,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           viewMode={viewMode}
           t={t}
           lang={lang}
+          allowedTabs={allowedTabs}
           selectedMonth={selectedMonth}
           monthMappings={monthMappings}
           dueTodayTask={dueTodayTask}
           onPayTask={handleConvertTaskToExpense}
           onProfileClick={handleOpenProfileModal}
-          onOpenScript={isSuperAdmin ? () => setShowAppsScriptModal(true) : undefined}
+          onOpenScript={(isSuperAdmin || allowedTabs.includes('automation_scripts')) ? () => setShowAppsScriptModal(true) : undefined}
           onCheckForUpdates={handleManualCheckUpdates}
           isCheckingUpdates={isCheckingUpdates}
           onLogout={handleLogout}
@@ -5214,7 +5321,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   onQuickEntry={!isReadOnly && allowedTabs.includes('entry') ? handleQuickEntryFromSummary : undefined}
                   onOpenBudget={allowedTabs.includes('budget') ? handleOpenBudgetFromSummary : undefined}
                   onOpenBajarList={allowedTabs.includes('bajar_list') ? handleOpenBajarListFromSummary : undefined}
-                  onOpenMoneyPlant={handleOpenMoneyPlantFromSummary}
+                  onOpenMoneyPlant={allowedTabs.includes('money_plant_365') ? handleOpenMoneyPlantFromSummary : undefined}
                   onEdit={setEditingTx}
                   onDelete={setDeletingTx}
                   isReadOnly={isReadOnly}
@@ -5324,7 +5431,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 />
               )}
 
-              {activeTab === 'upcoming_3_month' && isSuperAdmin && (
+              {activeTab === 'upcoming_3_month' && (isSuperAdmin || allowedTabs.includes('upcoming_3_month')) && (
                 <Upcoming3MonthTab
                   expenseCategories={expenseCategories}
                   monthMappings={monthMappings}
@@ -5337,6 +5444,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   remoteBouGift={bouGiftRemote}
                   remoteBouGiftVersion={bouGiftVersion}
                   onSaveBouGift={handleSaveBouGift}
+                  isSimplified={!isSuperAdmin}
+                  isReadOnly={isReadOnly}
                   lang={lang}
                   t={t}
                 />
@@ -5344,21 +5453,44 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
 
 
-              {activeTab === 'users' && isSuperAdmin && (
-                <UsersTab
-                  currentUser={currentUser}
-                  users={users}
-                  onOpenCreateUserModal={handleOpenCreateUserModal}
-                  onOpenEditUserModal={setEditingUser}
-                  onRequestDeleteUser={setUserToDelete}
-                  onToggleActiveUser={handleToggleActiveUser}
-                  syncStatus={userSyncStatus}
-                  pendingSheetDeletesCount={pendingSheetDeletedUsers.length}
-                  onRetrySheetDeletes={handleRetryPendingSheetUserDeletes}
-                  onOpenSettings={handleOpenSettingsTab}
-                  onManualSync={handleManualSyncUsers}
-                  t={t}
-                />
+              {activeTab === 'users' && (isSuperAdmin || allowedTabs.includes('users')) && (
+                previewNonAdminForecast ? (
+                  <Upcoming3MonthTab
+                    key="non-admin-forecast-preview"
+                    expenseCategories={expenseCategories}
+                    monthMappings={monthMappings}
+                    transactions={effectiveTransactions}
+                    selectedMonth={selectedMonth}
+                    currentTab={currentTab}
+                    remotePlan={upcoming3MonthRemotePlan}
+                    remotePlanVersion={upcoming3MonthVersion}
+                    onSyncPlan={async () => true}
+                    remoteBouGift={bouGiftRemote}
+                    remoteBouGiftVersion={bouGiftVersion}
+                    onSaveBouGift={async () => true}
+                    isSimplified
+                    isPreview
+                    onClosePreview={() => setPreviewNonAdminForecast(false)}
+                    lang={lang}
+                    t={t}
+                  />
+                ) : (
+                  <UsersTab
+                    currentUser={currentUser}
+                    users={users}
+                    onOpenCreateUserModal={handleOpenCreateUserModal}
+                    onOpenEditUserModal={setEditingUser}
+                    onRequestDeleteUser={setUserToDelete}
+                    onToggleActiveUser={handleToggleActiveUser}
+                    syncStatus={userSyncStatus}
+                    pendingSheetDeletesCount={pendingSheetDeletedUsers.length}
+                    onRetrySheetDeletes={handleRetryPendingSheetUserDeletes}
+                    onOpenSettings={handleOpenSettingsTab}
+                    onManualSync={handleManualSyncUsers}
+                    onPreviewNonAdminForecast={() => setPreviewNonAdminForecast(true)}
+                    t={t}
+                  />
+                )
               )}
 
               {activeTab === 'settings' && (
@@ -5410,10 +5542,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                 />
               )}
 
-              {activeTab === 'theme' && (
+              {activeTab === 'theme' && allowedTabs.includes('theme') && (
                 <ThemeTab
-                  currentTheme={appTheme}
-                  onSelectTheme={setAppTheme}
                   lang={lang}
                   t={t}
                 />
@@ -5593,7 +5723,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         {showProfileModal && (
           <UserProfileModal user={currentUser} isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} lang={lang} t={t} onLogout={handleLogout} />
         )}
-        {isSuperAdmin && showAppsScriptModal && (
+        {(isSuperAdmin || allowedTabs.includes('automation_scripts')) && showAppsScriptModal && (
           <AppsScriptModal
             isOpen={showAppsScriptModal}
             onClose={() => setShowAppsScriptModal(false)}

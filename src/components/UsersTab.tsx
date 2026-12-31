@@ -9,9 +9,12 @@ import {
   Search, 
   Shield, 
   Layers,
-  FileText
+  FileText,
+  TrendingUp
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { getDefaultTabsForRole } from '../constants/tabs';
+import { getAppTheme } from '../constants/themes';
 
 interface UsersTabProps {
   currentUser: AppUser | null;
@@ -25,6 +28,7 @@ interface UsersTabProps {
   pendingSheetDeletesCount?: number;
   onRetrySheetDeletes?: () => void;
   onOpenSettings?: () => void;
+  onPreviewNonAdminForecast?: () => void;
   t: (en: string, bn: string) => string;
 }
 
@@ -39,6 +43,7 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
   pendingSheetDeletesCount = 0,
   onRetrySheetDeletes,
   onOpenSettings,
+  onPreviewNonAdminForecast,
   t
 }) => {
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
@@ -128,9 +133,9 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
             </div>
           </div>
 
-          {/* Search bar on left, Add User button on right in the same row */}
+          {/* Search bar on left, 3 Month Forecast preview + Add User button on right in the same row */}
           <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -149,6 +154,18 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                 </button>
               )}
             </div>
+
+            {onPreviewNonAdminForecast && (
+              <button
+                type="button"
+                onClick={onPreviewNonAdminForecast}
+                title={t('Preview Non-Super-Admin 3 Month Forecast', 'নন-সুপার-অ্যাডমিন ৩ মাসের পূর্বাভাস প্রিভিউ')}
+                className="px-2.5 py-1.5 bg-white/[0.08] hover:bg-white/[0.15] text-zinc-100 border border-white/15 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 whitespace-nowrap"
+              >
+                <TrendingUp className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="text-[10.5px] sm:text-[11px]">{t('3 Month Forecast', '৩ মাসের পূর্বাভাস')}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -236,7 +253,8 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
                 // Format access tabs as a clean comma-separated string
                 const accessTabString = (u.allowedTabs && u.allowedTabs.length > 0)
                   ? u.allowedTabs.join(', ')
-                  : 'summary, entry, details, budget, task, settings';
+                  : getDefaultTabsForRole(u.role, u.username).join(', ');
+                const assignedThemeInfo = u.assignedTheme ? getAppTheme(u.assignedTheme) : null;
 
                 const recordVal = u.recordCount ?? 0;
 
@@ -324,7 +342,21 @@ export const UsersTab: React.FC<UsersTabProps> = React.memo(({
 
                     {/* 6. role (Compact Badge) */}
                     <td className="py-1.5 px-2.5 whitespace-nowrap">
-                      {getRoleBadge(u.role)}
+                      <div className="flex items-center gap-1.5">
+                        {getRoleBadge(u.role)}
+                        {assignedThemeInfo && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/10 text-[9px] font-semibold text-zinc-300"
+                            title={t(`Assigned Theme: ${assignedThemeInfo.name}`, `নির্ধারিত থিম: ${assignedThemeInfo.name}`)}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full border border-white/30"
+                              style={{ backgroundColor: assignedThemeInfo.swatches[1] }}
+                            />
+                            {assignedThemeInfo.name}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     {/* 7. access tab (Comma-separated text on single line without breaks) */}

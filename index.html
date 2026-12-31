@@ -21,14 +21,23 @@
       })();
       try {
         var savedTheme = localStorage.getItem('app_theme_v1');
-        if (
-          savedTheme === 'default' ||
-          savedTheme === 'slate_forest' ||
-          savedTheme === 'carbon_charcoal' ||
-          savedTheme === 'deep_emerald' ||
-          savedTheme === 'midnight_teal'
-        ) {
+        if (savedTheme === 'snow-royal') savedTheme = 'pure-white';
+        if (savedTheme === 'rose-ivory' || savedTheme === 'crimson-velvet') savedTheme = 'slate-gray';
+        var lightThemes = {
+          'pure-white': true
+        };
+        var darkThemes = {
+          'default': true,
+          'slate-gray': true,
+          'golden-citrine': true,
+          'forest-emerald': true,
+          'sunset-copper': true,
+          'royal-amethyst': true,
+          'cobalt-neon': true
+        };
+        if (savedTheme && (lightThemes[savedTheme] || darkThemes[savedTheme])) {
           document.documentElement.dataset.appTheme = savedTheme;
+          document.documentElement.dataset.themeMode = lightThemes[savedTheme] ? 'light' : 'dark';
         }
       } catch (e) {}
     </script>
