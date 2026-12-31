@@ -146,7 +146,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
+                    <span className={`font-black text-[11px] tabular-nums ${isExpense ? 'text-expense' : 'text-income'}`}>
                       {isExpense ? '-' : ''}{formatNumberLocale(tx.value, lang)}
                     </span>
                     {!isReadOnly && !tx.isAutoArrear && (
@@ -1094,6 +1094,7 @@ const AddCategoryModalInner: React.FC<AddCategoryModalProps> = ({
                               ? 'bg-white/20 border-white text-white ring-1 ring-white/50'
                               : 'bg-white/[0.03] border-white/[0.08] hover:border-white/35 text-zinc-300 hover:bg-white/[0.08]'
                           }`}
+                          data-theme-active-pill={isSelected ? 'true' : undefined}
                         >
                           <CategoryIcon iconId={id} size="xs" className={isSelected ? 'text-white' : item.textClass} />
                         </button>
@@ -1931,6 +1932,7 @@ const CategoryManagerModalInner: React.FC<CategoryManagerModalProps> = ({
                         <>
                           <button
                             type="button"
+                            data-theme-active-pill="true"
                             onClick={() => handleSaveEdit(idx)}
                             className="p-1.5 rounded border border-white bg-white text-zinc-950 hover:bg-zinc-200 cursor-pointer shadow-xs transition-colors"
                             title={t('Save', 'সেভ')}

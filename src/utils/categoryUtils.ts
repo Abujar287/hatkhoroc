@@ -885,8 +885,8 @@ export const DAILY_LIFE_ICON_PACK: DailyIconMeta[] = [
     label: 'Family Cost',
     bnLabel: 'পরিবার',
     emoji: '👨‍👩‍👧',
-    colorClass: 'bg-rose-500/15 text-[#FF8066] border-rose-500/25',
-    textClass: 'text-[#FF8066]',
+    colorClass: 'bg-rose-500/15 text-rose-300 border-rose-500/25',
+    textClass: 'text-rose-300',
     bgClass: 'bg-rose-500/15 border-rose-500/25',
     keywords: ['family', 'parents', 'mother', 'father', 'wife', 'bou', 'mrs', 'relatives', 'relative', 'abujar', 'bari', 'পরিবার', 'বাড়ি', 'মা', 'বাবা']
   },

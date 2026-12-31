@@ -117,9 +117,10 @@ const DayCell = React.memo<DayCellProps>(({
       isPaid
         ? 'bg-emerald-500 border-emerald-300/80 text-zinc-950 font-extrabold shadow-xs'
         : 'bg-transparent border-white/15 text-zinc-300 hover:bg-white/[0.05] hover:border-white/30'
-    } ${isSelected ? 'ring-2 ring-amber-300 z-10' : ''} ${
+    } ${isSelected ? 'ring-2 ring-amber-400 z-10' : ''} ${
       isDimmed ? 'opacity-20' : 'opacity-100'
     }`}
+    style={!isPaid ? { borderColor: 'var(--theme-border-strong, rgba(255, 255, 255, 0.15))' } : undefined}
   >
     {day}
   </button>
@@ -639,8 +640,9 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
                     className={`w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-base tabular-nums border ${
                       selectedIsPaid
                         ? 'bg-emerald-500 border-emerald-300 text-zinc-950'
-                        : 'bg-rose-500/20 border-rose-500/40 text-rose-200'
+                        : 'bg-transparent border-white/20 text-zinc-100'
                     }`}
+                    style={!selectedIsPaid ? { borderColor: 'var(--theme-border-strong, rgba(255, 255, 255, 0.20))' } : undefined}
                   >
                     {selectedDay}
                   </div>

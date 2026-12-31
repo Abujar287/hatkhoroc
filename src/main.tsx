@@ -1,6 +1,9 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { applyAppTheme, getSavedAppTheme } from './constants/themes';
+
+applyAppTheme(getSavedAppTheme());
 
 // Register Service Worker for Mobile Notifications & Background Alarms
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {

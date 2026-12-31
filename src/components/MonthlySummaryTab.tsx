@@ -200,6 +200,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
         {onExportZip && (
           <button
             type="button"
+            data-theme-active-pill="true"
             onClick={onExportZip}
             disabled={isExportingZip}
             className="min-h-[36px] py-1.5 px-3 bg-white hover:bg-zinc-200 disabled:opacity-60 text-zinc-950 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-colors shadow-sm shadow-black/20 shrink-0"
@@ -219,10 +220,10 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
       <div className="grid grid-cols-2 gap-3 py-1">
         <div className="py-1 px-2 flex flex-col items-center justify-center text-center min-w-0">
           <div className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-bold text-zinc-400 uppercase tracking-tight">
-            <ArrowUpRight className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-income shrink-0" />
             <span className="truncate">{t('Total Income', 'মোট আয়')}</span>
           </div>
-          <span className="text-base sm:text-lg font-black text-sky-400 tabular-nums mt-0.5 block truncate w-full">
+          <span className="text-base sm:text-lg font-black text-income tabular-nums mt-0.5 block truncate w-full">
             {formatNumberLocale(grandTotals.income, lang)}
           </span>
         </div>
@@ -290,7 +291,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                     <td className="hidden sm:table-cell py-2.5 px-3 text-[11px] text-zinc-400 font-medium whitespace-nowrap">
                       {row.dateRangeText}
                     </td>
-                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-sky-400 tabular-nums align-middle truncate">
+                    <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-income tabular-nums align-middle truncate">
                       {formatNumberLocale(row.income, lang)}
                     </td>
                     <td className="py-2.5 px-1.5 sm:px-3 text-right font-bold text-[#FF6B4A] tabular-nums align-middle truncate">
@@ -316,7 +317,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
         <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-white/[0.09] shadow-lg shadow-black/25 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap border-b border-white/[0.08] pb-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-400 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/25 text-income flex items-center justify-center shrink-0">
                 <BarChart3 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -330,7 +331,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
             </div>
 
             <div className="flex items-center gap-3 text-[10px] font-bold">
-              <div className="flex items-center gap-1.5 text-sky-400">
+              <div className="flex items-center gap-1.5 text-income">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8] inline-block" />
                 <span>{t('Income', 'আয়')}</span>
               </div>
@@ -373,7 +374,7 @@ export const MonthlySummaryTab: React.FC<MonthlySummaryTabProps> = React.memo(({
                           style={{ width: `${incPct}%` }}
                         />
                       </div>
-                      <span className="text-[10px] sm:text-xs font-bold text-sky-400 tabular-nums w-14 sm:w-16 text-right shrink-0">
+                      <span className="text-[10px] sm:text-xs font-bold text-income tabular-nums w-14 sm:w-16 text-right shrink-0">
                         {formatNumberLocale(row.income, lang)}
                       </span>
                     </div>

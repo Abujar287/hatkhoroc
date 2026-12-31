@@ -152,7 +152,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   return (
     <header className="shrink-0 z-40 bg-[#0D131E]/95 backdrop-blur-xl text-zinc-100 w-full pt-safe border-b border-white/[0.06] shadow-sm shadow-black/30 sticky top-0 relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-10 right-2 w-52 h-28 rounded-full bg-teal-500/12 blur-2xl" />
+      <div
+        data-theme-glow="true"
+        className="pointer-events-none absolute -top-10 right-2 w-52 h-28 rounded-full bg-teal-500/12 blur-2xl"
+      />
       <AnimatePresence>
         {dueTodayTask && (
           <m.div
@@ -160,6 +163,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
+            data-theme-due-banner="true"
             className="relative z-10 bg-[#D95338] text-white px-3.5 py-1.5 flex items-center justify-between border-b border-white/15 overflow-hidden"
           >
             <span className="truncate mr-2 text-[11px] font-semibold tabular-nums">
@@ -167,6 +171,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             </span>
             <button
               type="button"
+              data-theme-due-btn="true"
               onClick={() => onPayTask?.(dueTodayTask)}
               className="bg-white text-[#C24127] px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase shrink-0 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
             >
@@ -285,6 +290,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                                 setActiveTab(item.id);
                                 setIsMenuOpen(false);
                               }}
+                              data-theme-active-pill={isActive ? 'true' : undefined}
                               className={`w-full flex-1 min-h-[21px] max-h-[36px] px-2.5 text-[12px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer rounded-lg ${
                                 isActive
                                   ? 'bg-white text-zinc-950 font-bold shadow-sm'

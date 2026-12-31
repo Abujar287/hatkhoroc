@@ -312,7 +312,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         {/* Global Summary Row */}
         <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
           <div className="flex items-center gap-3 text-xs text-zinc-400 font-bold tracking-tight tabular-nums flex-wrap">
-            <span>{t('Inc:', 'আয়:')} <span className="text-sky-400 font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
+            <span>{t('Inc:', 'আয়:')} <span className="text-income font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
             <span>{t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(filteredTotals.exp, lang)}</span></span>
             {isLifetime && (
               <span>
@@ -348,7 +348,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                 )}
                 {group.totalIncome > 0 && (
                   <span className="text-zinc-400">
-                    {t('Inc:', 'আয়:')} <span className="text-sky-400 font-bold">+{formatNumberLocale(group.totalIncome, lang)}</span>
+                    {t('Inc:', 'আয়:')} <span className="text-income font-bold">+{formatNumberLocale(group.totalIncome, lang)}</span>
                   </span>
                 )}
               </div>
@@ -380,7 +380,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`font-extrabold text-xs tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'}`}>
+                      <span className={`font-extrabold text-xs tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-income'}`}>
                         {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
                       </span>
                       {!isReadOnly && !tx.isAutoArrear && (

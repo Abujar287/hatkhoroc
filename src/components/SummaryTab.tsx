@@ -530,24 +530,37 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/25 text-zinc-200'
             : 'border-white/[0.04] bg-white/[0.01] text-zinc-600'
         }`}
+        style={isToday ? { borderColor: 'var(--theme-active-pill-bg, #FFFFFF)' } : undefined}
       >
         {isToday && (
-          <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-white" />
+          <span
+            className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-white"
+            style={{ backgroundColor: 'var(--theme-active-pill-bg, #FFFFFF)' }}
+          />
         )}
 
-        <span className={`text-[8px] min-[380px]:text-[9px] sm:text-[11px] font-bold leading-none mb-0.5 shrink-0 whitespace-nowrap tracking-tighter sm:tracking-tight ${
-          isToday ? 'text-zinc-950 bg-white px-1 sm:px-1.5 py-0.5 rounded-md' : isWithinRange ? 'text-zinc-300' : 'text-zinc-600'
-        }`}>
+        <span
+          data-theme-active-pill={isToday ? 'true' : undefined}
+          className={`text-[8px] min-[380px]:text-[9px] sm:text-[11px] font-bold leading-none mb-0.5 shrink-0 whitespace-nowrap tracking-tighter sm:tracking-tight ${
+            isToday ? 'text-zinc-950 bg-white px-1 sm:px-1.5 py-0.5 rounded-md' : isWithinRange ? 'text-zinc-300' : 'text-zinc-600'
+          }`}
+        >
           {customLabel || dateStr.split('-')[2]}
         </span>
 
         {hasExp && (
-          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-[#FF6B4A] tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
+          <span
+            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words"
+            style={{ color: 'var(--theme-expense-text, #FF6B4A)' }}
+          >
             -{formatNumberLocale(dayData!.exp, lang)}
           </span>
         )}
         {hasInc && (
-          <span className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold text-sky-400 tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words">
+          <span
+            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words"
+            style={{ color: 'var(--theme-income-text, #38BDF8)' }}
+          >
             +{formatNumberLocale(dayData!.inc, lang)}
           </span>
         )}
@@ -899,13 +912,15 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                   {t('Income', 'আয়')}
                 </span>
               </div>
-              <FitSingleLineValue
-                value={`৳${formatNumberLocale(stats.inc, lang)}`}
-                maxPx={21}
-                minPx={9}
-                align="center"
-                className="font-bold text-[#4ADE80]"
-              />
+              <span style={{ color: 'var(--theme-income-text, #4ADE80)' }} className="w-full block">
+                <FitSingleLineValue
+                  value={`৳${formatNumberLocale(stats.inc, lang)}`}
+                  maxPx={21}
+                  minPx={9}
+                  align="center"
+                  className="font-bold"
+                />
+              </span>
             </div>
 
             {/* Vertical Divider */}
@@ -921,13 +936,15 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                   {t('Expense', 'খরচ')}
                 </span>
               </div>
-              <FitSingleLineValue
-                value={`৳${formatNumberLocale(stats.exp, lang)}`}
-                maxPx={21}
-                minPx={9}
-                align="center"
-                className="font-bold text-[#F87171]"
-              />
+              <span style={{ color: 'var(--theme-expense-text, #F87171)' }} className="w-full block">
+                <FitSingleLineValue
+                  value={`৳${formatNumberLocale(stats.exp, lang)}`}
+                  maxPx={21}
+                  minPx={9}
+                  align="center"
+                  className="font-bold"
+                />
+              </span>
             </div>
           </div>
           {/* Savings Summary Strip (Category: Savings / 365 Money Plant) */}
@@ -974,7 +991,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               className="flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-[clamp(7px,1dvh,10px)] sm:py-3 px-0.5 sm:px-2 rounded-2xl bg-[#181F28]/90 hover:bg-[#1E2733] shadow-md shadow-black/20 group cursor-pointer active:scale-95 transition-colors duration-100 min-w-0"
             >
               <div className="w-7.5 h-7.5 sm:w-10 sm:h-10 rounded-full bg-sky-500/15 group-hover:bg-sky-500/25 flex items-center justify-center transition-colors shrink-0">
-                <ArrowDown className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-sky-400 stroke-[2.3]" />
+                <ArrowDown className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] text-income stroke-[2.3]" />
               </div>
               <span className="text-[9.5px] sm:text-xs font-bold text-zinc-200 group-hover:text-white tracking-tight leading-[1.15] text-center">
                 {t('Income', 'আয়')}
@@ -1053,7 +1070,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <div className={`w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${
               chartType === 'Expense'
                 ? 'bg-rose-500/15 text-[#FF6B4A]'
-                : 'bg-sky-500/15 text-sky-400'
+                : 'bg-sky-500/15 text-income'
             }`}>
               <PieChart className="w-4 h-4" />
             </div>
@@ -1126,9 +1143,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                 ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
-                <span className={`text-[12px] sm:text-sm font-black tabular-nums leading-tight ${
-                  chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
-                }`}>
+                <span
+                  className="text-[12px] sm:text-sm font-black tabular-nums leading-tight"
+                  style={{
+                    color: chartType === 'Expense' ? 'var(--theme-expense-text, #FF6B4A)' : 'var(--theme-income-text, #38BDF8)'
+                  }}
+                >
                   {formatNumberLocale(chartDisplayedTotal, lang)}
                 </span>
                 <span className="text-[10px] sm:text-[10.5px] font-bold text-zinc-400 tabular-nums leading-tight mt-0.5">
@@ -1163,9 +1183,12 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                       <span className="text-[10px] sm:text-[10.5px] font-semibold text-zinc-400">
                         {item.percent}%
                       </span>
-                      <span className={`font-extrabold text-right ${
-                        chartType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
-                      }`}>
+                      <span
+                        className="font-extrabold text-right"
+                        style={{
+                          color: chartType === 'Expense' ? 'var(--theme-expense-text, #FF6B4A)' : 'var(--theme-income-text, #38BDF8)'
+                        }}
+                      >
                         {chartType === 'Expense' ? '-' : '+'}{formatNumberLocale(item.val, lang)}
                       </span>
                     </div>
@@ -1378,7 +1401,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                       ? 'text-rose-400'
                       : categoryBreakdownType === 'Expense'
                       ? 'text-[#FF6B4A]'
-                      : 'text-sky-400'
+                      : 'text-income'
                   }`}
                 >
                   {categoryBreakdownType === 'Expense' ? '-' : '+'}{formatNumberLocale(item.total, lang)}
@@ -1424,7 +1447,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     ({formatNumberLocale(item.count, lang)} {t('rec', 'টি')})
                   </span>
                 </div>
-                <div className={`text-right font-bold ${item.inc > 0 ? 'text-sky-400' : 'text-zinc-600'}`}>
+                <div className={`text-right font-bold ${item.inc > 0 ? 'text-income' : 'text-zinc-600'}`}>
                   {item.inc > 0 ? `+${formatNumberLocale(item.inc, lang)}` : '—'}
                 </div>
                 <div className={`text-right font-bold ${item.exp > 0 ? 'text-[#FF6B4A]' : 'text-zinc-600'}`}>
@@ -1474,7 +1497,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                     className="hover:bg-white/[0.05] transition-all cursor-pointer"
                   >
                     <td className="py-1.5 px-1 font-bold text-zinc-100">{row.label}</td>
-                    <td className="py-1.5 px-1 text-right text-sky-400 font-medium">+{formatNumberLocale(row.inc, lang)}</td>
+                    <td className="py-1.5 px-1 text-right text-income font-medium">+{formatNumberLocale(row.inc, lang)}</td>
                     <td className="py-1.5 px-1 text-right text-[#FF6B4A] font-medium">-{formatNumberLocale(row.exp, lang)}</td>
                     <td className={`py-1.5 px-1 text-right font-bold ${row.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
                       {formatNumberLocale(row.net, lang)}

@@ -487,7 +487,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                   {t('Amount', 'পরিমাণ')}
                 </span>
                 <span className={`text-lg sm:text-xl font-black tabular-nums ${
-                  entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
+                  entryType === 'Expense' ? 'text-expense' : 'text-income'
                 }`}>
                   {calcDisplay}
                 </span>
@@ -621,7 +621,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                       {cleanCategoryName(entryCategory, lang)}
                     </span>
                     <span className={`text-[9.5px] font-black uppercase leading-none block ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
+                      entryType === 'Expense' ? 'text-expense' : 'text-income'
                     }`}>
                       {entryType === 'Expense' ? t('Expense', 'খরচ') : t('Income', 'আয়')}
                     </span>
@@ -724,7 +724,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                       </span>
                     )}
                     <span className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
-                      entryType === 'Expense' ? 'text-[#FF6B4A]' : 'text-sky-400'
+                      entryType === 'Expense' ? 'text-expense' : 'text-income'
                     }`}>
                       {calcDisplay}
                     </span>

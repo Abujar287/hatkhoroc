@@ -85,7 +85,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
             </span>
             <span
               className={`text-xs font-extrabold tabular-nums ${
-                isExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
+                isExpense ? 'text-[#FF6B4A]' : 'text-income'
               }`}
             >
               {isExpense ? '-' : '+'}
@@ -135,7 +135,7 @@ export const CategoryDetailsModal: React.FC<CategoryDetailsModalProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`font-extrabold text-[11px] tabular-nums ${
-                        isTxExpense ? 'text-[#FF6B4A]' : 'text-sky-400'
+                        isTxExpense ? 'text-[#FF6B4A]' : 'text-income'
                       }`}
                     >
                       {isTxExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
