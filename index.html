@@ -19,6 +19,18 @@
         };
         if (OriginalWebSocket) window.WebSocket.prototype = OriginalWebSocket.prototype;
       })();
+      try {
+        var savedTheme = localStorage.getItem('app_theme_v1');
+        if (
+          savedTheme === 'default' ||
+          savedTheme === 'slate_forest' ||
+          savedTheme === 'carbon_charcoal' ||
+          savedTheme === 'deep_emerald' ||
+          savedTheme === 'midnight_teal'
+        ) {
+          document.documentElement.dataset.appTheme = savedTheme;
+        }
+      } catch (e) {}
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -40,7 +52,8 @@
     <link rel="dns-prefetch" href="https://script.googleusercontent.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" /></noscript>
   </head>
   <body class="bg-[#121417] text-zinc-100 antialiased font-['Hind_Siliguri',sans-serif] selection:bg-white/25 selection:text-white h-full w-full m-0 p-0">
     <div id="root"></div>

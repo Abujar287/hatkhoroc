@@ -21,6 +21,7 @@ import {
   FileText,
   User,
   Sprout,
+  Palette,
   X
 } from 'lucide-react';
 import { AppUser, AppTab, AppNotification, CostTask, MonthMapping } from '../types';
@@ -122,6 +123,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     { id: 'monthly_statement', label: t('Monthly Statement', 'মাসিক স্টেটমেন্ট'), icon: FileText },
     { id: 'lifetime_details', label: t('Lifetime Entry Details', 'লাইফটাইম এন্ট্রি বিস্তারিত'), icon: History },
     { id: 'settings', label: t('Month Mapping', 'মাস ম্যাপিং'), icon: Calendar },
+    { id: 'theme', label: t('Theme', 'থিম'), icon: Palette },
     { id: 'upcoming_3_month', label: t('Next 3 Month Forecast', 'আগামী ৩ মাসের পূর্বাভাস'), icon: TrendingUp, superAdminOnly: true },
     { id: 'users', label: t('User Management', 'ইউজার ম্যানেজমেন্ট'), icon: Users, superAdminOnly: true },
   ], [t]);
@@ -233,29 +235,29 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   drawerTouchStartX.current = null;
                   drawerTouchStartY.current = null;
                 }}
-                className={`relative z-10 w-[276px] max-w-[84vw] h-full bg-[#16191E] border-l border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe will-change-transform transition-transform duration-[10ms] ease-out ${
+                className={`relative z-10 w-fit min-w-[216px] max-w-[min(82vw,264px)] h-full bg-[#16191E] border-l border-white/10 shadow-2xl shadow-black/70 flex flex-col pt-safe pb-safe overflow-x-hidden will-change-transform transition-transform duration-[10ms] ease-out ${
                   isMenuOpen ? 'translate-x-0' : 'translate-x-full'
                 }`}
                 style={{ contain: 'layout paint style' }}
               >
-                    <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2.5 shrink-0">
+                    <div className="px-2.5 py-2 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
                           onProfileClick?.();
                         }}
-                        className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+                        className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
                         title={t('Profile Details', 'প্রোফাইল বিস্তারিত')}
                       >
-                        <div className="w-9 h-9 rounded-xl border border-white/15 bg-white/[0.06] text-zinc-200 group-hover:text-white group-hover:bg-white/[0.1] flex items-center justify-center shrink-0 transition-colors">
-                          <User className="w-4.5 h-4.5" />
+                        <div className="w-7.5 h-7.5 rounded-lg border border-white/15 bg-white/[0.06] text-zinc-200 group-hover:text-white group-hover:bg-white/[0.1] flex items-center justify-center shrink-0 transition-colors">
+                          <User className="w-3.5 h-3.5" />
                         </div>
                         <div className="min-w-0">
-                          <span className="text-[13px] font-bold text-zinc-100 group-hover:text-white block leading-tight truncate">
+                          <span className="text-[12px] font-bold text-zinc-100 group-hover:text-white block leading-tight truncate">
                             {userDisplayName}
                           </span>
-                          <span className="text-[11px] font-medium text-zinc-400 block truncate mt-0.5">
+                          <span className="text-[10px] font-medium text-zinc-400 block truncate mt-0.5">
                             @{currentUser?.username || 'user'} · {t('Profile', 'প্রোফাইল')}
                           </span>
                         </div>
@@ -263,15 +265,15 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => setIsMenuOpen(false)}
-                        className="p-1.5 text-zinc-400 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] rounded-lg border border-white/10 cursor-pointer transition-colors shrink-0"
+                        className="p-1 text-zinc-400 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] rounded-lg border border-white/10 cursor-pointer transition-colors shrink-0"
                         aria-label={t('Close', 'বন্ধ করুন')}
                       >
-                        <X className="w-4 h-4" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto px-3 py-1.5 flex flex-col justify-between">
-                      <div className="my-auto flex flex-col gap-[clamp(3px,0.85dvh,7px)] w-full">
+                    <div className="flex-1 min-h-0 overflow-hidden px-2 py-1.5 flex flex-col">
+                      <div className="flex-1 min-h-0 flex flex-col justify-between gap-0.5 w-full">
                         {visibleMenuItems.map(item => {
                           const Icon = item.icon;
                           const isActive = activeTab === item.id;
@@ -283,17 +285,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                                 setActiveTab(item.id);
                                 setIsMenuOpen(false);
                               }}
-                              className={`w-full h-[clamp(29px,4.8dvh,38px)] px-3 text-[12.5px] sm:text-[13px] font-semibold flex items-center justify-between transition-colors cursor-pointer rounded-xl ${
+                              className={`w-full flex-1 min-h-[21px] max-h-[36px] px-2.5 text-[12px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer rounded-lg ${
                                 isActive
                                   ? 'bg-white text-zinc-950 font-bold shadow-sm'
                                   : 'text-zinc-200 hover:bg-white/[0.07] hover:text-white'
                               }`}
                             >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
-                                <span className="truncate">{item.label}</span>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-zinc-950' : 'text-zinc-300'}`} />
+                                <span className="whitespace-nowrap truncate leading-tight">{item.label}</span>
                               </div>
-                              {isActive && <Check className="w-4 h-4 text-zinc-950 shrink-0" />}
+                              {isActive && <Check className="w-3.5 h-3.5 text-zinc-950 shrink-0" />}
                             </button>
                           );
                         })}
@@ -304,17 +306,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                               setIsMenuOpen(false);
                               onOpenScript();
                             }}
-                            className="w-full h-[clamp(29px,4.8dvh,38px)] px-3 text-[12.5px] sm:text-[13px] font-semibold flex items-center gap-3 transition-colors cursor-pointer rounded-xl text-zinc-200 hover:bg-white/[0.07] hover:text-white"
+                            className="w-full flex-1 min-h-[21px] max-h-[36px] px-2.5 text-[12px] font-semibold flex items-center gap-2 transition-colors cursor-pointer rounded-lg text-zinc-200 hover:bg-white/[0.07] hover:text-white"
                           >
-                            <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
-                            <span className="truncate">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span className="whitespace-nowrap truncate leading-tight">{t('Automation Scripts', 'অটোমেশন স্ক্রিপ্ট')}</span>
                           </button>
                         )}
                       </div>
                     </div>
 
                     {(onCheckForUpdates || onLogout) && (
-                      <div className={`border-t border-white/[0.08] p-2.5 shrink-0 ${onCheckForUpdates && onLogout ? 'grid grid-cols-2 gap-2' : ''}`}>
+                      <div className={`border-t border-white/[0.08] p-2 shrink-0 ${onCheckForUpdates && onLogout ? 'grid grid-cols-2 gap-1.5' : ''}`}>
                         {onCheckForUpdates && (
                           <button
                             type="button"
@@ -323,9 +325,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                               setIsMenuOpen(false);
                               onCheckForUpdates();
                             }}
-                            className="w-full h-9 px-2 text-[11px] font-semibold text-zinc-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] disabled:opacity-70 flex items-center justify-center gap-1.5 transition-colors cursor-pointer rounded-xl whitespace-nowrap"
+                            className="w-full h-8 px-1.5 text-[10.5px] font-semibold text-zinc-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] disabled:opacity-70 flex items-center justify-center gap-1 transition-colors cursor-pointer rounded-lg whitespace-nowrap"
                           >
-                            <RefreshCw className={`w-3.5 h-3.5 text-zinc-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+                            <RefreshCw className={`w-3 h-3 text-zinc-300 shrink-0 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
                             <span className="truncate">
                               {isCheckingUpdates ? t('Checking...', 'চেক হচ্ছে...') : t('Check Update', 'আপডেট চেক')}
                             </span>
@@ -338,9 +340,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                               setIsMenuOpen(false);
                               setShowLogoutConfirm(true);
                             }}
-                            className="w-full h-9 px-2 text-[11px] font-bold text-rose-400 hover:text-rose-300 bg-rose-500/[0.08] hover:bg-rose-500/15 border border-rose-500/20 flex items-center justify-center gap-1.5 transition-colors cursor-pointer rounded-xl whitespace-nowrap"
+                            className="w-full h-8 px-1.5 text-[10.5px] font-bold text-rose-400 hover:text-rose-300 bg-rose-500/[0.08] hover:bg-rose-500/15 border border-rose-500/20 flex items-center justify-center gap-1 transition-colors cursor-pointer rounded-lg whitespace-nowrap"
                           >
-                            <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                            <LogOut className="w-3 h-3 text-rose-400 shrink-0" />
                             <span className="truncate">{t('Logout', 'লগআউট')}</span>
                           </button>
                         )}

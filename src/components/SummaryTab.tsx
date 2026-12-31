@@ -29,7 +29,12 @@ import {
 } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
-import { getSavingsDelta } from './MoneyPlant365Tab';
+import {
+  getSavingsDelta,
+  isSavingsCategoryName,
+  isSavingsLoanNote,
+  isSavingsLoanRepayNote
+} from '../utils/savingsUtils';
 
 const CategoryDetailsModal = React.lazy(() =>
   import('./CategoryDetailsModal').then(m => ({ default: m.CategoryDetailsModal }))
@@ -355,10 +360,10 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
     for (let i = 0; i < transactions.length; i++) {
       const tx = transactions[i];
       if (tx.isAutoArrear) continue;
-      const sign = getSavingsDelta(tx, 1);
-      if (sign === 0) continue;
+      if (!isSavingsCategoryName(tx.category) && !isSavingsLoanRepayNote(tx.note) && !isSavingsLoanNote(tx.note)) continue;
       const v = typeof tx.value === 'number' ? tx.value : evaluateExpression(tx.value);
-      savingsLifetime += sign * Math.abs(v || 0);
+      const delta = getSavingsDelta(tx, Math.abs(v || 0));
+      if (delta !== 0) savingsLifetime += delta;
     }
 
     const net = inc - exp;
@@ -786,10 +791,19 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
       <div className="max-sm:min-h-[min(calc(var(--main-h,calc(100dvh-130px))-20px),650px)] flex flex-col max-sm:justify-evenly gap-[clamp(8px,1.2dvh,13px)] sm:gap-4">
 
       {/* 2. HERO FINANCIAL DASHBOARD CARDS */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#16202A] via-[#18222C] to-[#131A22] text-zinc-100 p-[clamp(12px,1.6dvh,16px)] sm:p-5 border border-white/10 shadow-xl shadow-black/35 relative overflow-hidden">
+      <div
+        data-theme-hero-card="true"
+        className="rounded-2xl bg-gradient-to-br from-[#16202A] via-[#18222C] to-[#131A22] text-zinc-100 p-[clamp(12px,1.6dvh,16px)] sm:p-5 border border-white/10 shadow-xl shadow-black/35 relative overflow-hidden"
+      >
         {/* Subtle ambient radial highlights matching reference card */}
-        <div className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-teal-500/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-14 -left-10 w-44 h-44 rounded-full bg-emerald-500/10 blur-2xl" />
+        <div
+          data-theme-hero-glow="true"
+          className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-teal-500/10 blur-2xl"
+        />
+        <div
+          data-theme-hero-glow="true"
+          className="pointer-events-none absolute -bottom-14 -left-10 w-44 h-44 rounded-full bg-emerald-500/10 blur-2xl"
+        />
 
         {/* Top Header of Hero Card: Month Filter, Day Count & Savings Rate */}
         <div className="relative z-10 flex items-center justify-between pb-2.5 mb-2.5 gap-1.5 border-b border-white/[0.06]">
@@ -1088,6 +1102,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
             <div className="relative flex items-center justify-center shrink-0">
               <svg viewBox="0 0 160 160" className="w-[clamp(108px,14dvh,130px)] h-[clamp(108px,14dvh,130px)] sm:w-40 sm:h-40 -rotate-90">
                 <circle
+                  data-theme-donut-track="true"
                   cx="80"
                   cy="80"
                   r="52"

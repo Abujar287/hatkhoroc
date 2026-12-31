@@ -24,6 +24,7 @@ import {
 } from './utils/dateUtils';
 import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
+import { AppThemeId, applyAppTheme, getSavedAppTheme } from './constants/themes';
 import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
 import { processOfflineQueue, addToOfflineQueue, getOfflineQueue, removeOfflineQueueInsertsById } from './utils/offlineQueue';
@@ -58,6 +59,7 @@ const loadUpcoming3MonthTab = () => import('./components/Upcoming3MonthTab');
 const loadUsersTab = () => import('./components/UsersTab');
 const loadPocketAuditTab = () => import('./components/PocketAuditTab');
 const loadMoneyPlant365Tab = () => import('./components/MoneyPlant365Tab');
+const loadThemeTab = () => import('./components/ThemeTab');
 
 // If returning authenticated user is detected synchronously, start fetching SummaryTab immediately in parallel
 try {
@@ -68,16 +70,6 @@ try {
   ) {
     void loadSummaryTab();
   }
-  // Preload core tabs in background for instant loading
-  const idleCb = (window as any).requestIdleCallback || ((cb: Function) => setTimeout(cb, 150));
-  idleCb(() => {
-    void loadSummaryTab();
-    void loadMonthlySummaryTab();
-    void loadEntryTab();
-    void loadDetailsTab();
-    void loadBajarListTab();
-    void loadMoneyPlant365Tab();
-  });
 } catch {}
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -138,6 +130,7 @@ const Upcoming3MonthTab = lazyWithRetry(() => loadUpcoming3MonthTab().then(m => 
 const UsersTab = lazyWithRetry(() => loadUsersTab().then(m => ({ default: m.UsersTab })));
 const PocketAuditTab = lazyWithRetry(() => loadPocketAuditTab().then(m => ({ default: m.PocketAuditTab })));
 const MoneyPlant365Tab = lazyWithRetry(() => loadMoneyPlant365Tab().then(m => ({ default: m.MoneyPlant365Tab })));
+const ThemeTab = lazyWithRetry(() => loadThemeTab().then(m => ({ default: m.ThemeTab })));
 const loadModals = () => import('./components/Modals');
 
 const preloadedTabs = new Set<AppTab>();
@@ -175,6 +168,7 @@ function preloadAppTab(tab: AppTab) {
     case 'users': void loadUsersTab(); break;
     case 'pocket_audit': void loadPocketAuditTab(); break;
     case 'money_plant_365': void loadMoneyPlant365Tab(); break;
+    case 'theme': void loadThemeTab(); break;
   }
 }
 const DayDetailsModal = lazyWithRetry(() => loadModals().then(m => ({ default: m.DayDetailsModal })));
@@ -224,6 +218,7 @@ function normalizeUserTabs(role?: UserRole, username?: string, rawTabs?: AppTab[
   if (!tabs.includes('bajar_list')) tabs.push('bajar_list');
   if (!tabs.includes('budget')) tabs.push('budget');
   if (!tabs.includes('settings')) tabs.push('settings');
+  if (!tabs.includes('theme')) tabs.push('theme');
   if (role !== 'super_admin_2') {
     if (!tabs.includes('upcoming_cost')) tabs.push('upcoming_cost');
   }
@@ -556,6 +551,13 @@ export default function App() {
       preloadAppTab('upcoming_cost');
       preloadAppTab('pocket_audit');
     }, 5200);
+
+    scheduleIdle(() => {
+      void loadModals();
+      preloadAppTab('monthly_summary');
+      preloadAppTab('bajar_list');
+      preloadAppTab('money_plant_365');
+    }, 7200);
 
     return () => {
       cancelled = true;
@@ -1325,6 +1327,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   });
   const [tabDirection, setTabDirection] = useState<number>(1);
   const [globalFilterMode, setGlobalFilterMode] = useState<'month' | 'all'>('month');
+  const [appTheme, setAppTheme] = useState<AppThemeId>(() => getSavedAppTheme());
+
+  useEffect(() => {
+    applyAppTheme(appTheme);
+  }, [appTheme]);
 
   const handleSelectFooterTab = useCallback((nextTab: AppTab, directionOverride?: number) => {
     const order: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'];
@@ -3545,10 +3552,35 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     };
   }, [isAuthenticated, currentTab, lang, showToast]);
 
-  const handleSaveTransaction = async (overrideVal?: number) => {
+  const handleSaveTransaction = async (
+    overrideVal?: number,
+    options?: { savingsLoanAction?: 'take' | 'repay'; savingsLoanAmount?: number }
+  ) => {
     if (isReadOnly) return;
     const val = typeof overrideVal === 'number' ? overrideVal : Math.abs(evaluateExpression(calcDisplay));
     if (isNaN(val) || val <= 0) return;
+
+    const rawNote = entryNote.trim();
+    let finalNote = rawNote;
+    let savingsLoanToast: string | null = null;
+    if (options?.savingsLoanAction === 'take' && entryType === 'Income') {
+      finalNote = rawNote ? `Savings Loan - ${rawNote}` : 'Savings Loan';
+      savingsLoanToast = lang === 'en'
+        ? `Loan ৳${val} added & deducted from Savings`
+        : `লোন ৳${val} যোগ হয়েছে ও সেভিংস থেকে কাটা হয়েছে`;
+    } else if (options?.savingsLoanAction === 'repay' && entryType === 'Expense') {
+      const repayAmt =
+        options.savingsLoanAmount && options.savingsLoanAmount > 0 && options.savingsLoanAmount < val
+          ? options.savingsLoanAmount
+          : val;
+      const prefix = repayAmt < val
+        ? `Savings Loan Repayment (৳${repayAmt})`
+        : 'Savings Loan Repayment';
+      finalNote = rawNote ? `${prefix} - ${rawNote}` : prefix;
+      savingsLoanToast = lang === 'en'
+        ? `Repaid ৳${repayAmt} back to Savings`
+        : `সেভিংসে ৳${repayAmt} সমন্বয় হয়েছে`;
+    }
 
     const newTx: Transaction = {
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -3557,7 +3589,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       category: entryCategory || (entryType === 'Expense' ? (expenseCategories[0] || '') : (incomeCategories[0] || '')),
       date: entryDate,
       value: val,
-      note: entryNote.trim()
+      note: finalNote
     };
 
     // Move the entered category to the top of the category list
@@ -3601,9 +3633,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
 
     showToast(
-      newTx.type === 'Expense'
-        ? (lang === 'en' ? 'Added New Expense' : 'নতুন খরচ যুক্ত হয়েছে')
-        : (lang === 'en' ? 'Added New Income' : 'নতুন আয় যুক্ত হয়েছে'),
+      savingsLoanToast || (
+        newTx.type === 'Expense'
+          ? (lang === 'en' ? 'Added New Expense' : 'নতুন খরচ যুক্ত হয়েছে')
+          : (lang === 'en' ? 'Added New Income' : 'নতুন আয় যুক্ত হয়েছে')
+      ),
       newTx.type === 'Expense' ? 'expense' : 'income'
     );
 
@@ -5217,7 +5251,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   entryNote={entryNote} setEntryNote={setEntryNote}
                   calcDisplay={calcDisplay} setCalcDisplay={setCalcDisplay}
                   expenseCategories={expenseCategories} incomeCategories={incomeCategories}
-                  transactions={transactions}
+                  transactions={effectiveTransactions}
                   onReorderCategories={handleUpdateCategories}
                   onOpenCategoryManager={handleOpenCategoryManager}
                   onSubmit={handleSaveTransaction} isSubmitting={isSubmitting}
@@ -5368,17 +5402,26 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   t={t}
                 />
               )}
+
+              {activeTab === 'theme' && (
+                <ThemeTab
+                  currentTheme={appTheme}
+                  onSelectTheme={setAppTheme}
+                  lang={lang}
+                  t={t}
+                />
+              )}
             </m.div>
             </Suspense>
             </TabErrorBoundary>
           </div>
         </main>
 
-        <nav className="shrink-0 relative z-40 w-full bg-transparent select-none">
+        <nav className="shrink-0 relative z-40 w-full overflow-x-clip bg-transparent select-none">
           <div className="relative w-full h-[54px] sm:h-[58px]">
             {/* Compact seamless curved U-notch dock background */}
             {footerNavConfig.showCenterEntry ? (
-              <div className="pointer-events-none absolute inset-0 flex items-stretch">
+              <div className="pointer-events-none absolute inset-0 flex items-stretch overflow-hidden rounded-t-[20px]">
                 <div className="flex-1 bg-[#131926] border-t border-l border-white/[0.11] rounded-tl-[20px] -mr-[1px]" />
                 <svg
                   width="96"
@@ -5390,10 +5433,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   aria-hidden="true"
                 >
                   <path
+                    data-theme-dock-notch="true"
                     d="M 0 0.5 C 12 0.5, 16 11, 22 19.5 C 29 29.5, 38 33, 48 33 C 58 33, 67 29.5, 74 19.5 C 80 11, 84 0.5, 96 0.5 L 96 56 L 0 56 Z"
                     fill="#131926"
                   />
                   <path
+                    data-theme-dock-stroke="true"
                     d="M 0 0.5 C 12 0.5, 16 11, 22 19.5 C 29 29.5, 38 33, 48 33 C 58 33, 67 29.5, 74 19.5 C 80 11, 84 0.5, 96 0.5"
                     stroke="rgba(255, 255, 255, 0.11)"
                     strokeWidth="1"
@@ -5406,9 +5451,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             )}
 
             <div
-              className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-1 sm:px-4 h-[54px] sm:h-[58px] relative z-10 ${
+              className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-2 sm:px-4 h-[54px] sm:h-[58px] relative z-10 ${
                 footerNavConfig.showCenterEntry
-                  ? 'grid grid-cols-[1fr_1fr_72px_1fr_1fr] sm:grid-cols-[1fr_1fr_88px_1fr_1fr] items-center'
+                  ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_66px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0.5'
                   : 'flex items-center justify-around gap-1'
               }`}
             >
@@ -5451,19 +5496,19 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     onMouseEnter={() => preloadAppTab(item.id)}
                     onFocus={() => preloadAppTab(item.id)}
                     onClick={() => handleSelectFooterTab(item.id)}
-                    className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 px-2 sm:px-3 mx-0.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-150 border ${
+                    className={`relative w-full min-w-0 max-w-full overflow-hidden flex flex-col items-center justify-center h-[44px] sm:h-[46px] py-1 px-1 sm:px-2.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-150 border ${
                       isActive
-                        ? 'bg-gradient-to-b from-sky-400/32 via-blue-500/26 to-indigo-600/22 border-sky-300/55 shadow-[0_0_20px_rgba(56,189,248,0.34),inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        ? 'bg-gradient-to-b from-sky-400/32 via-blue-500/26 to-indigo-600/22 border-sky-300/55 shadow-[0_2px_10px_rgba(56,189,248,0.24),inset_0_1px_0_rgba(255,255,255,0.28)]'
                         : 'bg-transparent border-transparent hover:bg-white/[0.04]'
                     }`}
                   >
                     {isActive && (
-                      <span className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-full bg-gradient-to-r from-cyan-300 via-sky-200 to-blue-400 shadow-[0_0_12px_rgba(125,211,252,0.95)]" />
+                      <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-full bg-gradient-to-r from-cyan-300 via-sky-200 to-blue-400 shadow-[0_0_8px_rgba(125,211,252,0.85)]" />
                     )}
                     <div
                       className={`relative flex items-center justify-center transition-all duration-150 ${
                         isActive
-                          ? 'opacity-100 scale-110 -translate-y-[1px] drop-shadow-[0_2px_10px_rgba(56,189,248,0.65)]'
+                          ? 'opacity-100 scale-110 -translate-y-[1px] drop-shadow-[0_2px_8px_rgba(56,189,248,0.55)]'
                           : 'opacity-50 scale-95 hover:opacity-85'
                       }`}
                     >
@@ -5473,7 +5518,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                       )}
                     </div>
 
-                    <span className={`text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none whitespace-nowrap transition-colors duration-150 ${
+                    <span className={`max-w-full truncate text-[9.5px] min-[390px]:text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none transition-colors duration-150 ${
                       isActive
                         ? 'text-sky-50 font-bold drop-shadow-[0_1px_4px_rgba(56,189,248,0.45)]'
                         : 'text-[#7A8AA6] font-medium'

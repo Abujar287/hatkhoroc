@@ -67,6 +67,17 @@ export default defineConfig(() => {
               if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
                 return 'vendor-react';
               }
+              if (id.includes('/lucide-react/')) {
+                return 'vendor-icons';
+              }
+              if (
+                id.includes('/framer-motion/') ||
+                id.includes('/motion/') ||
+                id.includes('/motion-dom/') ||
+                id.includes('/motion-utils/')
+              ) {
+                return 'vendor-motion';
+              }
               if (id.includes('/@capacitor/')) {
                 return 'vendor-capacitor';
               }

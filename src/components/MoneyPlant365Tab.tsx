@@ -4,7 +4,24 @@ import { Transaction, MoneyPlantDayRecord } from '../types';
 import { formatNumberLocale, getTodayIsoDate, normalizeDate } from '../utils/dateUtils';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
+import {
+  isSavingsCategoryName,
+  isSavingsLoanRepayNote,
+  isSavingsLoanNote,
+  getSavingsRepayAmount,
+  getSavingsDelta,
+  resolveSavingsCategoryName
+} from '../utils/savingsUtils';
 import { ModalPortal } from './ModalPortal';
+
+export {
+  isSavingsCategoryName,
+  isSavingsLoanRepayNote,
+  isSavingsLoanNote,
+  getSavingsRepayAmount,
+  getSavingsDelta,
+  resolveSavingsCategoryName
+};
 
 const TOTAL_DAYS = 365;
 const TOTAL_TARGET_AMOUNT = (TOTAL_DAYS * (TOTAL_DAYS + 1)) / 2; // 66,795
@@ -71,60 +88,7 @@ interface PaidRecord {
   count: number;
 }
 
-const savingsCatCache = new Map<string, boolean>();
 
-export function isSavingsCategoryName(cat?: string): boolean {
-  if (!cat) return false;
-  const cached = savingsCatCache.get(cat);
-  if (cached !== undefined) return cached;
-  const lower = cleanCategoryName(cat, 'en').toLowerCase().trim();
-  const res =
-    lower.includes('saving') ||
-    lower.includes('সঞ্চয়') ||
-    lower.includes('সঞ্চয়') ||
-    lower === 'dps' ||
-    lower.includes('money plant');
-  if (savingsCatCache.size > 500) {
-    savingsCatCache.clear();
-  }
-  savingsCatCache.set(cat, res);
-  return res;
-}
-
-const SAVINGS_LOAN_REPAY_REGEX = /savings\s*loan\s*repay/i;
-const SAVINGS_LOAN_REGEX = /savings\s*loan/i;
-
-export function isSavingsLoanRepayNote(note?: string): boolean {
-  if (!note || note.length < 16) return false;
-  return SAVINGS_LOAN_REPAY_REGEX.test(note);
-}
-
-export function isSavingsLoanNote(note?: string): boolean {
-  if (!note || note.length < 11) return false;
-  return SAVINGS_LOAN_REGEX.test(note) && (note.length < 16 || !SAVINGS_LOAN_REPAY_REGEX.test(note));
-}
-
-export function getSavingsDelta(
-  tx: { type?: string; category?: string; note?: string },
-  absVal: number
-): number {
-  const isSavCat = isSavingsCategoryName(tx.category);
-  if (isSavCat) {
-    return tx.type === 'Income' ? -absVal : absVal;
-  }
-  if (isSavingsLoanRepayNote(tx.note) && tx.type === 'Expense') {
-    return absVal;
-  }
-  if (isSavingsLoanNote(tx.note) && tx.type === 'Income') {
-    return -absVal;
-  }
-  return 0;
-}
-
-export function resolveSavingsCategoryName(expenseCategories: string[]): string {
-  const existing = expenseCategories.find(c => isSavingsCategoryName(c));
-  return existing || 'Savings';
-}
 
 interface DayCellProps {
   day: number;
@@ -152,7 +116,7 @@ const DayCell = React.memo<DayCellProps>(({
     className={`aspect-square min-h-[28px] sm:min-h-[40px] rounded-md sm:rounded-lg border flex items-center justify-center text-[10px] min-[380px]:text-[11px] sm:text-xs font-bold tabular-nums leading-none tracking-tight cursor-pointer active:scale-90 transition-colors ${
       isPaid
         ? 'bg-emerald-500 border-emerald-300/80 text-zinc-950 font-extrabold shadow-xs'
-        : 'bg-rose-500/18 border-rose-500/35 text-rose-200 hover:bg-rose-500/28'
+        : 'bg-transparent border-white/15 text-zinc-300 hover:bg-white/[0.05] hover:border-white/30'
     } ${isSelected ? 'ring-2 ring-amber-300 z-10' : ''} ${
       isDimmed ? 'opacity-20' : 'opacity-100'
     }`}
@@ -254,7 +218,7 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
       if (isSav) {
         savingsSum += tx.type === 'Income' ? -absVal : absVal;
       } else if (isLoanRepay && tx.type === 'Expense') {
-        savingsSum += absVal;
+        savingsSum += getSavingsRepayAmount(note, absVal);
       } else if (isLoanTake && tx.type === 'Income') {
         savingsSum -= absVal;
       }
@@ -262,7 +226,7 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
       if (isLoanTake && tx.type === 'Income') {
         totalLoanTaken += absVal;
       } else if (isLoanRepay && tx.type === 'Expense') {
-        totalLoanRepaid += absVal;
+        totalLoanRepaid += getSavingsRepayAmount(note, absVal);
       }
 
       if (note && note.indexOf('365') !== -1) {
@@ -916,7 +880,7 @@ export const MoneyPlant365Tab: React.FC<MoneyPlant365TabProps> = React.memo(({
                           key={day}
                           type="button"
                           onClick={() => handlePickPendingDayForDueDate(day)}
-                          className="aspect-square min-h-[34px] rounded-lg bg-rose-500/15 hover:bg-emerald-500 border border-rose-500/30 hover:border-emerald-300 text-rose-100 hover:text-zinc-950 text-[11px] font-bold tabular-nums flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
+                          className="aspect-square min-h-[34px] rounded-lg bg-transparent hover:bg-emerald-500 border border-white/20 hover:border-emerald-300 text-zinc-200 hover:text-zinc-950 text-[11px] font-bold tabular-nums flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
                           title={`Day ${day} (৳${day})`}
                         >
                           {day}

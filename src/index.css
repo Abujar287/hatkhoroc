@@ -360,4 +360,197 @@
   }
 }
 
+/* ============================================================================
+   MULTI-THEME AUTO-CONTRAST SYSTEM (Scoped so Default remains 100% original)
+   ============================================================================ */
+:root[data-app-theme]:not([data-app-theme="default"]) body {
+  background-color: var(--theme-base-bg) !important;
+  color: var(--theme-text-primary) !important;
+}
 
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#121417\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#121417\]\/95,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#0B0E14\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#10131A\] {
+  background-color: var(--theme-base-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) header,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#0D131E\]\/95 {
+  background-color: var(--theme-header-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#131926\] {
+  background-color: var(--theme-dock-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) [data-theme-dock-notch] {
+  fill: var(--theme-dock-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) [data-theme-dock-stroke] {
+  stroke: var(--theme-border) !important;
+}
+
+/* Summary Hero Card & Ambient Glows */
+:root[data-app-theme]:not([data-app-theme="default"]) [data-theme-hero-card] {
+  background-image: linear-gradient(
+    to bottom right,
+    var(--theme-hero-from),
+    var(--theme-hero-via),
+    var(--theme-hero-to)
+  ) !important;
+  border-color: var(--theme-border-strong) !important;
+  color: var(--theme-text-primary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) [data-theme-hero-glow] {
+  background-color: var(--theme-accent-soft) !important;
+}
+
+/* Donut Chart Empty Track SVG */
+:root[data-app-theme]:not([data-app-theme="default"]) [data-theme-donut-track] {
+  stroke: var(--theme-border) !important;
+}
+
+/* Card & Modal & Action Tile Surfaces */
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1B1F26\]\/95,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1B1F26\]\/98,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1B1F26\]\/90,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1B1F26\]\/85,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1B1F26\]\/80,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#16191E\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#161A22\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#181D26\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#181F28\]\/90,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1A2029\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1A2029\]\/90,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#151921\]\/95,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#15181D\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#151E22\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#131720\]\/90,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1C1F26\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1C2027\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1C2027\]\/90,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1C2027\]\/95,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1D2129\]\/85,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#171A21\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1E222A\]\/95 {
+  background-color: var(--theme-card-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#181F28\]\/90 {
+  border: 1px solid var(--theme-border) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .hover\:bg-\[\#1E2733\]:hover,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#181C24\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#1E2733\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#222730\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#252B36\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#252A34\] {
+  background-color: var(--theme-elevated-bg) !important;
+}
+
+/* Primary Theme Accent Controls */
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-\[\#0EA5E9\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-sky-500 {
+  background-color: var(--theme-accent) !important;
+  color: var(--theme-on-accent) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .text-income {
+  color: var(--theme-income) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .text-expense {
+  color: var(--theme-expense) !important;
+}
+
+/* Borders & Dividers */
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.04\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/5,
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.06\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.07\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.08\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.09\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/10,
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/\[0\.11\],
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/12,
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/15,
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/20,
+:root[data-app-theme]:not([data-app-theme="default"]) .border-white\/25,
+:root[data-app-theme]:not([data-app-theme="default"]) .divide-white\/\[0\.06\] > :not(:first-child),
+:root[data-app-theme]:not([data-app-theme="default"]) .divide-white\/\[0\.07\] > :not(:first-child),
+:root[data-app-theme]:not([data-app-theme="default"]) .divide-white\/\[0\.08\] > :not(:first-child) {
+  border-color: var(--theme-border) !important;
+}
+
+/* Translucent Tiles & Inset Blocks */
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.01\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.02\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.03\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.04\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.045\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.05\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.06\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.07\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.08\] {
+  background-color: var(--theme-tile-bg) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/\[0\.10\],
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/10,
+:root[data-app-theme]:not([data-app-theme="default"]) .bg-white\/15 {
+  background-color: var(--theme-tile-hover-bg) !important;
+}
+
+/* Form Controls */
+:root[data-app-theme]:not([data-app-theme="default"]) input:not([type="checkbox"]):not([type="radio"]),
+:root[data-app-theme]:not([data-app-theme="default"]) select,
+:root[data-app-theme]:not([data-app-theme="default"]) textarea {
+  background-color: var(--theme-input-bg) !important;
+  color: var(--theme-text-primary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) select option {
+  background-color: var(--theme-card-bg) !important;
+  color: var(--theme-text-primary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) input[type="date"] {
+  background-color: var(--theme-input-bg) !important;
+  color: var(--theme-text-primary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) input::placeholder,
+:root[data-app-theme]:not([data-app-theme="default"]) textarea::placeholder {
+  color: var(--theme-text-muted) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .calc-key {
+  background: var(--theme-tile-bg) !important;
+  color: var(--theme-text-primary) !important;
+  border-color: var(--theme-border) !important;
+}
+
+/* Guaranteed High-Contrast Typography Across Non-Default Dark Themes */
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-100,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-200,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-white:not(.bg-\[\#0EA5E9\]):not(.bg-sky-500),
+:root[data-app-theme]:not([data-app-theme="default"]) .text-\[\#DCE5F2\] {
+  color: var(--theme-text-primary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-300,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-300\/90 {
+  color: var(--theme-text-secondary) !important;
+}
+
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-400,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-500,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-zinc-600,
+:root[data-app-theme]:not([data-app-theme="default"]) .text-\[\#8B97AB\],
+:root[data-app-theme]:not([data-app-theme="default"]) .text-\[\#7A8AA6\] {
+  color: var(--theme-text-muted) !important;
+}

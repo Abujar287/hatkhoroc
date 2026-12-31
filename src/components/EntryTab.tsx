@@ -6,12 +6,18 @@ import {
   Delete,
   Check,
   X,
-  Plus
+  Plus,
+  PiggyBank
 } from 'lucide-react';
 import { Transaction, TransactionType } from '../types';
 import { cleanCategoryName, resolveEntryCategoryColor } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import { formatNumberLocale } from '../utils/dateUtils';
+import {
+  computeSavingsLoanSummary,
+  isLoanTakenCategory,
+  isLoanRepayCategory
+} from '../utils/savingsUtils';
 import { CategoryIcon } from './CategoryIcon';
 
 interface EntryTabProps {
@@ -30,7 +36,10 @@ interface EntryTabProps {
   transactions?: Transaction[];
   onReorderCategories?: (newCats: string[], type: TransactionType) => void;
   onOpenCategoryManager: () => void;
-  onSubmit: (evaluatedAmount?: number) => Promise<void>;
+  onSubmit: (
+    evaluatedAmount?: number,
+    options?: { savingsLoanAction?: 'take' | 'repay'; savingsLoanAmount?: number }
+  ) => Promise<void>;
   isSubmitting: boolean;
   lang: 'en' | 'bn';
   t: (en: string, bn: string) => string;
@@ -58,11 +67,24 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
   t
 }) => {
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
+  const [isLoanSourcePopupOpen, setIsLoanSourcePopupOpen] = useState<boolean>(false);
+  const [takeFromSavings, setTakeFromSavings] = useState<boolean>(false);
+  const [repayToSavings, setRepayToSavings] = useState<boolean>(false);
+  const [loanPopupError, setLoanPopupError] = useState<string>('');
+
+  const savingsSummary = useMemo(
+    () => computeSavingsLoanSummary(transactions),
+    [transactions]
+  );
+
+  const isSelectedLoanTaken = entryType === 'Income' && isLoanTakenCategory(entryCategory);
+  const isSelectedLoanRepay = entryType === 'Expense' && isLoanRepayCategory(entryCategory);
 
   // Listen for back button / external close events
   useEffect(() => {
     const handleCloseEvent = () => {
       setIsCalculatorOpen(false);
+      setIsLoanSourcePopupOpen(false);
     };
     window.addEventListener('close-calc-modal', handleCloseEvent);
     return () => {
@@ -75,14 +97,16 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
 
   // Keyboard navigation when calculator is open
   useEffect(() => {
-    if (!isCalculatorOpen) return;
+    if (!isCalculatorOpen && !isLoanSourcePopupOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsCalculatorOpen(false);
+        setIsLoanSourcePopupOpen(false);
         return;
       }
+      if (!isCalculatorOpen) return;
       // If typing inside input or textarea, let default typing occur
-      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'SELECT') {
         return;
       }
       if (['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-', '*', '/', '.'].includes(e.key)) {
@@ -98,7 +122,7 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCalculatorOpen]);
+  }, [isCalculatorOpen, isLoanSourcePopupOpen]);
 
   const currentCategories = useMemo(() => {
     return entryType === 'Expense' ? expenseCategories : incomeCategories;
@@ -259,12 +283,27 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
     }, 200);
   };
 
-  // Handle Category Click -> Sets category & Opens Calculator
+  // Handle Category Click -> Sets category & Opens Calculator (or Loan Taken source popup)
   const handleSelectCategory = (cat: string) => {
     setEntryCategory(cat);
+    setLoanPopupError('');
     if (!calcDisplay || calcDisplay === '') {
       setCalcDisplay('0');
     }
+    if (entryType === 'Income' && isLoanTakenCategory(cat)) {
+      setTakeFromSavings(false);
+      setRepayToSavings(false);
+      setIsLoanSourcePopupOpen(true);
+      return;
+    }
+    if (entryType === 'Expense' && isLoanRepayCategory(cat) && savingsSummary.outstandingLoan > 0) {
+      setTakeFromSavings(false);
+      setRepayToSavings(true);
+      setIsCalculatorOpen(true);
+      return;
+    }
+    setTakeFromSavings(false);
+    setRepayToSavings(false);
     setIsCalculatorOpen(true);
   };
 
@@ -325,7 +364,36 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
     if (evaluated > 0) {
       setCalcDisplay(String(evaluated));
     }
+
+    if (evaluated > 0 && isSelectedLoanTaken && takeFromSavings) {
+      setLoanPopupError('');
+      setIsCalculatorOpen(false);
+      setTakeFromSavings(false);
+      setRepayToSavings(false);
+      await onSubmit(evaluated, {
+        savingsLoanAction: 'take',
+        savingsLoanAmount: evaluated
+      });
+      return;
+    }
+
+    if (evaluated > 0 && isSelectedLoanRepay && repayToSavings && savingsSummary.outstandingLoan > 0) {
+      const repayAmt = Math.min(evaluated, savingsSummary.outstandingLoan);
+      setLoanPopupError('');
+      setIsCalculatorOpen(false);
+      setTakeFromSavings(false);
+      setRepayToSavings(false);
+      await onSubmit(evaluated, {
+        savingsLoanAction: 'repay',
+        savingsLoanAmount: repayAmt
+      });
+      return;
+    }
+
+    setLoanPopupError('');
     setIsCalculatorOpen(false);
+    setTakeFromSavings(false);
+    setRepayToSavings(false);
     await onSubmit(evaluated > 0 ? evaluated : undefined);
   };
 
@@ -341,6 +409,9 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           onClick={() => {
             setEntryType('Expense');
             setEntryCategory('');
+            setTakeFromSavings(false);
+            setRepayToSavings(false);
+            setLoanPopupError('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
             entryType === 'Expense' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
@@ -361,6 +432,9 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           onClick={() => {
             setEntryType('Income');
             setEntryCategory('');
+            setTakeFromSavings(false);
+            setRepayToSavings(false);
+            setLoanPopupError('');
           }}
           className={`relative py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors text-center cursor-pointer flex items-center justify-center gap-1.5 z-10 ${
             entryType === 'Income' ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
@@ -574,8 +648,63 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
                 </div>
               </div>
 
-              {/* Note input & Amount Display */}
+              {/* Note input, Savings Loan Option & Amount Display */}
               <div className="space-y-2">
+                {isSelectedLoanTaken && (
+                  <label className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                    takeFromSavings
+                      ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                      : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.07]'
+                  }`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={takeFromSavings}
+                        onChange={e => {
+                          setTakeFromSavings(e.target.checked);
+                          setLoanPopupError('');
+                        }}
+                        className="w-4 h-4 rounded border-white/25 accent-emerald-400 cursor-pointer shrink-0"
+                      />
+                      <span className="font-bold truncate">
+                        {t('Take from Savings', 'সেভিংস থেকে লোন')}
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] font-bold text-sky-300 tabular-nums shrink-0">
+                      {t('Avail:', 'আছে:')} ৳{formatNumberLocale(Math.max(0, savingsSummary.totalSavingsBalance), lang)}
+                    </span>
+                  </label>
+                )}
+
+                {isSelectedLoanRepay && savingsSummary.outstandingLoan > 0 && (
+                  <label className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                    repayToSavings
+                      ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                      : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.07]'
+                  }`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={repayToSavings}
+                        onChange={e => setRepayToSavings(e.target.checked)}
+                        className="w-4 h-4 rounded border-white/25 accent-emerald-400 cursor-pointer shrink-0"
+                      />
+                      <span className="font-bold truncate">
+                        {t('Adjust back to Savings', 'সেভিংস-এ ব্যালেন্স সমন্বয়')}
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] font-bold text-amber-300 tabular-nums shrink-0">
+                      {t('Due:', 'বাকি:')} ৳{formatNumberLocale(savingsSummary.outstandingLoan, lang)}
+                    </span>
+                  </label>
+                )}
+
+                {loanPopupError && (
+                  <p className="text-[11px] font-semibold text-rose-300 px-1">
+                    {loanPopupError}
+                  </p>
+                )}
+
                 <input
                   type="text"
                   value={entryNote}
@@ -644,6 +773,139 @@ export const EntryTab: React.FC<EntryTabProps> = React.memo(({
           </m.div>
         </ModalPortal>
       )}
+      </AnimatePresence>
+
+      {/* Small Extra Popup when clicking "Loan Taken" under Income */}
+      <AnimatePresence>
+        {isLoanSourcePopupOpen && (
+          <ModalPortal>
+            <m.div
+              data-calc-modal="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[999999] p-4 select-none"
+              onClick={() => setIsLoanSourcePopupOpen(false)}
+            >
+              <m.div
+                initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="relative bg-[#1B1F26]/95 backdrop-blur-xl text-zinc-100 w-full max-w-[340px] rounded-2xl p-4 border border-white/12 shadow-2xl shadow-black/70 space-y-3"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-300 flex items-center justify-center shrink-0">
+                      <PiggyBank className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-white truncate">
+                        {cleanCategoryName(entryCategory, lang) || t('Loan Taken', 'লোন নেওয়া')}
+                      </h3>
+                      <span className="text-[10.5px] font-semibold text-zinc-400 block">
+                        {t('Choose loan source', 'লোনের উৎস নির্বাচন করুন')}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsLoanSourcePopupOpen(false)}
+                    className="w-7 h-7 flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 cursor-pointer shrink-0"
+                    aria-label={t('Close', 'বন্ধ করুন')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="rounded-xl bg-sky-500/12 border border-sky-500/20 px-2.5 py-2 text-center">
+                    <span className="text-[9.5px] font-semibold text-sky-300/90 block leading-none">
+                      {t('Available Savings', 'মোট সঞ্চয়')}
+                    </span>
+                    <span className="text-xs font-extrabold text-sky-300 tabular-nums block mt-1 leading-tight">
+                      {savingsSummary.totalSavingsBalance < 0 ? '-' : ''}৳{formatNumberLocale(Math.abs(savingsSummary.totalSavingsBalance), lang)}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-amber-500/12 border border-amber-500/20 px-2.5 py-2 text-center">
+                    <span className="text-[9.5px] font-semibold text-amber-300/90 block leading-none">
+                      {t('Savings Loan Due', 'সেভিংস লোন বাকি')}
+                    </span>
+                    <span className="text-xs font-extrabold text-amber-300 tabular-nums block mt-1 leading-tight">
+                      ৳{formatNumberLocale(savingsSummary.outstandingLoan, lang)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-zinc-300 block">
+                      {t('Loan Source', 'লোনের ধরন')}
+                    </span>
+                    <select
+                      value={takeFromSavings ? 'savings' : 'external'}
+                      onChange={e => {
+                        setTakeFromSavings(e.target.value === 'savings');
+                      }}
+                      className="w-full h-9 rounded-xl px-2.5 bg-[#161A22] border border-white/12 text-xs font-semibold text-zinc-100 focus:outline-none focus:border-sky-400/50 cursor-pointer"
+                    >
+                      <option value="external">
+                        {t('Regular Loan (Do not deduct Savings)', 'সাধারণ লোন (সেভিংস কমবে না)')}
+                      </option>
+                      <option value="savings">
+                        {t('Take Loan from Savings', 'সেভিংস থেকে লোন নিন')}
+                      </option>
+                    </select>
+                  </label>
+
+                  <label className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                    takeFromSavings
+                      ? 'bg-emerald-500/12 border-emerald-400/40'
+                      : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={takeFromSavings}
+                      onChange={e => setTakeFromSavings(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 rounded border-white/25 accent-emerald-400 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-zinc-100 block leading-tight">
+                        {t('Take this loan from Savings', 'এই লোন সেভিংস থেকে নিন')}
+                      </span>
+                      <span className="text-[10.5px] text-zinc-400 block mt-0.5 leading-snug">
+                        {t('Deducts from Total Savings without changing daily 365 Money Plant entries.', 'প্রতিদিনের মানি প্ল্যান্ট এন্ট্রি না বদলেই মোট সঞ্চয় থেকে কমবে।')}
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsLoanSourcePopupOpen(false)}
+                    className="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-xs font-bold cursor-pointer"
+                  >
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLoanSourcePopupOpen(false);
+                      setLoanPopupError('');
+                      setIsCalculatorOpen(true);
+                    }}
+                    className="h-9 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-extrabold cursor-pointer active:scale-95 transition-transform"
+                  >
+                    {t('Continue', 'চালিয়ে যান')}
+                  </button>
+                </div>
+              </m.div>
+            </m.div>
+          </ModalPortal>
+        )}
       </AnimatePresence>
     </div>
   );

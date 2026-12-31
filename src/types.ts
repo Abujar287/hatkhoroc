@@ -16,7 +16,8 @@ export type AppTab =
   | 'users'
   | 'settings'
   | 'pocket_audit'
-  | 'money_plant_365';
+  | 'money_plant_365'
+  | 'theme';
 
 export interface CostTask {
   id: string;
