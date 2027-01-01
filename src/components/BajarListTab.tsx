@@ -1314,7 +1314,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                                 {/* Products (normal view) */}
                                 <td className="py-1 px-1 sm:px-2 align-middle">
                                   <div className="flex items-center gap-1 min-w-0">
-                                    <span className={`font-medium leading-tight break-words ${
+                                    <span className={`font-medium leading-tight truncate whitespace-nowrap ${
                                       isBought ? 'line-through text-zinc-400' : 'text-zinc-100'
                                     }`}>
                                       {item.product}

@@ -761,6 +761,35 @@ async function startServer() {
         ...(clientRange ? { Range: clientRange } : {})
       };
 
+      let resolvedApkVersion = '';
+      const qVersion = typeof req.query.version === 'string' ? req.query.version.trim() : '';
+      const qVerMatch = qVersion.match(/v?\d+\.\d+\.\d+/i);
+      if (qVerMatch) {
+        resolvedApkVersion = qVerMatch[0].toLowerCase().startsWith('v')
+          ? qVerMatch[0].toLowerCase()
+          : `v${qVerMatch[0]}`;
+      }
+
+      const pickVersionedApkAsset = (assets: any[]): any => {
+        if (!Array.isArray(assets)) return null;
+        return (
+          assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
+          assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
+          assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk')) ||
+          null
+        );
+      };
+
+      const extractVersionTag = (...candidates: Array<string | undefined | null>): string => {
+        for (const c of candidates) {
+          const m = String(c || '').match(/v?\d+\.\d+\.\d+/i);
+          if (m) {
+            return m[0].toLowerCase().startsWith('v') ? m[0].toLowerCase() : `v${m[0]}`;
+          }
+        }
+        return '';
+      };
+
       let response: Response | null = null;
 
       // For private or token-configured repos, download via GitHub Release Asset API
@@ -778,10 +807,11 @@ async function startServer() {
             );
             if (!relRes.ok) continue;
             const relJson: any = await relRes.json();
-            const apkAsset = Array.isArray(relJson?.assets)
-              ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
-                relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
-              : null;
+            const apkAsset = pickVersionedApkAsset(relJson?.assets);
+            if (!resolvedApkVersion) {
+              const bodyVerMatch = String(relJson?.body || '').match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
+              resolvedApkVersion = extractVersionTag(bodyVerMatch?.[1], apkAsset?.name, relJson?.name);
+            }
             if (apkAsset?.url) {
               const assetHeaders: Record<string, string> = {
                 ...buildGitHubHeaders('application/octet-stream'),
@@ -834,6 +864,26 @@ async function startServer() {
         return res.status(502).json({ error: 'Valid APK release file not available yet' });
       }
 
+      // Best-effort lookup of latest release version if not supplied by caller or token API
+      if (!resolvedApkVersion) {
+        try {
+          const metaRes = await fetchWithConnectTimeout(
+            `https://api.github.com/repos/${owner}/${repo}/releases/tags/latest?_t=${Date.now()}`,
+            { headers: buildGitHubHeaders() },
+            3500
+          );
+          if (metaRes.ok) {
+            const relJson: any = await metaRes.json();
+            const apkAsset = pickVersionedApkAsset(relJson?.assets);
+            const bodyVerMatch = String(relJson?.body || '').match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
+            resolvedApkVersion = extractVersionTag(bodyVerMatch?.[1], apkAsset?.name, relJson?.name);
+          }
+        } catch {}
+      }
+      const verSuffix = resolvedApkVersion || 'v1.0.0';
+      const downloadFileName = `AG Hatkhoroc ${verSuffix}.apk`;
+      const asciiFallbackName = `AG-Hatkhoroc-${verSuffix}.apk`;
+
       if (response.status === 206) {
         res.status(206);
       }
@@ -848,7 +898,11 @@ async function startServer() {
       }
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="hatkhoroc.apk"');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${asciiFallbackName}"; filename*=UTF-8''${encodeURIComponent(downloadFileName)}`
+      );
+      res.setHeader('X-APK-Filename', downloadFileName);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('X-Accel-Buffering', 'no');
 
@@ -965,6 +1019,7 @@ async function startServer() {
       }
 
       let apkDownloadUrl = `https://github.com/${owner}/${repo}/releases/download/latest/hatkhoroc.apk`;
+      let apkFileName = '';
       let apkSizeBytes: number | undefined;
       let releaseUpdatedAt = '';
       let releaseHtmlUrl = `https://github.com/${owner}/${repo}/releases/tag/latest`;
@@ -975,7 +1030,8 @@ async function startServer() {
       if (releaseRes && releaseRes.ok) {
         const relJson: any = await releaseRes.json();
         const apkAsset = Array.isArray(relJson?.assets)
-          ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
+          ? relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
+            relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
             relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
           : null;
         if (apkAsset?.browser_download_url) apkDownloadUrl = apkAsset.browser_download_url;
@@ -984,6 +1040,16 @@ async function startServer() {
         if (relJson?.html_url) releaseHtmlUrl = String(relJson.html_url);
         releaseBody = String(relJson?.body || '');
         releaseName = String(relJson?.name || '');
+        const bodyVerMatch = releaseBody.match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
+        const verMatch =
+          bodyVerMatch?.[1] ||
+          String(apkAsset?.name || '').match(/v?\d+\.\d+\.\d+/i)?.[0] ||
+          releaseName.match(/v?\d+\.\d+\.\d+/i)?.[0] ||
+          appVersion.match(/v?\d+\.\d+\.\d+/i)?.[0];
+        if (verMatch) {
+          const normVer = verMatch.toLowerCase().startsWith('v') ? verMatch.toLowerCase() : `v${verMatch}`;
+          apkFileName = `AG Hatkhoroc ${normVer}.apk`;
+        }
       } else if (!getGitHubToken()) {
         // Non-rate-limited HTML fallback for public GitHub Releases page
         try {
@@ -1102,6 +1168,7 @@ async function startServer() {
         appVersion,
         buildDateTime,
         apkDownloadUrl,
+        apkFileName,
         apkSizeBytes,
         releaseUpdatedAt,
         releaseHtmlUrl,

@@ -45,6 +45,7 @@ import {
 } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import {
+  buildVersionedApkFilename,
   forceAppUpdateRefresh,
   getAppLastUpdateTime,
   getDisplayAppVersion,
@@ -2713,7 +2714,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState(0);
-  const [savedFilePath, setSavedFilePath] = useState('Downloads/hatkhoroc.apk');
+  const apkFileName =
+    updateInfo?.apkFileName ||
+    buildVersionedApkFilename(updateInfo?.newVersion || getDisplayAppVersion());
+  const apkVersionParam = (apkFileName.match(/v?\d+\.\d+\.\d+/i)?.[0] || '').toLowerCase();
+
+  const [savedFilePath, setSavedFilePath] = useState(`Downloads/${apkFileName}`);
   const [signatureMismatch, setSignatureMismatch] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const hasStartedSessionRef = React.useRef(false);
@@ -2776,11 +2782,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     }
   }, []);
 
-  const triggerBrowserApkSave = React.useCallback((blobUrl: string) => {
+  const triggerBrowserApkSave = React.useCallback((blobUrl: string, fileName: string) => {
     try {
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = 'hatkhoroc.apk';
+      a.download = fileName;
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
@@ -2838,7 +2844,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     setSignatureMismatch(false);
     setDownloadedBytes(0);
     setTotalBytes(defaultTotalBytes);
-    setSavedFilePath('Downloads/hatkhoroc.apk');
+    setSavedFilePath(`Downloads/${apkFileName}`);
     hasStartedSessionRef.current = true;
     setUpdatePhase('downloading');
     setDownloadProgress(2);
@@ -2847,7 +2853,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
     if (nativeUpdater && typeof nativeUpdater.downloadAndInstallApk === 'function') {
       try {
-        nativeUpdater.downloadAndInstallApk(apkUrl);
+        nativeUpdater.downloadAndInstallApk(apkUrl, apkFileName);
         return;
       } catch (err) {
         console.warn('Native download failed:', err);
@@ -2857,18 +2863,21 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     // Web / Browser / PWA flow: download real APK via /api/proxy-apk into Downloads (File Manager)
     void notifyBrowserDownload(
       t('হাত খরচ — Downloading Update', 'হাত খরচ — আপডেট ডাউনলোড হচ্ছে'),
-      t('Downloading hatkhoroc.apk...', 'নতুন hatkhoroc.apk ফাইল ডাউনলোড হচ্ছে...')
+      t(`Downloading ${apkFileName}...`, `নতুন ${apkFileName} ডাউনলোড হচ্ছে...`)
     );
 
     const maxAttempts = 3;
     let lastError: any = null;
+    const proxyQuery = apkVersionParam
+      ? `version=${encodeURIComponent(apkVersionParam)}&_t=${Date.now()}`
+      : `_t=${Date.now()}`;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const controller = new AbortController();
       webAbortRef.current = controller;
 
       try {
-        const response = await fetch(`/api/proxy-apk?_t=${Date.now()}`, {
+        const response = await fetch(`/api/proxy-apk?${proxyQuery}`, {
           signal: controller.signal,
           cache: 'no-store'
         });
@@ -2881,6 +2890,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         if (contentType.includes('text/html')) {
           throw new Error(t('Invalid APK package response.', 'সঠিক APK প্যাকেজ পাওয়া যায়নি।'));
         }
+
+        const resolvedFileName = response.headers.get('x-apk-filename')?.trim() || apkFileName;
+        setSavedFilePath(`Downloads/${resolvedFileName}`);
 
         const headerLen = Number(response.headers.get('content-length') || 0);
         const expectedTotal = headerLen > 0 ? headerLen : defaultTotalBytes;
@@ -2931,11 +2943,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         setTotalBytes(received);
         setDownloadedBytes(received);
         setDownloadProgress(100);
-        triggerBrowserApkSave(blobUrl);
+        triggerBrowserApkSave(blobUrl, resolvedFileName);
         const mbStr = (received / (1024 * 1024)).toFixed(2);
         void notifyBrowserDownload(
           t('হাত খরচ — Update Ready', 'হাত খরচ — আপডেট ডাউনলোড সম্পন্ন'),
-          t(`Saved hatkhoroc.apk (${mbStr} MB) to Downloads.`, `Downloads ফোল্ডারে hatkhoroc.apk (${mbStr} MB) সেভ হয়েছে।`)
+          t(`Saved ${resolvedFileName} (${mbStr} MB) to Downloads.`, `Downloads ফোল্ডারে ${resolvedFileName} (${mbStr} MB) সেভ হয়েছে।`)
         );
         setUpdatePhase('ready');
         return;
@@ -2954,7 +2966,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     hasStartedSessionRef.current = false;
     setUpdatePhase('idle');
     setDownloadError(formatDownloadError(lastError?.message));
-  }, [apkUrl, clearWebResources, defaultTotalBytes, formatDownloadError, notifyBrowserDownload, t, triggerBrowserApkSave]);
+  }, [apkFileName, apkUrl, apkVersionParam, clearWebResources, defaultTotalBytes, formatDownloadError, notifyBrowserDownload, t, triggerBrowserApkSave]);
 
   const handleInstallNow = React.useCallback(() => {
     setDownloadError('');
@@ -2990,7 +3002,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
     // Web / Browser fallback: re-trigger APK save if needed and refresh web app caches -> show Open button
     if (webBlobUrlRef.current) {
-      triggerBrowserApkSave(webBlobUrlRef.current);
+      const saveName = savedFilePath.replace(/^Downloads\//, '').trim() || apkFileName;
+      triggerBrowserApkSave(webBlobUrlRef.current, saveName);
     }
     setUpdatePhase('installing');
     markUpdateShaInstalled();
@@ -2998,7 +3011,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
       setUpdatePhase('installed');
     }, 1000);
     webTimersRef.current.push(timer);
-  }, [markUpdateShaInstalled, signatureMismatch, triggerBrowserApkSave, updateInfo]);
+  }, [apkFileName, markUpdateShaInstalled, savedFilePath, signatureMismatch, triggerBrowserApkSave, updateInfo]);
 
   useEffect(() => {
     if (!isOpen) {

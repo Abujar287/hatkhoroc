@@ -753,7 +753,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = React.memo(({
                     <td className="py-1.5 px-1.5 sm:px-3 border-r border-white/[0.08]">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <CategoryIcon category={catClean} size="xs" className="hidden sm:block text-zinc-400 shrink-0" />
-                        <span className="font-semibold text-zinc-100 text-[10px] sm:text-xs leading-tight break-words">
+                        <span className="font-semibold text-zinc-100 text-[10px] sm:text-xs leading-tight truncate whitespace-nowrap">
                           {cleanCategoryName(catClean, lang)}
                         </span>
                       </div>

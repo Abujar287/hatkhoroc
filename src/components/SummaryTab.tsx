@@ -570,7 +570,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
         {hasExp && (
           <span
-            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words"
+            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal whitespace-nowrap overflow-hidden text-ellipsis"
             style={{ color: 'var(--theme-expense-text, #FF6B4A)' }}
           >
             -{formatNumberLocale(dayData!.exp, lang)}
@@ -578,7 +578,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
         )}
         {hasInc && (
           <span
-            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal break-words"
+            className="w-full text-center text-[8px] min-[380px]:text-[9px] sm:text-[10px] font-extrabold tabular-nums leading-tight tracking-tighter sm:tracking-normal whitespace-nowrap overflow-hidden text-ellipsis"
             style={{ color: 'var(--theme-income-text, #38BDF8)' }}
           >
             +{formatNumberLocale(dayData!.inc, lang)}
@@ -1371,30 +1371,30 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                       {item.cat}
                     </span>
                     {item.isOverBudget && (
-                      <span className="text-[8.5px] font-black uppercase tracking-wider text-rose-400 shrink-0">
+                      <span className="text-[8.5px] font-black uppercase tracking-wider text-rose-400 shrink-0 whitespace-nowrap">
                         · Over
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-zinc-400 font-medium mt-0.5 tabular-nums truncate">
+                  <div className="text-[10px] text-zinc-400 font-medium mt-0.5 tabular-nums truncate whitespace-nowrap">
                     {item.count} {t('records', 'টি')} · {item.percent}%
                   </div>
                 </div>
 
                 {/* Middle: Budget Remain (Centered) */}
                 {categoryBreakdownType === 'Expense' && (
-                  <div className="shrink-0 text-center px-1.5 min-w-[64px]">
+                  <div className="shrink-0 text-center px-1.5 min-w-[64px] whitespace-nowrap">
                     {item.hasBudget ? (
-                      <div className="flex flex-col items-center justify-center leading-tight tabular-nums">
+                      <div className="flex flex-col items-center justify-center leading-tight tabular-nums whitespace-nowrap">
                         <span
-                          className={`text-[9px] font-bold uppercase tracking-wider ${
+                          className={`text-[9px] font-bold uppercase tracking-wider whitespace-nowrap ${
                             item.remain < 0 ? 'text-rose-400' : 'text-amber-300'
                           }`}
                         >
                           {item.remain < 0 ? t('Over', 'বেশি') : t('Remain', 'বাকি')}
                         </span>
                         <span
-                          className={`text-[11px] font-extrabold mt-0.5 ${
+                          className={`text-[11px] font-extrabold mt-0.5 whitespace-nowrap ${
                             item.remain < 0 ? 'text-rose-300' : 'text-amber-300'
                           }`}
                         >
@@ -1404,8 +1404,8 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
                         </span>
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center justify-center leading-tight tabular-nums">
-                        <span className="text-[9px] font-semibold text-zinc-500 uppercase tracking-wider">
+                      <div className="flex flex-col items-center justify-center leading-tight tabular-nums whitespace-nowrap">
+                        <span className="text-[9px] font-semibold text-zinc-500 uppercase tracking-wider whitespace-nowrap">
                           {t('Remain', 'বাকি')}
                         </span>
                         <span className="text-[11px] text-zinc-500 font-bold mt-0.5">—</span>
@@ -1416,7 +1416,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
                 {/* Right: Value */}
                 <div
-                  className={`flex-1 min-w-0 text-right font-extrabold text-xs tabular-nums ${
+                  className={`flex-1 min-w-0 text-right font-extrabold text-xs tabular-nums whitespace-nowrap truncate ${
                     item.isOverBudget
                       ? 'text-rose-400'
                       : categoryBreakdownType === 'Expense'
@@ -1445,11 +1445,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
 
         <div className="space-y-1">
           {/* Header Row: Date Balance Expense Balance */}
-            <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 px-1.5 py-1 text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider border-b border-white/[0.08]">
-            <span>{t('Date', 'তারিখ')}</span>
-            <span className="text-right">{t('Income', 'আয়')}</span>
-            <span className="text-right">{t('Expense', 'ব্যয়')}</span>
-            <span className="text-right">{t('Balance', 'ব্যালেন্স')}</span>
+            <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 px-1.5 py-1 text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider border-b border-white/[0.08] whitespace-nowrap">
+            <span className="truncate">{t('Date', 'তারিখ')}</span>
+            <span className="text-right truncate">{t('Income', 'আয়')}</span>
+            <span className="text-right truncate">{t('Expense', 'ব্যয়')}</span>
+            <span className="text-right truncate">{t('Balance', 'ব্যালেন্স')}</span>
           </div>
 
           <div className="divide-y divide-white/[0.06]">
@@ -1457,23 +1457,23 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({
               <div
                 key={item.dateStr}
                 onClick={() => onSelectDate(item.dateStr)}
-                className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 items-center py-2 px-1.5 hover:bg-white/[0.05] rounded-xl transition-all cursor-pointer text-[11px] group tabular-nums"
+                className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-1 items-center py-2 px-1.5 hover:bg-white/[0.05] rounded-xl transition-all cursor-pointer text-[11px] group tabular-nums whitespace-nowrap"
               >
                 <div className="flex flex-col min-w-0">
-                  <span className="font-bold text-zinc-100">
+                  <span className="font-bold text-zinc-100 truncate">
                     {formatDateShortDemo(item.dateStr, lang)}
                   </span>
-                  <span className="text-[8px] text-zinc-400 font-bold">
+                  <span className="text-[8px] text-zinc-400 font-bold truncate">
                     ({formatNumberLocale(item.count, lang)} {t('rec', 'টি')})
                   </span>
                 </div>
-                <div className={`text-right font-bold ${item.inc > 0 ? 'text-income' : 'text-zinc-600'}`}>
+                <div className={`text-right font-bold truncate ${item.inc > 0 ? 'text-income' : 'text-zinc-600'}`}>
                   {item.inc > 0 ? `+${formatNumberLocale(item.inc, lang)}` : '—'}
                 </div>
-                <div className={`text-right font-bold ${item.exp > 0 ? 'text-[#FF6B4A]' : 'text-zinc-600'}`}>
+                <div className={`text-right font-bold truncate ${item.exp > 0 ? 'text-[#FF6B4A]' : 'text-zinc-600'}`}>
                   {item.exp > 0 ? `-${formatNumberLocale(item.exp, lang)}` : '—'}
                 </div>
-                <div className={`text-right font-bold ${item.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
+                <div className={`text-right font-bold truncate ${item.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
                   {formatNumberLocale(item.net, lang)}
                 </div>
               </div>

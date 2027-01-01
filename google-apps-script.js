@@ -45,11 +45,11 @@ function doPost(e) {
       ensureUnifiedTemplateHeaders(sheet);
       seedDefaultCategoriesForNewTab(sheet, ss);
       seedDefaultUpcoming3MonthForNewTab_(sheet, ss);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'ইউজার শিট ট্যাব প্রস্তুত: ' + sheet.getName()
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ২. ট্রানজ্যাকশন এন্ট্রি রো মুছে ফেলা (DELETE ENTRY - শুধুমাত্র A-G কলাম রেঞ্জ ডিলিট ও শিফট আপ)
@@ -63,11 +63,11 @@ function doPost(e) {
         var t = data.transactions[k];
         insertEntryIfNotExists(sheet, t.id, t.datetime || new Date().toLocaleString(), t.type, t.category, t.date, t.value, t.note || '');
       }
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         message: 'সব ডেটা সেভ হয়েছে',
         sheetTab: sheet.getName()
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
     
     // ৪. ট্রানজ্যাকশন আপডেট (UPDATE ENTRY - শুধুমাত্র A-G কলাম আপডেট)
@@ -82,21 +82,21 @@ function doPost(e) {
       if (cName) {
         insertCategoryIfNotExists(sheet, cType, cName);
       }
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'ক্যাটাগরি যুক্ত হয়েছে: ' + cName
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.২ নির্দিষ্ট ক্যাটাগরি ডিলিট (DELETE CATEGORY - শুধুমাত্র O-P কলাম ডিলিট)
     if (action === 'deletecategory') {
       handleDeleteCategory(sheet, String(data.category || '').trim());
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'ক্যাটাগরি ডিলিট হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৩ সব ক্যাটাগরি নিরাপদ সিঙ্ক (SAVE CATEGORIES - O-P কলামে মার্জ বা রিপ্লেস)
@@ -105,12 +105,12 @@ function doPost(e) {
       if (data.replace === true) {
         var targetCatType = String(data.type || '').trim();
         var replacedCount = replaceCategoriesInRange(sheet, targetCatType, cats);
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           sheetTab: sheet.getName(),
           message: 'ক্যাটাগরি লিস্ট সম্পূর্ণ আপডেট হয়েছে',
           count: replacedCount
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
       var addedCount = 0;
       for (var c = 0; c < cats.length; c++) {
@@ -127,12 +127,12 @@ function doPost(e) {
           }
         }
       }
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'ক্যাটাগরি নিরাপদ সিঙ্ক সম্পন্ন',
         added: addedCount
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৪ কাস্টম মান্থ ম্যাপিং ও ডিফল্ট মাস সিঙ্ক (SAVE MAPPINGS - R-V কলামে সেভ)
@@ -159,11 +159,11 @@ function doPost(e) {
         saveMonthMappingsToRange(sheet, maps, defaultLabel, replaceMaps);
       }
 
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'মান্থ ম্যাপিং ও বাজেট R-V কলামে সফলভাবে সিঙ্ক হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৫ বাজেট সেভ (SAVE BUDGET - I-M কলামে সেভ ও R-V কলামে মান্থ বাজেট আপডেট)
@@ -173,13 +173,13 @@ function doPost(e) {
       
       saveBudgetToRange(sheet, targetMonth, budgetVal, data.categoryRows, data.categoryBudgets);
 
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         month: targetMonth,
         budget: budgetVal,
         message: 'বাজেট সফলভাবে I-M কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৬ টাস্ক যোগ ও সিঙ্ক (INSERT TASK - X-AJ কলামে সেভ)
@@ -200,30 +200,22 @@ function doPost(e) {
 
       insertTaskToRange(sheet, tId, tTitle, tDueDate, tDueTime, tAmount, tCat, tPriority, tNotes, tStatus, tDays, tNotify, tCreatedBy, tCreatedAt);
 
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         id: tId,
         sheetTab: sheet.getName(),
         message: 'টাস্ক সফলভাবে X-AJ কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // ৫.৭ ইউজার লিস্ট পাওয়া (GET USERS - AL:AQ কলাম থেকে)
-    if (action === 'getusers' || action === 'users') {
-      return ContentService.createTextOutput(JSON.stringify({
-        result: 'success',
-        users: readUsersFromRange(ss, true)
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৮ ইউজার ডিটেইলস সংরক্ষণ (SAVE USER - AL:AQ কলামে)
     if (action === 'saveuser') {
       saveUserToRange(ss, data);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'ইউজার ডিটেইলস সফলভাবে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৮.১ ইউজার ডিলিট করা (DELETE USER - শুধুমাত্র abujar287 এর AL:AQ কলাম থেকে)
@@ -244,91 +236,91 @@ function doPost(e) {
     // ৫.৮.২ সব নন-সুপার-অ্যাডমিন ইউজারের ডিফল্ট আগামী ৩ মাসের পূর্বাভাস ট্যাব সিঙ্ক
     if (action === 'syncuserpermissions' || action === 'syncnonadminforecasttabs') {
       var syncedPermCount = syncNonAdminForecastTabs(ss);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         updatedCount: syncedPermCount,
         users: readUsersFromRange(ss, false),
         message: 'নন-সুপার-অ্যাডমিন ইউজারদের Next 3 Month Forecast ট্যাব সিঙ্ক সম্পন্ন'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৯ আগামী ৩ মাসের প্ল্যান রিড (GET UPCOMING 3 MONTH)
     if (action === 'getupcoming3month' || action === 'getforecast') {
       var isSimGet = isSimplifiedUpcoming3MonthContext_(ss, sheet, data);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         isSimplified: isSimGet,
         upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, data)
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.৯.১ আগামী ৩ মাসের প্ল্যান সেভ (SAVE UPCOMING 3 MONTH - AS2:AV কলামে ফর্মুলাসহ সেভ)
     if (action === 'saveupcoming3month' || action === 'upcoming3month' || action === 'saveforecast') {
       var isSimSave = isSimplifiedUpcoming3MonthContext_(ss, sheet, data);
       saveUpcoming3MonthToRange(sheet, data, ss);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         isSimplified: isSimSave,
         upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, data),
         message: 'আগামী ৩ মাসের প্ল্যান AS2:AV কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১০ বউ গিফট ডেটা সেভ (SAVE BOU GIFT - শুধুমাত্র Super Admin ট্যাবে AX:AZ কলামে সেভ)
     if (action === 'savebougift' || action === 'bougift') {
       if (isSimplifiedUpcoming3MonthContext_(ss, sheet, data)) {
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'forbidden',
           sheetTab: sheet.getName(),
           message: 'Bou Gift শুধুমাত্র Super Admin ট্যাবের জন্য নির্ধারিত'
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
       var bouRows = Array.isArray(data.bouGift) ? data.bouGift : (Array.isArray(data.rows) ? data.rows : []);
       saveBouGiftToRange(sheet, bouRows);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         message: 'বউ গিফট ডেটা AX:AZ কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১২ পকেট ব্যালেন্স অডিট সেভ (SAVE POCKET AUDIT - BB:BG কলামে সেভ)
     if (action === 'savepocketaudit' || action === 'pocketaudit') {
       var auditMonth = String(data.month || '_default').trim() || '_default';
       savePocketAuditToRange(sheet, auditMonth, data.metrics || data);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         month: auditMonth,
         message: 'পকেট অডিট ডেটা BB:BG কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৩ বাজার লিস্ট সেভ (SAVE BAJAR LIST - BI:BM কলামে তারিখভিত্তিক ও Total ফর্মুলাসহ সেভ)
     if (action === 'savebajarlist' || action === 'bajarlist') {
       var bItems = Array.isArray(data.items) ? data.items : [];
       saveBajarListToRange(sheet, bItems);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         count: bItems.length,
         message: 'বাজার লিস্ট BI:BM কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৩.১ ৩৬৫ মানি প্ল্যান্ট স্টার্ট ডেট সেভ (SAVE MONEY PLANT START DATE - BS:BT কলামে সেভ)
     if (action === 'savemoneyplantstartdate' || action === 'moneyplantstartdate') {
       var savedMpStartDate = saveMoneyPlantStartDateToRange(sheet, data.startDate);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: savedMpStartDate ? 'success' : 'error',
         sheetTab: sheet.getName(),
         startDate: savedMpStartDate,
         message: savedMpStartDate
           ? '365 Money Plant স্টার্ট ডেট BS:BT কলামে সেভ হয়েছে'
           : 'সঠিক স্টার্ট ডেট পাওয়া যায়নি'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৩.২ ৩৬৫ মানি প্ল্যান্ট দিনভিত্তিক ডেটা সেভ (SAVE SINGLE DAY - BV:BZ কলামে সেভ)
@@ -341,14 +333,14 @@ function doPost(e) {
       if (mpDay >= 1 && mpDay <= 365 && mpDate) {
         upsertMoneyPlantDayToRange(sheet, mpDay, mpDate, mpAmount, mpStatus, mpTxId);
       }
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         day: mpDay,
         date: mpDate,
         amount: mpAmount,
         message: '365 Money Plant ডেটা BV:BZ কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৩.৩ ৩৬৫ মানি প্ল্যান্ট দিন ডিলিট/আনডু (DELETE SINGLE DAY - শুধুমাত্র BV:BZ কলাম ডিলিট ও শিফট আপ)
@@ -356,24 +348,24 @@ function doPost(e) {
       var delMpDay = parseInt(data.day, 10) || 0;
       var delMpTxId = String(data.txId || data.id || '').trim();
       var deletedMp = deleteMoneyPlantDayFromRange(sheet, delMpDay, delMpTxId);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         deleted: deletedMp,
         message: '365 Money Plant ডেটা BV:BZ কলাম থেকে মুছে ফেলা হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৩.৪ ৩৬৫ মানি প্ল্যান্ট সম্পূর্ণ ডেটা সিঙ্ক (SAVE ALL DAYS - BV:BZ কলামে সেভ)
     if (action === 'savemoneyplantdata' || action === 'moneyplantdata') {
       var mpDays = Array.isArray(data.days) ? data.days : (Array.isArray(data.items) ? data.items : []);
       saveMoneyPlantDataToRange(sheet, mpDays);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         count: mpDays.length,
         message: '365 Money Plant ডেটা তালিকা BV:BZ কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
 
     // ৫.১৪ কাস্টম বাজার আইটেম সেভ (SAVE BAJAR ITEMS - BO:BQ কলামে সেভ)
@@ -392,12 +384,12 @@ function doPost(e) {
         catalogItems = Array.isArray(data.items) ? data.items : [];
       }
       saveBajarCatalogToRange(sheet, catalogItems);
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         sheetTab: sheet.getName(),
         count: catalogItems.length,
         message: 'কাস্টম বাজার আইটেম BO:BQ কলামে সেভ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
     
     // ৬. নতুন ট্রানজ্যাকশন যোগ করা (INSERT ENTRY - A-G কলামে অ্যাপেন্ড)
@@ -412,16 +404,15 @@ function doPost(e) {
       
       insertEntryIfNotExists(sheet, id, datetime, type, category, date, value, note);
       
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
         id: id,
         sheetTab: sheet.getName(),
         message: 'এন্ট্রি সফলভাবে A-G কলামে যোগ হয়েছে'
-      })).setMimeType(ContentService.MimeType.JSON);
+      });
     }
     
-    return ContentService.createTextOutput(JSON.stringify({ result: 'unknown_action', sheetTab: sheet.getName() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonResp_({ result: 'unknown_action', sheetTab: sheet.getName() });
       
   } finally {
     lock.releaseLock();
@@ -468,11 +459,11 @@ function doGet(e) {
     ensureUnifiedTemplateHeaders(sheet);
     seedDefaultCategoriesForNewTab(sheet, ss);
     seedDefaultUpcoming3MonthForNewTab_(sheet, ss);
-    return ContentService.createTextOutput(JSON.stringify({
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       message: 'ইউজার শিট ট্যাব প্রস্তুত'
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ২. ট্রানজ্যাকশন ডিলিট (GET সাপোর্ট - শুধুমাত্র A-G কলাম ডিলিট)
@@ -533,12 +524,13 @@ function doGet(e) {
   if (action === 'setdefaultmonth' || action === 'updatedefaultmonth') {
     var targetDef = parseLabelString(params.defaultMonth || params.defaultLabel || params.default || params.month || '').toLowerCase();
     setDefaultMonthInRange(sheet, targetDef);
-    return ContentService.createTextOutput(JSON.stringify({
+    invalidateTabCache_(sheet.getName());
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       defaultMonth: targetDef,
       message: 'ডিফল্ট মাস সেট হয়েছে'
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ৮. ক্যাটাগরি যোগ ও ডিলিট (GET সাপোর্ট)
@@ -546,30 +538,32 @@ function doGet(e) {
     var cName = String(params.category || '').trim();
     var cType = String(params.type || 'Expense').trim();
     if (cName) insertCategoryIfNotExists(sheet, cType, cName);
-    return ContentService.createTextOutput(JSON.stringify({
+    invalidateTabCache_(sheet.getName());
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       message: 'ক্যাটাগরি যুক্ত হয়েছে: ' + cName
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
   if (action === 'deletecategory') {
     handleDeleteCategory(sheet, String(params.category || '').trim());
-    return ContentService.createTextOutput(JSON.stringify({
+    invalidateTabCache_(sheet.getName());
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       message: 'ক্যাটাগরি ডিলিট হয়েছে'
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ৮.১ আগামী ৩ মাসের প্ল্যান রিড (GET UPCOMING 3 MONTH)
   if (action === 'getupcoming3month' || action === 'getforecast') {
     var isSimGetAction = isSimplifiedUpcoming3MonthContext_(ss, sheet, params);
-    return ContentService.createTextOutput(JSON.stringify({
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       isSimplified: isSimGetAction,
       upcoming3Month: readUpcoming3MonthFromRange(sheet, ss, params)
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ৯. নির্দিষ্ট ইউজারের সব ডেটা পড়া (CacheService-সহ দ্রুত রেসপন্স; ?fresh=1 দিলে বাইপাস)
@@ -579,7 +573,7 @@ function doGet(e) {
     try {
       var cachedSync = CacheService.getScriptCache().get(syncCacheKey);
       if (cachedSync) {
-        return ContentService.createTextOutput(cachedSync).setMimeType(ContentService.MimeType.JSON);
+        return rawJsonResp_(cachedSync);
       }
     } catch (e) {}
   }
@@ -624,16 +618,20 @@ function doGet(e) {
     } catch (e) {}
   }
 
-  return ContentService.createTextOutput(payloadJson).setMimeType(ContentService.MimeType.JSON);
+  return rawJsonResp_(payloadJson);
 }
 
 // ====================================================================
 // কম্প্যাক্ট JSON ও CacheService হেল্পার (দ্রুত রেসপন্স + Write Invalidation)
 // ====================================================================
 
-function jsonResp_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
+function rawJsonResp_(jsonStr) {
+  return ContentService.createTextOutput(jsonStr)
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function jsonResp_(obj) {
+  return rawJsonResp_(JSON.stringify(obj));
 }
 
 function invalidateTabCache_(tabName) {
@@ -921,18 +919,18 @@ function handleUpdateEntry(sheet, data) {
           deleteMoneyPlantDayFromRange(sheet, 0, id);
         }
 
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           sheetTab: sheet.getName(),
           message: 'এন্ট্রি আপডেট সম্পন্ন'
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
     }
   }
-  return ContentService.createTextOutput(JSON.stringify({
+  return jsonResp_({
     result: 'not_found',
     sheetTab: sheet.getName()
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
 }
 
 function handleDeleteEntry(sheet, data, params) {
@@ -964,21 +962,21 @@ function handleDeleteEntry(sheet, data, params) {
           deleteMoneyPlantDayFromRange(sheet, deletedMpDay, rowId);
         }
         
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           sheetTab: sheet.getName(),
           message: 'এন্ট্রি সফলভাবে ডিলিট হয়েছে (A-G কলাম রেঞ্জ)',
           row: rowNumber
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
     }
   }
   
-  return ContentService.createTextOutput(JSON.stringify({
+  return jsonResp_({
     result: 'not_found',
     sheetTab: sheet.getName(),
     message: 'এন্ট্রি খুঁজে পাওয়া যায়নি'
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
 }
 
 function readEntriesFromRange(sheet) {
@@ -1406,18 +1404,18 @@ function handleUpdateTaskRange(sheet, data) {
           String(data.createdBy || sheet.getName()),
           String(data.createdAt || new Date().toISOString())
         ]]);
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           sheetTab: sheet.getName(),
           message: 'টাস্ক আপডেট সম্পন্ন'
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
     }
   }
-  return ContentService.createTextOutput(JSON.stringify({
+  return jsonResp_({
     result: 'not_found',
     sheetTab: sheet.getName()
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
 }
 
 function handleDeleteTaskRange(sheet, data, params) {
@@ -1442,21 +1440,21 @@ function handleDeleteTaskRange(sheet, data, params) {
         var rowNumber = i + 3;
         sheet.getRange(rowNumber, 24, 1, 13).deleteCells(SpreadsheetApp.Dimension.ROWS);
         
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           sheetTab: sheet.getName(),
           message: 'টাস্ক সফলভাবে ডিলিট হয়েছে (X-AJ কলাম রেঞ্জ)',
           row: rowNumber
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
     }
   }
   
-  return ContentService.createTextOutput(JSON.stringify({
+  return jsonResp_({
     result: 'not_found',
     sheetTab: sheet.getName(),
     message: 'টাস্ক খুঁজে পাওয়া যায়নি'
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
 }
 
 function readTasksFromRange(sheet, ss) {
@@ -1507,43 +1505,32 @@ function readTasksFromRange(sheet, ss) {
 // ইউটিলিটি ফাংশনস
 // ----------------------------------------------------
 
+var SHORT_MONTHS_ = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
 function parseLabelString(val) {
   if (!val) return '';
-  if (val instanceof Date) {
-    var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return months[val.getMonth()] + '-' + val.getFullYear();
-  }
+  if (val instanceof Date) return SHORT_MONTHS_[val.getMonth()] + '-' + val.getFullYear();
   var str = String(val).trim();
   if (str.indexOf('GMT') !== -1 || str.indexOf('Standard Time') !== -1) {
     var d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      var ms = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-      return ms[d.getMonth()] + '-' + d.getFullYear();
-    }
+    if (!isNaN(d.getTime())) return SHORT_MONTHS_[d.getMonth()] + '-' + d.getFullYear();
   }
   return str;
 }
 
+function formatDateObj_(dateObj) {
+  if (isNaN(dateObj.getTime())) return '';
+  try {
+    var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Asia/Dhaka';
+    return Utilities.formatDate(dateObj, tz, 'yyyy-MM-dd');
+  } catch (e) {
+    return dateObj.getFullYear() + '-' + String(dateObj.getMonth() + 1).padStart(2, '0') + '-' + String(dateObj.getDate()).padStart(2, '0');
+  }
+}
+
 function formatDateVal(val) {
   if (!val) return '';
-  var getTz = function() {
-    try {
-      return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Asia/Dhaka';
-    } catch (e) {
-      return 'Asia/Dhaka';
-    }
-  };
-  if (val instanceof Date) {
-    if (isNaN(val.getTime())) return '';
-    try {
-      return Utilities.formatDate(val, getTz(), 'yyyy-MM-dd');
-    } catch (e) {
-      var y = val.getFullYear();
-      var m = String(val.getMonth() + 1).padStart(2, '0');
-      var d = String(val.getDate()).padStart(2, '0');
-      return y + '-' + m + '-' + d;
-    }
-  }
+  if (val instanceof Date) return formatDateObj_(val);
   var str = String(val).trim();
   var isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[\sT])/);
   if (isoMatch) {
@@ -1551,16 +1538,7 @@ function formatDateVal(val) {
   }
   if (str.indexOf('GMT') !== -1 || str.indexOf('Standard Time') !== -1) {
     var dateObj = new Date(str);
-    if (!isNaN(dateObj.getTime())) {
-      try {
-        return Utilities.formatDate(dateObj, getTz(), 'yyyy-MM-dd');
-      } catch (e) {
-        var y2 = dateObj.getFullYear();
-        var m2 = String(dateObj.getMonth() + 1).padStart(2, '0');
-        var d2 = String(dateObj.getDate()).padStart(2, '0');
-        return y2 + '-' + m2 + '-' + d2;
-      }
-    }
+    if (!isNaN(dateObj.getTime())) return formatDateObj_(dateObj);
   }
   return str;
 }
@@ -1650,25 +1628,16 @@ function handleDeleteUserFromRange(ss, data, params) {
   var targetUsername = String(rawUsername || '').trim().toLowerCase();
 
   if (!targetUsername) {
-    return ContentService.createTextOutput(JSON.stringify({
-      result: 'error',
-      message: 'ইউজারনেম পাওয়া যায়নি'
-    })).setMimeType(ContentService.MimeType.JSON);
+    return jsonResp_({ result: 'error', message: 'ইউজারনেম পাওয়া যায়নি' });
   }
 
   if (targetUsername === 'abujar287') {
-    return ContentService.createTextOutput(JSON.stringify({
-      result: 'forbidden',
-      message: 'মেইন সুপার অ্যাডমিন ইউজার ডিলিট করা যাবে না'
-    })).setMimeType(ContentService.MimeType.JSON);
+    return jsonResp_({ result: 'forbidden', message: 'মেইন সুপার অ্যাডমিন ইউজার ডিলিট করা যাবে না' });
   }
 
   var mainSheet = ss.getSheetByName('abujar287') || getTargetSheet(ss, 'abujar287', true);
   if (!mainSheet) {
-    return ContentService.createTextOutput(JSON.stringify({
-      result: 'not_found',
-      message: 'মেইন শিট পাওয়া যায়নি'
-    })).setMimeType(ContentService.MimeType.JSON);
+    return jsonResp_({ result: 'not_found', message: 'মেইন শিট পাওয়া যায়নি' });
   }
 
   var lastRow = mainSheet.getLastRow();
@@ -1680,21 +1649,21 @@ function handleDeleteUserFromRange(ss, data, params) {
       if ((colAM && colAM === targetUsername) || (!colAM && colAL && colAL === targetUsername)) {
         var rowNumber = i + 3;
         mainSheet.getRange(rowNumber, 38, 1, 7).deleteCells(SpreadsheetApp.Dimension.ROWS);
-        return ContentService.createTextOutput(JSON.stringify({
+        return jsonResp_({
           result: 'success',
           username: targetUsername,
           row: rowNumber,
           message: 'ইউজার AL:AQ কলাম থেকে সফলভাবে ডিলিট হয়েছে'
-        })).setMimeType(ContentService.MimeType.JSON);
+        });
       }
     }
   }
 
-  return ContentService.createTextOutput(JSON.stringify({
+  return jsonResp_({
     result: 'not_found',
     username: targetUsername,
     message: 'শিটে ইউজারটি খুঁজে পাওয়া যায়নি'
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
 }
 
 function readUsersFromRange(ss, includeCounts) {

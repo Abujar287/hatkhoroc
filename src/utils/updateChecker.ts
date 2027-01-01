@@ -89,6 +89,7 @@ export interface UpdateInfo {
   releaseUrl: string;
   actionsUrl: string;
   apkDownloadUrl: string;
+  apkFileName?: string;
   apkSizeBytes?: number;
   releaseUpdatedAt?: string;
   latestBuildNumber?: number;
@@ -265,6 +266,11 @@ function normalizeVersionTag(raw?: string | null): string {
   return match[0].toLowerCase().startsWith('v') ? match[0].toLowerCase() : `v${match[0]}`;
 }
 
+export function buildVersionedApkFilename(rawVersion?: string | null): string {
+  const ver = normalizeVersionTag(rawVersion) || normalizeVersionTag(APP_VERSION) || 'v1.0.0';
+  return `AG Hatkhoroc ${ver}.apk`;
+}
+
 export function computeAutoVersionFromCommitCount(totalCommits: number): string {
   if (!totalCommits || totalCommits <= BASE_COMMIT_COUNT) return APP_VERSION;
   const delta = totalCommits - BASE_COMMIT_COUNT;
@@ -354,6 +360,7 @@ async function fetchServerCheckUpdate(): Promise<{
   appVersion: string;
   buildDateTime: string;
   apkDownloadUrl: string;
+  apkFileName?: string;
   apkSizeBytes?: number;
   releaseUpdatedAt: string;
   releaseHtmlUrl: string;
@@ -417,6 +424,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       htmlUrl: ''
     };
     let apkDownloadUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/latest/hatkhoroc.apk`;
+    let serverApkFileName = '';
     let apkSizeBytes: number | undefined;
     let releaseUpdatedAt = '';
     let releaseHtmlUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/latest`;
@@ -447,6 +455,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         buildDateTime: String(serverData.buildDateTime || '')
       };
       if (serverData.apkDownloadUrl) apkDownloadUrl = serverData.apkDownloadUrl;
+      if (serverData.apkFileName) serverApkFileName = String(serverData.apkFileName);
       if (typeof serverData.apkSizeBytes === 'number' && serverData.apkSizeBytes > 0) {
         apkSizeBytes = serverData.apkSizeBytes;
       }
@@ -488,11 +497,16 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
         try {
           const relJson = await releaseRes.json();
           const apkAsset = Array.isArray(relJson?.assets)
-            ? relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
+            ? relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
+              relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
               relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
             : null;
           if (apkAsset?.browser_download_url) {
             apkDownloadUrl = apkAsset.browser_download_url;
+          }
+          if (apkAsset?.name) {
+            const assetVer = normalizeVersionTag(apkAsset.name);
+            if (assetVer) serverApkFileName = buildVersionedApkFilename(assetVer);
           }
           if (typeof apkAsset?.size === 'number' && apkAsset.size > 0) {
             apkSizeBytes = apkAsset.size;
@@ -792,6 +806,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`,
       actionsUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/actions`,
       apkDownloadUrl,
+      apkFileName: buildVersionedApkFilename(bodyMeta.version || remoteAppVersion || serverApkFileName || APP_VERSION),
       apkSizeBytes,
       releaseUpdatedAt,
       latestBuildNumber: latestApkBuildNumber || undefined,

@@ -333,17 +333,17 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
         <div className="bg-[#1B1F26]/80 backdrop-blur-md rounded-2xl border border-white/[0.09] overflow-hidden shadow-lg shadow-black/25">
           <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08]">
-                <th scope="col" className="w-[32%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08]">
+              <tr className="bg-white/[0.04] text-zinc-400 border-b border-white/[0.08] whitespace-nowrap">
+                <th scope="col" className="w-[32%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider border-r border-white/[0.08] whitespace-nowrap truncate">
                   Task name
                 </th>
-                <th scope="col" className="w-[22%] py-2 px-1.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider">
+                <th scope="col" className="w-[22%] py-2 px-1.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap truncate">
                   Category
                 </th>
-                <th scope="col" className="w-[26%] py-2 px-1.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider">
+                <th scope="col" className="w-[26%] py-2 px-1.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap truncate">
                   Target Date time
                 </th>
-                <th scope="col" className="w-[20%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-right">
+                <th scope="col" className="w-[20%] py-2 px-1.5 sm:px-3 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-right whitespace-nowrap truncate">
                   Amount
                 </th>
               </tr>
@@ -369,7 +369,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                   >
                     {/* 1. Task name */}
                     <td className="py-2 px-1.5 sm:px-3 border-r border-white/[0.08]">
-                      <span className={`font-bold text-[10px] sm:text-xs leading-tight break-words block ${
+                      <span className={`font-bold text-[10px] sm:text-xs leading-tight whitespace-nowrap truncate block ${
                         isDone ? 'line-through text-zinc-500' : 'text-zinc-100'
                       }`}>
                         {task.title}
@@ -378,7 +378,7 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
 
                     {/* 2. Category */}
                     <td className="py-2 px-1.5 sm:px-2.5">
-                      <span className={`text-[9.5px] sm:text-[11px] font-medium leading-tight break-words block ${
+                      <span className={`text-[9.5px] sm:text-[11px] font-medium leading-tight whitespace-nowrap truncate block ${
                         isDueNow ? 'text-rose-300' : 'text-zinc-400'
                       }`}>
                         {task.category}
@@ -386,15 +386,15 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     </td>
 
                     {/* 3. Target Date time */}
-                    <td className="py-2 px-1.5 sm:px-2.5 tabular-nums">
-                      <div className="leading-tight">
-                        <span className={`block text-[9.5px] sm:text-[11px] font-semibold ${
+                    <td className="py-2 px-1.5 sm:px-2.5 tabular-nums whitespace-nowrap">
+                      <div className="leading-tight whitespace-nowrap">
+                        <span className={`block text-[9.5px] sm:text-[11px] font-semibold whitespace-nowrap ${
                           isDueNow ? 'text-rose-300' : 'text-zinc-200'
                         }`}>
                           {task.dueDate}
                         </span>
                         {task.dueTime && (
-                          <span className="block text-[9px] sm:text-[10px] font-medium text-amber-300">
+                          <span className="block text-[9px] sm:text-[10px] font-medium text-amber-300 whitespace-nowrap">
                             {formatTime12h(task.dueTime)}
                           </span>
                         )}
@@ -402,8 +402,8 @@ export const UpcomingCostTab: React.FC<TaskTabProps> = React.memo(({
                     </td>
 
                     {/* 4. Amount */}
-                    <td className="py-2 px-1.5 sm:px-3 text-right">
-                      <span className={`text-[10px] sm:text-xs font-extrabold tabular-nums ${
+                    <td className="py-2 px-1.5 sm:px-3 text-right whitespace-nowrap">
+                      <span className={`text-[10px] sm:text-xs font-extrabold tabular-nums whitespace-nowrap ${
                         isDone
                           ? 'text-zinc-500'
                           : isDueNow

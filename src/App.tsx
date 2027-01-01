@@ -412,53 +412,6 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Background staged idle prefetch so initial app render and sync get full bandwidth & CPU
-  useEffect(() => {
-    const runWhenIdle = (fn: () => void, timeoutMs: number) => {
-      if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
-        return (window as any).requestIdleCallback(fn, { timeout: timeoutMs });
-      }
-      return setTimeout(fn, timeoutMs);
-    };
-    const cancelIdle = (handle: any) => {
-      if (typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function') {
-        (window as any).cancelIdleCallback(handle);
-      } else {
-        clearTimeout(handle);
-      }
-    };
-
-    // Stage 1: Most frequented adjacent tabs
-    const id1 = runWhenIdle(() => {
-      preloadAppTab('entry');
-      preloadAppTab('details');
-      preloadAppTab('bajar_list');
-    }, 1200);
-
-    // Stage 2: Planning & costing tabs
-    const id2 = runWhenIdle(() => {
-      preloadAppTab('budget');
-      preloadAppTab('upcoming_cost');
-      preloadAppTab('pocket_audit');
-      preloadAppTab('upcoming_3_month');
-    }, 2400);
-
-    // Stage 3: Secondary reports, settings & tools
-    const id3 = runWhenIdle(() => {
-      preloadAppTab('monthly_summary');
-      preloadAppTab('monthly_statement');
-      preloadAppTab('money_plant_365');
-      preloadAppTab('theme');
-      preloadAppTab('settings');
-      preloadAppTab('users');
-    }, 3800);
-
-    return () => {
-      cancelIdle(id1);
-      cancelIdle(id2);
-      cancelIdle(id3);
-    };
-  }, []);
   const handleCheckForUpdates = useCallback(async (isManual = false) => {
     if (isManual) setIsCheckingUpdates(true);
     try {
@@ -561,7 +514,7 @@ export default function App() {
     };
   }, [isAuthenticated]);
 
-  // Staggered idle-prefetch for secondary tabs only when authenticated (never slows login or initial sheet sync)
+  // Single staggered idle-prefetch for secondary tabs & modals only when authenticated
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
@@ -581,21 +534,23 @@ export default function App() {
     };
 
     scheduleIdle(() => {
-      preloadAppTab('entry');
-      preloadAppTab('details');
+      preloadAppTab('bajar_list');
+      preloadAppTab('budget');
+      preloadAppTab('upcoming_3_month');
     }, 3200);
-
-    scheduleIdle(() => {
-      preloadAppTab('upcoming_cost');
-      preloadAppTab('pocket_audit');
-    }, 5200);
 
     scheduleIdle(() => {
       void loadModals();
       preloadAppTab('monthly_summary');
-      preloadAppTab('bajar_list');
+      preloadAppTab('monthly_statement');
       preloadAppTab('money_plant_365');
-    }, 7200);
+    }, 5600);
+
+    scheduleIdle(() => {
+      preloadAppTab('theme');
+      preloadAppTab('settings');
+      preloadAppTab('users');
+    }, 7600);
 
     return () => {
       cancelled = true;
@@ -2150,7 +2105,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       addToOfflineQueue({ action: 'savebudget', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Offline: Budget queued for Google Sheet refresh' : 'অফলাইন: বাজেট রিফ্রেশ কিউতে রাখা হয়েছে', 'info');
+      showToast(lang === 'en' ? 'Offline: Budget queued' : 'অফলাইন: বাজেট কিউতে আছে', 'info');
       return;
     }
 
@@ -2161,11 +2116,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         body: JSON.stringify(payload)
       });
       if (!proxyRes.ok) throw new Error('Budget refresh failed');
-      showToast(lang === 'en' ? `Budget updated in Google Sheet for ${cleanLabel}` : `${cleanLabel} এর বাজেট গুগল শিটে আপডেট হয়েছে`, 'success');
+      showToast(lang === 'en' ? `Budget saved: ${cleanLabel}` : `${cleanLabel} বাজেট সেভ হয়েছে`, 'success');
     } catch (err) {
       console.error('Save budget error:', err);
       addToOfflineQueue({ action: 'savebudget', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Budget saved & queued for Sheet refresh' : 'বাজেট সেভ হয়েছে ও শিট রিফ্রেশ কিউতে আছে', 'info');
+      showToast(lang === 'en' ? 'Budget saved (sync queued)' : 'বাজেট সেভ ও কিউতে আছে', 'info');
     }
   }, [currentTab, monthMappings, showToast, lang]);
 
@@ -2843,10 +2798,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     // Offline fast-path: keep cached data + outbox overlay immediately without waiting for doomed network calls
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setLastSyncDate(new Date());
       if (!isSilent) {
+        setLastSyncDate(new Date());
         finishVisibleSync();
-        showToast(lang === 'en' ? 'Offline mode — showing local cache' : 'অফলাইন মোড — লোকাল ক্যাশ দেখানো হচ্ছে', 'info');
+        showToast(lang === 'en' ? 'Offline — local cache' : 'অফলাইন — লোকাল ক্যাশ', 'info');
       }
       return;
     }
@@ -3134,12 +3089,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           }
         }
 
-        // Stop refresh indicator immediately so UI feels snappy (<5s)
+        // Stop refresh indicator immediately so UI feels snappy
         lastSyncAtMsRef.current = Date.now();
-        setLastSyncDate(new Date());
         if (!isSilent) {
+          setLastSyncDate(new Date());
           finishVisibleSync(mySeq);
-          showToast(lang === 'en' ? 'Refreshed successfully!' : 'সফলভাবে রিফ্রেশ হয়েছে!', 'success');
+          showToast(lang === 'en' ? 'Refreshed!' : 'রিফ্রেশ সম্পন্ন!', 'success');
+        } else {
+          React.startTransition(() => setLastSyncDate(new Date()));
         }
 
         // PHASE 2: Defer secondary calculations, category processing, budgets/plans, localStorage writes & user sync
@@ -3147,39 +3104,41 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         const activeUser = currentUserRef.current;
         const txToPersist = finalTransactions;
 
+        const writeStorageIfChanged = (key: string, nextVal: string) => {
+          try {
+            if (localStorage.getItem(key) !== nextVal) {
+              localStorage.setItem(key, nextVal);
+            }
+          } catch {}
+        };
+
         window.setTimeout(() => {
           if (mySeq !== syncSeqRef.current) return;
 
-          // Persist core datasets asynchronously off the sync critical path
+          // Persist core datasets asynchronously off the sync critical path, skipping identical writes
           if (txToPersist) {
-            try {
-              localStorage.setItem(`app_transactions_${tabToSync}`, JSON.stringify(txToPersist));
-            } catch {}
+            writeStorageIfChanged(`app_transactions_${tabToSync}`, JSON.stringify(txToPersist));
             const targetLower = tabToSync.toLowerCase();
-            setUsers(prevUsers => {
-              let changed = false;
-              const next = prevUsers.map(u => {
-                const uTab = (u.sheetTab || u.username || '').toLowerCase();
-                if (uTab === targetLower && u.recordCount !== txToPersist.length) {
-                  changed = true;
-                  return { ...u, recordCount: txToPersist.length };
-                }
-                return u;
+            React.startTransition(() => {
+              setUsers(prevUsers => {
+                let changed = false;
+                const next = prevUsers.map(u => {
+                  const uTab = (u.sheetTab || u.username || '').toLowerCase();
+                  if (uTab === targetLower && u.recordCount !== txToPersist.length) {
+                    changed = true;
+                    return { ...u, recordCount: txToPersist.length };
+                  }
+                  return u;
+                });
+                return changed ? next : prevUsers;
               });
-              return changed ? next : prevUsers;
             });
           }
 
-          try {
-            localStorage.setItem(`app_tasks_${tabToSync}`, JSON.stringify(cloudTasksToPersist));
-          } catch {}
-          try {
-            localStorage.setItem(`app_month_mappings_${tabToSync}`, JSON.stringify(normalizedMappings));
-          } catch {}
+          writeStorageIfChanged(`app_tasks_${tabToSync}`, JSON.stringify(cloudTasksToPersist));
+          writeStorageIfChanged(`app_month_mappings_${tabToSync}`, JSON.stringify(normalizedMappings));
           if (defaultMonthLabelToPersist) {
-            try {
-              localStorage.setItem(`app_default_selected_month_${tabToSync}`, defaultMonthLabelToPersist);
-            } catch {}
+            writeStorageIfChanged(`app_default_selected_month_${tabToSync}`, defaultMonthLabelToPersist);
           }
 
           React.startTransition(() => {
@@ -3532,9 +3491,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           );
         }
       } else {
-        setLastSyncDate(new Date());
         if (!isSilent) {
-          showToast(lang === 'en' ? 'Refreshed with local device cache' : 'ডিভাইস ডাটা দিয়ে রিফ্রেশ সম্পন্ন', 'info');
+          setLastSyncDate(new Date());
+          showToast(lang === 'en' ? 'Using local cache' : 'লোকাল ক্যাশ ব্যবহৃত হয়েছে', 'info');
         }
       }
     } catch (err) {
@@ -5429,7 +5388,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   ? 'income'
                   : 'default'
               }
-              className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 backdrop-blur-xl rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-[90vw] ${
+              className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-3 py-2 backdrop-blur-xl rounded-xl shadow-2xl border text-[11px] font-bold flex items-center gap-1.5 max-w-[94vw] whitespace-nowrap overflow-hidden ${
                 toast.type === 'expense'
                   ? 'bg-[#2A1416]/95 border-rose-500/45 text-[#FF7B61] shadow-rose-950/50'
                   : toast.type === 'income'
@@ -5448,7 +5407,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                   ? 'bg-amber-400'
                   : 'bg-current'
               }`} />
-              <span className="leading-snug text-center">{toast.message}</span>
+              <span className="truncate whitespace-nowrap min-w-0">{toast.message}</span>
             </m.div>
           )}
         </AnimatePresence>

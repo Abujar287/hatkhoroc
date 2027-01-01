@@ -52,12 +52,14 @@ jobs:
           echo "AUTO_VERSION=${AUTO_VERSION}" >> "$GITHUB_ENV"
           echo "AUTO_VERSION_NUM=${AUTO_VERSION_NUM}" >> "$GITHUB_ENV"
           echo "BUILD_NUM=${BUILD_NUM}" >> "$GITHUB_ENV"
+          APK_VERSIONED_NAME="AG Hatkhoroc ${AUTO_VERSION}.apk"
+          echo "APK_VERSIONED_NAME=${APK_VERSIONED_NAME}" >> "$GITHUB_ENV"
 
           sed -i "s/export const CURRENT_BUILD_SHA = .*/export const CURRENT_BUILD_SHA = '${COMMIT_SHA}';/g" src/utils/updateChecker.ts || true
           sed -i "s/export const CURRENT_BUILD_NUMBER = .*/export const CURRENT_BUILD_NUMBER = ${BUILD_NUM};/g" src/utils/updateChecker.ts || true
           sed -i "s/export const APP_VERSION = .*/export const APP_VERSION = '${AUTO_VERSION}';/g" src/utils/updateChecker.ts || true
           sed -i "s/export const APP_BUILD_DATETIME = .*/export const APP_BUILD_DATETIME = '${BUILD_ISO}';/g" src/utils/updateChecker.ts || true
-          echo "Injected version: $AUTO_VERSION | SHA: $COMMIT_SHA | Build: $BUILD_NUM | Commits: $COMMIT_COUNT | Time: $BUILD_ISO"
+          echo "Injected version: $AUTO_VERSION | APK: $APK_VERSIONED_NAME | SHA: $COMMIT_SHA | Build: $BUILD_NUM | Commits: $COMMIT_COUNT | Time: $BUILD_ISO"
 
       - name: Build Web App
         run: npm run build --if-present
@@ -205,7 +207,7 @@ jobs:
           import java.util.Locale;
 
           public class MainActivity extends BridgeActivity {
-              private static final String APK_FILENAME = "hatkhoroc.apk";
+              private static final String APK_FILENAME = "AG Hatkhoroc __AUTO_VERSION__.apk";
               private static final String UPDATE_CHANNEL_ID = "hatkhoroc_app_updates";
               private static final String ENTRY_CHANNEL_ID = "hatkhoroc_entry_alerts";
               private static final int UPDATE_NOTIF_ID = 7701;
@@ -222,6 +224,7 @@ jobs:
               private volatile int downloadProgress = 0;
               private volatile long downloadedBytes = 0L;
               private volatile long totalBytes = 0L;
+              private volatile String activeApkFilename = APK_FILENAME;
               private volatile String savedFilePath = "Downloads/" + APK_FILENAME;
               private volatile boolean signatureMismatch = false;
               private volatile String downloadError = "";
@@ -234,13 +237,34 @@ jobs:
               private File downloadedApkFile = null;
               private Thread downloadThread = null;
 
+              private String sanitizeApkFilename(String rawName) {
+                  if (rawName == null) return APK_FILENAME;
+                  String name = rawName.trim();
+                  if (name.isEmpty()) return APK_FILENAME;
+                  int slashIdx = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+                  if (slashIdx >= 0 && slashIdx < name.length() - 1) {
+                      name = name.substring(slashIdx + 1);
+                  }
+                  int qIdx = name.indexOf('?');
+                  if (qIdx >= 0) name = name.substring(0, qIdx);
+                  name = name.replaceAll("[^A-Za-z0-9 ._\\-()]", "").trim();
+                  if (name.isEmpty() || "hatkhoroc.apk".equalsIgnoreCase(name)) return APK_FILENAME;
+                  if (!name.toLowerCase(Locale.US).endsWith(".apk")) name = name + ".apk";
+                  return name;
+              }
+
               public class WebAppInterface {
                   @android.webkit.JavascriptInterface
                   public void downloadAndInstallApk(final String apkUrl) {
+                      downloadAndInstallApk(apkUrl, "");
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void downloadAndInstallApk(final String apkUrl, final String targetFileName) {
                       runOnUiThread(new Runnable() {
                           @Override
                           public void run() {
-                              startApkDownload(apkUrl, "HatKhorocUpdater/1.0");
+                              startApkDownload(apkUrl, "HatKhorocUpdater/1.0", targetFileName);
                           }
                       });
                   }
@@ -616,7 +640,7 @@ jobs:
               private void handleInstallNotificationIntent(Intent intent) {
                   if (intent != null && ACTION_INSTALL_DOWNLOADED_APK.equals(intent.getAction())) {
                       if (downloadedApkFile == null || !downloadedApkFile.exists()) {
-                          File internalApk = new File(new File(getFilesDir(), "updates"), APK_FILENAME);
+                          File internalApk = new File(new File(getFilesDir(), "updates"), activeApkFilename);
                           if (internalApk.exists()) {
                               downloadedApkFile = internalApk;
                           }
@@ -789,7 +813,7 @@ jobs:
                           .setSmallIcon(android.R.drawable.stat_sys_download)
                           .setContentTitle("হাত খরচ — আপডেট ডাউনলোড হচ্ছে")
                           .setContentText(progressText)
-                          .setSubText(APK_FILENAME)
+                          .setSubText(activeApkFilename)
                           .setProgress(100, Math.max(0, Math.min(100, pct)), total <= 0 && pct <= 2)
                           .setOngoing(true)
                           .setOnlyAlertOnce(true)
@@ -864,7 +888,7 @@ jobs:
                           webView.setDownloadListener(new DownloadListener() {
                               @Override
                               public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                                  startApkDownload(url, userAgent);
+                                  startApkDownload(url, userAgent, "");
                               }
                           });
                       }
@@ -1207,12 +1231,12 @@ jobs:
                   } catch (Exception ignored) {}
               }
 
-              private String saveApkToFileManager(File sourceApk) {
+              private String saveApkToFileManager(File sourceApk, String targetFilename) {
                   try {
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                           ContentResolver resolver = getContentResolver();
                           ContentValues values = new ContentValues();
-                          values.put(MediaStore.Downloads.DISPLAY_NAME, APK_FILENAME);
+                          values.put(MediaStore.Downloads.DISPLAY_NAME, targetFilename);
                           values.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
                           values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                           values.put(MediaStore.Downloads.IS_PENDING, 1);
@@ -1235,7 +1259,7 @@ jobs:
                               values.put(MediaStore.Downloads.IS_PENDING, 0);
                               resolver.update(uri, values, null, null);
 
-                              String actualName = APK_FILENAME;
+                              String actualName = targetFilename;
                               try (android.database.Cursor cursor = resolver.query(
                                   uri,
                                   new String[] { MediaStore.Downloads.DISPLAY_NAME },
@@ -1256,8 +1280,15 @@ jobs:
                           File pubDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                           if (pubDownloads != null) {
                               if (!pubDownloads.exists()) pubDownloads.mkdirs();
-                              File dest = new File(pubDownloads, APK_FILENAME);
-                              if (dest.exists()) dest.delete();
+                              File dest = new File(pubDownloads, targetFilename);
+                              int dup = 1;
+                              String baseName = targetFilename.endsWith(".apk")
+                                  ? targetFilename.substring(0, targetFilename.length() - 4)
+                                  : targetFilename;
+                              while (dest.exists() && dup < 100) {
+                                  dest = new File(pubDownloads, baseName + " (" + dup + ").apk");
+                                  dup++;
+                              }
                               InputStream is = new FileInputStream(sourceApk);
                               OutputStream os = new FileOutputStream(dest);
                               byte[] buf = new byte[16384];
@@ -1278,7 +1309,7 @@ jobs:
                                   DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                                   if (dm != null) {
                                       dm.addCompletedDownload(
-                                          APK_FILENAME,
+                                          dest.getName(),
                                           "হাত খরচ অ্যাপ আপডেট",
                                           false,
                                           "application/vnd.android.package-archive",
@@ -1288,11 +1319,11 @@ jobs:
                                       );
                                   }
                               } catch (Exception ignored) {}
-                              return "Downloads/" + APK_FILENAME;
+                              return "Downloads/" + dest.getName();
                           }
                       }
                   } catch (Exception ignored) {}
-                  return "Downloads/" + APK_FILENAME;
+                  return "Downloads/" + targetFilename;
               }
 
               private long getInstalledVersionCode() {
@@ -1315,7 +1346,7 @@ jobs:
                   return info.versionCode;
               }
 
-              private void startApkDownload(final String urlStr, final String userAgent) {
+              private void startApkDownload(final String urlStr, final String userAgent, final String requestedFileName) {
                   if ("downloading".equals(downloadState) || "installing".equals(downloadState)) {
                       notifyWebDownloadState(downloadState, downloadProgress, "");
                       return;
@@ -1324,12 +1355,14 @@ jobs:
                   ensureUpdateNotificationChannel();
                   ensureNotificationPermission();
 
+                  final String targetApkName = sanitizeApkFilename(requestedFileName);
+                  activeApkFilename = targetApkName;
                   downloadedBytes = 0L;
                   totalBytes = 0L;
                   lastSystemNotifMs = 0L;
                   lastSystemNotifPct = -1;
                   signatureMismatch = false;
-                  savedFilePath = "Downloads/" + APK_FILENAME;
+                  savedFilePath = "Downloads/" + targetApkName;
                   notifyWebDownloadState("downloading", 2, "");
                   showDownloadProgressNotification(2, 0L, 0L, true);
 
@@ -1337,12 +1370,10 @@ jobs:
                       @Override
                       public void run() {
                           try {
-                              // 1. Delete any previous old APK files in File Manager & internal updates dir
-                              deleteOldApkFiles();
-
+                              // Keep previously downloaded versioned APKs intact in user's Downloads folder.
                               File updatesDir = new File(getFilesDir(), "updates");
                               if (!updatesDir.exists()) updatesDir.mkdirs();
-                              File internalApk = new File(updatesDir, APK_FILENAME);
+                              File internalApk = new File(updatesDir, targetApkName);
 
                               // 2. Download new APK cleanly
                               boolean gotApk = downloadFileWithProgress(urlStr, userAgent, internalApk);
@@ -1367,6 +1398,16 @@ jobs:
                                   throw new Exception("Package ID mismatch in downloaded APK.");
                               }
 
+                              // Derive versioned filename from archive versionName if caller didn't supply one
+                              String finalApkName = targetApkName;
+                              if ((requestedFileName == null || requestedFileName.trim().isEmpty())
+                                  && archiveInfo.versionName != null && !archiveInfo.versionName.trim().isEmpty()) {
+                                  String ver = archiveInfo.versionName.trim();
+                                  if (!ver.toLowerCase(Locale.US).startsWith("v")) ver = "v" + ver;
+                                  finalApkName = sanitizeApkFilename("AG Hatkhoroc " + ver + ".apk");
+                                  activeApkFilename = finalApkName;
+                              }
+
                               long installedVc = getInstalledVersionCode();
                               long archiveVc = getArchiveVersionCode(archiveInfo);
                               if (archiveVc > 0 && installedVc > 0 && archiveVc < installedVc) {
@@ -1377,8 +1418,8 @@ jobs:
 
                               downloadedApkFile = internalApk;
 
-                              // 4. Save/replace the APK inside user's File Manager (Downloads/hatkhoroc.apk)
-                              savedFilePath = saveApkToFileManager(internalApk);
+                              // 4. Save the versioned APK as a distinct file inside Downloads
+                              savedFilePath = saveApkToFileManager(internalApk, finalApkName);
 
                               // 5. Post completion notification in status bar & notify UI that APK is ready
                               showDownloadCompleteNotification(savedFilePath, internalApk.length());
@@ -1428,7 +1469,7 @@ jobs:
 
               private void launchUninstallOnly() {
                   try {
-                      Toast.makeText(getApplicationContext(), "পুরনো ভার্সন রিমুভ করে Downloads/hatkhoroc.apk ইনস্টল করুন", Toast.LENGTH_LONG).show();
+                      Toast.makeText(getApplicationContext(), "পুরনো ভার্সন রিমুভ করে Downloads/" + activeApkFilename + " ইনস্টল করুন", Toast.LENGTH_LONG).show();
                       Intent uninstallIntent = new Intent(Intent.ACTION_DELETE);
                       uninstallIntent.setData(Uri.parse("package:" + getPackageName()));
                       uninstallIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1452,7 +1493,7 @@ jobs:
                       }
 
                       if (downloadedApkFile == null || !downloadedApkFile.exists()) {
-                          File fallbackApk = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), APK_FILENAME);
+                          File fallbackApk = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), activeApkFilename);
                           if (fallbackApk.exists()) {
                               downloadedApkFile = fallbackApk;
                           } else {
@@ -2209,7 +2250,9 @@ jobs:
         run: |
           BUILD_NUM=$((10000 + ${{ github.run_number }}))
           sed -i "s/versionCode [0-9]*/versionCode $BUILD_NUM/g" android/app/build.gradle || true
+          sed -i "s/__AUTO_VERSION__/${AUTO_VERSION}/g" android/app/src/main/java/com/abujar/hatkhoroc/MainActivity.java || true
           sed -i "s/versionName \".*\"/versionName \"${AUTO_VERSION_NUM:-1.1.4}\"/g" android/app/build.gradle || true
+          echo "Set versionName ${AUTO_VERSION_NUM} and APK filename AG Hatkhoroc ${AUTO_VERSION}.apk"
 
           cat << 'EOF' >> android/app/proguard-rules.pro
           -keep class com.abujar.hatkhoroc.** { *; }
@@ -2272,20 +2315,22 @@ jobs:
       - name: Prepare and Rename APK Files
         run: |
           mkdir -p apk_output
-          find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} "apk_output/hatkhoroc.apk" \; || true
-          test -s "apk_output/hatkhoroc.apk"
+          VERSIONED_APK="apk_output/${APK_VERSIONED_NAME:-AG Hatkhoroc ${AUTO_VERSION:-v1.1.4}.apk}"
+          find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} "$VERSIONED_APK" \; || true
+          test -s "$VERSIONED_APK"
           APKSIGNER_BIN=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name "apksigner" | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER_BIN" ]; then
-            "$APKSIGNER_BIN" verify --verbose "apk_output/hatkhoroc.apk"
+            "$APKSIGNER_BIN" verify --verbose "$VERSIONED_APK"
           fi
-          cp apk_output/hatkhoroc.apk "apk_output/হাত খরচ.apk"
+          # Keep backwards-compatible alias for older installed APKs
+          cp "$VERSIONED_APK" "apk_output/hatkhoroc.apk"
           (cd android/app/src/main/assets/public && zip -rq "${GITHUB_WORKSPACE}/apk_output/web-bundle.zip" .) || true
           ls -lh apk_output/
 
       - name: Upload APK File (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: hatkhoroc-APK
+          name: "AG-Hatkhoroc-${{ env.AUTO_VERSION }}"
           path: "apk_output/*"
 
       - name: Publish to GitHub Releases (Direct Download)
@@ -2294,7 +2339,7 @@ jobs:
         with:
           tag_name: latest
           name: "হাত খরচ - ${{ env.AUTO_VERSION }}"
-          body: "স্বয়ংক্রিয়ভাবে জেনারেট হওয়া হাত খরচ অ্যান্ড্রয়েড অ্যাপ (hatkhoroc.apk)। [version:${{ env.AUTO_VERSION }}] [run:${{ github.run_number }}] [build:${{ env.BUILD_NUM }}] [sha:${{ github.sha }}]"
+          body: "স্বয়ংক্রিয়ভাবে জেনারেট হওয়া হাত খরচ অ্যান্ড্রয়েড অ্যাপ (${{ env.APK_VERSIONED_NAME }})। [version:${{ env.AUTO_VERSION }}] [run:${{ github.run_number }}] [build:${{ env.BUILD_NUM }}] [sha:${{ github.sha }}]"
           files: "apk_output/*"
           clobber: true
         env:

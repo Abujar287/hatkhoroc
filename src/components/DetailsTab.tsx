@@ -310,12 +310,12 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         </div>
 
         {/* Global Summary Row */}
-        <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-          <div className="flex items-center gap-3 text-xs text-zinc-400 font-bold tracking-tight tabular-nums flex-wrap">
-            <span>{t('Inc:', 'আয়:')} <span className="text-income font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
-            <span>{t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(filteredTotals.exp, lang)}</span></span>
+        <div className="flex items-center justify-between gap-2 px-1 flex-nowrap whitespace-nowrap overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-zinc-400 font-bold tracking-tight tabular-nums flex-nowrap whitespace-nowrap">
+            <span className="shrink-0">{t('Inc:', 'আয়:')} <span className="text-income font-black">+{formatNumberLocale(filteredTotals.inc, lang)}</span></span>
+            <span className="shrink-0">{t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(filteredTotals.exp, lang)}</span></span>
             {isLifetime && (
-              <span>
+              <span className="shrink-0">
                 {t('Net:', 'নিট:')}{' '}
                 <span className={`font-black ${filteredTotals.net >= 0 ? 'text-white' : 'text-[#FF6B4A]'}`}>
                   {filteredTotals.net >= 0 ? '+' : '-'}{formatNumberLocale(Math.abs(filteredTotals.net), lang)}
@@ -331,23 +331,23 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
         {visibleDateGroups.map(group => (
           <div key={group.dateStr} className="space-y-1">
             {/* Header: Date and Daily Summary */}
-            <div className="flex items-center justify-between px-1 text-[10.5px] font-bold text-zinc-400 tracking-tight pb-0.5 mt-1 uppercase">
-              <div className="flex items-center gap-1.5">
-                <span className="text-zinc-100 font-extrabold">
+            <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] font-bold text-zinc-400 tracking-tight pb-0.5 mt-1 uppercase whitespace-nowrap min-w-0">
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="text-zinc-100 font-extrabold truncate">
                   {formatDayHeader(group.dateStr, lang)}
                 </span>
-                <span className="text-zinc-500 font-semibold">
+                <span className="text-zinc-500 font-semibold shrink-0 whitespace-nowrap">
                   ({group.transactions.length})
                 </span>
               </div>
-              <div className="flex items-center gap-2.5 tabular-nums">
+              <div className="flex items-center gap-2 tabular-nums shrink-0 whitespace-nowrap">
                 {group.totalExpense > 0 && (
-                  <span className="text-zinc-400">
+                  <span className="text-zinc-400 whitespace-nowrap">
                     {t('Exp:', 'ব্যয়:')} <span className="text-[#FF6B4A] font-black">-{formatNumberLocale(group.totalExpense, lang)}</span>
                   </span>
                 )}
                 {group.totalIncome > 0 && (
-                  <span className="text-zinc-400">
+                  <span className="text-zinc-400 whitespace-nowrap">
                     {t('Inc:', 'আয়:')} <span className="text-income font-bold">+{formatNumberLocale(group.totalIncome, lang)}</span>
                   </span>
                 )}
@@ -362,7 +362,7 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                   <div
                     key={tx.id ? `dt_tx_${tx.id}_${group.dateStr}_${idx}` : `dt_tx_idx_${group.dateStr}_${idx}`}
                     onClick={() => !isReadOnly && !tx.isAutoArrear && onEdit(tx)}
-                    className={`flex items-center justify-between py-1.5 px-2.5 transition-colors duration-150 group ${
+                    className={`flex items-center justify-between py-1.5 px-2.5 transition-colors duration-150 group whitespace-nowrap ${
                       tx.isAutoArrear
                         ? 'cursor-default bg-purple-500/[0.05]'
                         : 'hover:bg-[#222730] active:bg-[#252B36] cursor-pointer'
@@ -370,17 +370,17 @@ export const DetailsTab: React.FC<DetailsTabProps> = React.memo(({
                   >
                     <div className="flex items-center gap-2 min-w-0 pr-2">
                       <CategoryIcon category={tx.category} withBadge size="xs" className="shrink-0" />
-                      <span className="font-semibold text-zinc-100 text-xs truncate">
+                      <span className="font-semibold text-zinc-100 text-xs truncate whitespace-nowrap">
                         {cleanCategoryName(tx.category, lang)}
                       </span>
                       {tx.isAutoArrear && (
-                        <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0 leading-none">
+                        <span className="text-[8.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0 leading-none whitespace-nowrap">
                           {t('Auto', 'অটো')}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`font-extrabold text-xs tracking-tight tabular-nums ${isExpense ? 'text-[#FF6B4A]' : 'text-income'}`}>
+                    <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                      <span className={`font-extrabold text-xs tracking-tight tabular-nums whitespace-nowrap ${isExpense ? 'text-[#FF6B4A]' : 'text-income'}`}>
                         {isExpense ? '-' : '+'}{formatNumberLocale(tx.value, lang)}
                       </span>
                       {!isReadOnly && !tx.isAutoArrear && (
