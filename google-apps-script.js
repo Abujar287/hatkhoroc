@@ -28,32 +28,17 @@ function doPost(e) {
     var action = (data.action || (e && e.parameter ? e.parameter.action : '') || '').toString().toLowerCase().trim();
 
     if (action === 'getusers' || action === 'users') {
-      return ContentService.createTextOutput(JSON.stringify({
+      return jsonResp_({
         result: 'success',
-        users: readUsersFromRange(ss, true)
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // FCM ডিভাইস টোকেন রেজিস্টার / রিফ্রেশ (_FCM_Tokens ট্যাবে সেভ - Supabase ছাড়াই)
-    if (action === 'registerfcmtoken' || action === 'savefcmtoken') {
-      var fcmSaved = upsertFcmToken_(ss, data);
-      return ContentService.createTextOutput(JSON.stringify(fcmSaved))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (action === 'unregisterfcmtoken' || action === 'removefcmtoken') {
-      var fcmRemoved = unregisterFcmToken_(ss, data);
-      return ContentService.createTextOutput(JSON.stringify(fcmRemoved))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (action === 'sendtestfcm') {
-      var fcmTest = sendTestFcmForTab_(ss, tabName, String(data.deviceId || '').trim());
-      return ContentService.createTextOutput(JSON.stringify(fcmTest))
-        .setMimeType(ContentService.MimeType.JSON);
+        users: getUsersCached_(ss, true, String(data.fresh || '') === '1')
+      });
     }
 
     var sheet = getTargetSheet(ss, tabName, action !== 'createtab');
+    invalidateTabCache_(sheet.getName());
+    if (action === 'saveuser' || action === 'deleteuser' || action === 'syncuserpermissions' || action === 'syncnonadminforecasttabs') {
+      invalidateUsersCache_();
+    }
     
     // ১. নতুন ইউজার ট্যাব তৈরি অ্যাকশন (CREATE TAB - যেমন munni)
     if (action === 'createtab') {
@@ -452,28 +437,27 @@ function doGet(e) {
 
   // ১.৫ ইউজার লিস্ট ও ডিলিট
   if (action === 'getusers' || action === 'users') {
-    return ContentService.createTextOutput(JSON.stringify({
+    var bypassUsersCache = String(params.fresh || '') === '1';
+    return jsonResp_({
       result: 'success',
-      users: readUsersFromRange(ss, true)
-    })).setMimeType(ContentService.MimeType.JSON);
+      users: getUsersCached_(ss, true, bypassUsersCache)
+    });
   }
   if (action === 'deleteuser') {
+    invalidateUsersCache_();
     return handleDeleteUserFromRange(ss, params, params);
-  }
-  if (action === 'getfcmstatus') {
-    return ContentService.createTextOutput(JSON.stringify(getFcmStatus_(ss, tabName)))
-      .setMimeType(ContentService.MimeType.JSON);
   }
 
   // ১.৫.১ নন-সুপার-অ্যাডমিন ইউজারদের ডিফল্ট Next 3 Month Forecast ট্যাব সিঙ্ক
   if (action === 'syncuserpermissions' || action === 'syncnonadminforecasttabs') {
     var syncedCountGet = syncNonAdminForecastTabs(ss);
-    return ContentService.createTextOutput(JSON.stringify({
+    invalidateUsersCache_();
+    return jsonResp_({
       result: 'success',
       updatedCount: syncedCountGet,
       users: readUsersFromRange(ss, false),
       message: 'নন-সুপার-অ্যাডমিন ইউজারদের Next 3 Month Forecast ট্যাব সিঙ্ক সম্পন্ন'
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   var isFullSync = (action === '' || action === 'getdetails');
@@ -493,6 +477,7 @@ function doGet(e) {
 
   // ২. ট্রানজ্যাকশন ডিলিট (GET সাপোর্ট - শুধুমাত্র A-G কলাম ডিলিট)
   if (action === 'delete') {
+    invalidateTabCache_(sheet.getName());
     return handleDeleteEntry(sheet, params, params);
   }
 
@@ -507,22 +492,25 @@ function doGet(e) {
     var note = params.note || '';
     
     insertEntryIfNotExists(sheet, id, datetime, type, category, date, value, note);
+    invalidateTabCache_(sheet.getName());
     
-    return ContentService.createTextOutput(JSON.stringify({
+    return jsonResp_({
       result: 'success',
       id: id,
       sheetTab: sheet.getName(),
       message: 'এন্ট্রি সফলভাবে যোগ হয়েছে'
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ৪. এন্ট্রি আপডেট
   if (action === 'update') {
+    invalidateTabCache_(sheet.getName());
     return handleUpdateEntry(sheet, params);
   }
 
   // ৫. টাস্ক ডিলিট
   if (action === 'deletetask') {
+    invalidateTabCache_(sheet.getName());
     return handleDeleteTaskRange(sheet, params, params);
   }
 
@@ -531,13 +519,14 @@ function doGet(e) {
     var targetMonth = parseLabelString(params.month || params.defaultMonth || params.default || '').toLowerCase();
     var budgetVal = Number(params.budget || 0) || 0;
     saveBudgetToRange(sheet, targetMonth, budgetVal);
-    return ContentService.createTextOutput(JSON.stringify({
+    invalidateTabCache_(sheet.getName());
+    return jsonResp_({
       result: 'success',
       sheetTab: sheet.getName(),
       month: targetMonth,
       budget: budgetVal,
       message: 'বাজেট সফলভাবে সেট হয়েছে: ' + budgetVal
-    })).setMimeType(ContentService.MimeType.JSON);
+    });
   }
 
   // ৭. কাস্টম মান্থ ডিফল্ট সেট (GET পিন সাপোর্ট)
@@ -583,14 +572,25 @@ function doGet(e) {
     })).setMimeType(ContentService.MimeType.JSON);
   }
 
-  // ৯. নির্দিষ্ট ইউজারের সব ডেটা (Transactions, Budget, Categories, Month Mappings, Tasks, Users, Upcoming 3 Month) পড়া
+  // ৯. নির্দিষ্ট ইউজারের সব ডেটা পড়া (CacheService-সহ দ্রুত রেসপন্স; ?fresh=1 দিলে বাইপাস)
+  var bypassCache = String(params.fresh || '') === '1' || String(params.force || '') === '1';
+  var syncCacheKey = 'sync_v2_' + sheet.getName().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  if (!bypassCache) {
+    try {
+      var cachedSync = CacheService.getScriptCache().get(syncCacheKey);
+      if (cachedSync) {
+        return ContentService.createTextOutput(cachedSync).setMimeType(ContentService.MimeType.JSON);
+      }
+    } catch (e) {}
+  }
+
   var isSimplifiedSync = isSimplifiedUpcoming3MonthContext_(ss, sheet, params);
   var txData = readEntriesFromRange(sheet);
   var catData = readCategoriesFromRange(sheet, ss);
   var mapData = readMonthMappingsFromRange(sheet, ss);
   var budgetData = readBudgetsFromRange(sheet, ss);
   var taskData = readTasksFromRange(sheet, ss);
-  var userData = readUsersFromRange(ss, false);
+  var userData = getUsersCached_(ss, false, bypassCache);
   var upcoming3MData = readUpcoming3MonthFromRange(sheet, ss, params);
   var bouGiftData = isSimplifiedSync ? [] : readBouGiftFromRange(sheet);
   var pocketAuditData = readPocketAuditFromRange(sheet);
@@ -599,7 +599,7 @@ function doGet(e) {
   var moneyPlantStartDate = readMoneyPlantStartDateFromRange(sheet);
   var moneyPlantData = readMoneyPlantDataFromRange(sheet);
 
-  return ContentService.createTextOutput(JSON.stringify({
+  var payloadJson = JSON.stringify({
     result: 'success',
     sheetTab: sheet.getName(),
     transactions: txData,
@@ -616,7 +616,56 @@ function doGet(e) {
     moneyPlantStartDate: moneyPlantStartDate,
     moneyPlantData: moneyPlantData,
     count: txData.length
-  })).setMimeType(ContentService.MimeType.JSON);
+  });
+
+  if (payloadJson.length < 95000) {
+    try {
+      CacheService.getScriptCache().put(syncCacheKey, payloadJson, 45);
+    } catch (e) {}
+  }
+
+  return ContentService.createTextOutput(payloadJson).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ====================================================================
+// কম্প্যাক্ট JSON ও CacheService হেল্পার (দ্রুত রেসপন্স + Write Invalidation)
+// ====================================================================
+
+function jsonResp_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function invalidateTabCache_(tabName) {
+  if (!tabName) return;
+  try {
+    var key = 'sync_v2_' + String(tabName).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    CacheService.getScriptCache().remove(key);
+  } catch (e) {}
+}
+
+function invalidateUsersCache_() {
+  try {
+    CacheService.getScriptCache().removeAll(['users_v2_0', 'users_v2_1']);
+  } catch (e) {}
+}
+
+function getUsersCached_(ss, includePassword, bypassCache) {
+  var key = includePassword ? 'users_v2_1' : 'users_v2_0';
+  if (!bypassCache) {
+    try {
+      var cached = CacheService.getScriptCache().get(key);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+  }
+  var users = readUsersFromRange(ss, includePassword);
+  try {
+    var encoded = JSON.stringify(users);
+    if (encoded.length < 90000) {
+      CacheService.getScriptCache().put(key, encoded, 120);
+    }
+  } catch (e) {}
+  return users;
 }
 
 // ====================================================================
@@ -2905,505 +2954,9 @@ function setupSheet() {
   var mainSheet = getTargetSheet(ss, 'abujar287');
   ensureUnifiedTemplateHeaders(mainSheet);
   var syncedUsers = syncNonAdminForecastTabs(ss);
+  invalidateTabCache_(mainSheet.getName());
+  invalidateUsersCache_();
   Logger.log('Sheet setup complete! Synced non-admin forecast tabs: ' + syncedUsers);
 }
 
-// ====================================================================
-// FCM HTTP v1 PUSH REMINDERS (Google Sheets-Driven, Calm 3h / Morning)
-// ====================================================================
-// Script Properties required (Project Settings -> Script Properties):
-//   FCM_PROJECT_ID     : Your Firebase Project ID (e.g. spatial-mender-qbcxw)
-//   FCM_CLIENT_EMAIL   : Service Account client_email from Firebase JSON key
-//   FCM_PRIVATE_KEY    : Service Account private_key (keep \n newlines)
-// Optional Script Properties:
-//   FCM_CADENCE_HOURS     : 3 (default: every 3 hours) or 24 (morning-only)
-//   FCM_MORNING_HOUR      : 9 (default: 9 AM local time)
-//   FCM_QUIET_START_HOUR  : 22 (default: 10 PM — no night spam)
-//   FCM_QUIET_END_HOUR    : 8 (default: 8 AM)
-// ====================================================================
-
-var FCM_TOKENS_SHEET_NAME = '_FCM_Tokens';
-
-function ensureFcmTokensSheet_(ss) {
-  var sh = ss.getSheetByName(FCM_TOKENS_SHEET_NAME);
-  if (!sh) {
-    sh = ss.insertSheet(FCM_TOKENS_SHEET_NAME);
-    sh.getRange(1, 1, 1, 10).setValues([[
-      'sheetTab', 'deviceId', 'fcmToken', 'platform', 'timezone',
-      'cadenceHours', 'morningHour', 'enabled', 'updatedAt', 'lastError'
-    ]]).setFontWeight('bold');
-    try {
-      sh.setFrozenRows(1);
-      sh.hideSheet();
-    } catch (e) {}
-  }
-  return sh;
-}
-
-function getFcmConfig_() {
-  var props = PropertiesService.getScriptProperties();
-  var projectId = String(props.getProperty('FCM_PROJECT_ID') || '').trim();
-  var clientEmail = String(props.getProperty('FCM_CLIENT_EMAIL') || '').trim();
-  var rawKey = String(props.getProperty('FCM_PRIVATE_KEY') || '').trim();
-  var privateKey = rawKey.replace(/\\n/g, '\n');
-  var defaultCadence = parseInt(props.getProperty('FCM_CADENCE_HOURS') || '3', 10);
-  if (isNaN(defaultCadence) || defaultCadence < 1) defaultCadence = 3;
-  var defaultMorning = parseInt(props.getProperty('FCM_MORNING_HOUR') || '9', 10);
-  if (isNaN(defaultMorning) || defaultMorning < 0 || defaultMorning > 23) defaultMorning = 9;
-  var quietStart = parseInt(props.getProperty('FCM_QUIET_START_HOUR') || '22', 10);
-  var quietEnd = parseInt(props.getProperty('FCM_QUIET_END_HOUR') || '8', 10);
-  return {
-    configured: Boolean(projectId && clientEmail && privateKey),
-    projectId: projectId,
-    clientEmail: clientEmail,
-    privateKey: privateKey,
-    defaultCadenceHours: defaultCadence,
-    defaultMorningHour: defaultMorning,
-    quietStartHour: isNaN(quietStart) ? 22 : quietStart,
-    quietEndHour: isNaN(quietEnd) ? 8 : quietEnd
-  };
-}
-
-function upsertFcmToken_(ss, data) {
-  var sheetTab = String(data.sheetTab || data.sheet || 'abujar287').trim();
-  var deviceId = String(data.deviceId || '').trim() || ('dev_' + Date.now());
-  var fcmToken = String(data.fcmToken || data.token || '').trim();
-  if (!fcmToken) {
-    return { result: 'error', message: 'Missing fcmToken' };
-  }
-  var platform = String(data.platform || 'android').trim();
-  var timezone = String(data.timezone || ss.getSpreadsheetTimeZone() || 'Asia/Dhaka').trim();
-  var cadenceHours = parseInt(data.cadenceHours, 10);
-  if (isNaN(cadenceHours) || cadenceHours < 1 || cadenceHours > 24) cadenceHours = 3;
-  var morningHour = parseInt(data.morningHour, 10);
-  if (isNaN(morningHour) || morningHour < 5 || morningHour > 21) morningHour = 9;
-  var enabled = data.enabled === false || String(data.enabled).toLowerCase() === 'false' ? 'No' : 'Yes';
-  var nowIso = new Date().toISOString();
-
-  var sh = ensureFcmTokensSheet_(ss);
-  var lastRow = sh.getLastRow();
-  var matchRow = -1;
-  if (lastRow >= 2) {
-    var rows = sh.getRange(2, 1, lastRow - 1, 3).getValues();
-    for (var i = 0; i < rows.length; i++) {
-      var rTab = String(rows[i][0] || '').trim().toLowerCase();
-      var rDev = String(rows[i][1] || '').trim();
-      var rTok = String(rows[i][2] || '').trim();
-      if ((rTab === sheetTab.toLowerCase() && rDev === deviceId) || (rTab === sheetTab.toLowerCase() && rTok === fcmToken)) {
-        matchRow = i + 2;
-        break;
-      }
-    }
-  }
-  var targetRow = matchRow > 0 ? matchRow : (lastRow + 1);
-  sh.getRange(targetRow, 1, 1, 10).setValues([[
-    sheetTab, deviceId, fcmToken, platform, timezone,
-    cadenceHours, morningHour, enabled, nowIso, ''
-  ]]);
-  return {
-    result: 'success',
-    sheetTab: sheetTab,
-    deviceId: deviceId,
-    enabled: enabled === 'Yes',
-    cadenceHours: cadenceHours,
-    morningHour: morningHour,
-    message: 'FCM token registered in _FCM_Tokens'
-  };
-}
-
-function unregisterFcmToken_(ss, data) {
-  var sheetTab = String(data.sheetTab || data.sheet || '').trim().toLowerCase();
-  var deviceId = String(data.deviceId || '').trim();
-  var sh = ss.getSheetByName(FCM_TOKENS_SHEET_NAME);
-  if (!sh || sh.getLastRow() < 2) {
-    return { result: 'success', disabled: 0 };
-  }
-  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues();
-  var count = 0;
-  for (var i = 0; i < vals.length; i++) {
-    var rTab = String(vals[i][0] || '').trim().toLowerCase();
-    var rDev = String(vals[i][1] || '').trim();
-    if ((!sheetTab || rTab === sheetTab) && (!deviceId || rDev === deviceId)) {
-      sh.getRange(i + 2, 8).setValue('No');
-      sh.getRange(i + 2, 9).setValue(new Date().toISOString());
-      count++;
-    }
-  }
-  return { result: 'success', disabled: count };
-}
-
-function readFcmTokens_(ss) {
-  var sh = ss.getSheetByName(FCM_TOKENS_SHEET_NAME);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues();
-  var list = [];
-  for (var i = 0; i < vals.length; i++) {
-    var r = vals[i];
-    var tok = String(r[2] || '').trim();
-    if (!tok) continue;
-    list.push({
-      rowNumber: i + 2,
-      sheetTab: String(r[0] || '').trim(),
-      deviceId: String(r[1] || '').trim(),
-      fcmToken: tok,
-      platform: String(r[3] || 'android').trim(),
-      timezone: String(r[4] || ss.getSpreadsheetTimeZone() || 'Asia/Dhaka').trim(),
-      cadenceHours: parseInt(r[5], 10) || 3,
-      morningHour: (r[6] !== '' && !isNaN(parseInt(r[6], 10))) ? parseInt(r[6], 10) : 9,
-      enabled: String(r[7] || 'Yes').trim().toLowerCase() !== 'no',
-      updatedAt: String(r[8] || '').trim(),
-      lastError: String(r[9] || '').trim()
-    });
-  }
-  return list;
-}
-
-function getFcmStatus_(ss, sheetTab) {
-  var cfg = getFcmConfig_();
-  var tokens = readFcmTokens_(ss);
-  var filterTab = String(sheetTab || '').trim().toLowerCase();
-  var activeCount = 0;
-  for (var i = 0; i < tokens.length; i++) {
-    if (tokens[i].enabled && (!filterTab || tokens[i].sheetTab.toLowerCase() === filterTab)) {
-      activeCount++;
-    }
-  }
-  return {
-    result: 'success',
-    fcmConfigured: cfg.configured,
-    activeTokens: activeCount,
-    totalTokens: tokens.length,
-    defaultCadenceHours: cfg.defaultCadenceHours,
-    defaultMorningHour: cfg.defaultMorningHour,
-    quietHours: cfg.quietStartHour + ':00-' + cfg.quietEndHour + ':00'
-  };
-}
-
-function base64UrlEncode_(input) {
-  var bytes = typeof input === 'string' ? Utilities.newBlob(input).getBytes() : input;
-  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
-}
-
-function getFcmAccessToken_(cfg) {
-  if (!cfg || !cfg.configured) {
-    throw new Error('FCM Script Properties not configured (FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY)');
-  }
-  var cache = CacheService.getScriptCache();
-  var cached = cache.get('fcm_oauth_access_token');
-  if (cached) return cached;
-
-  var nowSec = Math.floor(Date.now() / 1000);
-  var header = base64UrlEncode_(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  var claimSet = base64UrlEncode_(JSON.stringify({
-    iss: cfg.clientEmail,
-    scope: 'https://www.googleapis.com/auth/firebase.messaging',
-    aud: 'https://oauth2.googleapis.com/token',
-    iat: nowSec,
-    exp: nowSec + 3600
-  }));
-  var toSign = header + '.' + claimSet;
-  var sigBytes = Utilities.computeRsaSha256Signature(toSign, cfg.privateKey);
-  var jwt = toSign + '.' + base64UrlEncode_(sigBytes);
-
-  var resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
-    method: 'post',
-    payload: {
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: jwt
-    },
-    muteHttpExceptions: true
-  });
-  var code = resp.getResponseCode();
-  var body = JSON.parse(resp.getContentText() || '{}');
-  if (code < 200 || code >= 300 || !body.access_token) {
-    throw new Error('FCM OAuth token exchange failed (' + code + '): ' + (body.error_description || body.error || 'unknown'));
-  }
-  var ttl = Math.max(300, Math.min(3000, (Number(body.expires_in) || 3600) - 300));
-  cache.put('fcm_oauth_access_token', body.access_token, ttl);
-  return body.access_token;
-}
-
-function sendFcmV1Notification_(cfg, accessToken, fcmToken, title, body, dataObj, tag) {
-  var url = 'https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) + '/messages:send';
-  var payload = {
-    message: {
-      token: fcmToken,
-      notification: {
-        title: String(title || 'হাত খরচ — Due Reminder'),
-        body: String(body || '')
-      },
-      data: dataObj || {},
-      android: {
-        priority: 'HIGH',
-        notification: {
-          channel_id: 'hatkhoroc_due_reminders',
-          tag: String(tag || 'hatkhoroc_due_today'),
-          sound: 'default'
-        }
-      }
-    }
-  };
-  var resp = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + accessToken },
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  });
-  var code = resp.getResponseCode();
-  var text = resp.getContentText() || '';
-  if (code >= 200 && code < 300) {
-    return { ok: true, status: code };
-  }
-  var unregistered = text.indexOf('UNREGISTERED') !== -1 || text.indexOf('NOT_FOUND') !== -1;
-  return { ok: false, status: code, unregistered: unregistered, error: text.substring(0, 240) };
-}
-
-function isQuietHour_(hour, quietStart, quietEnd) {
-  if (quietStart === quietEnd) return false;
-  if (quietStart > quietEnd) {
-    return hour >= quietStart || hour < quietEnd;
-  }
-  return hour >= quietStart && hour < quietEnd;
-}
-
-function pruneOldFcmSentProps_(props, todayStr) {
-  try {
-    var all = props.getProperties();
-    var keys = Object.keys(all);
-    for (var i = 0; i < keys.length; i++) {
-      var k = keys[i];
-      if (k.indexOf('fcm_sent_') === 0 && k.indexOf('_' + todayStr + '_') === -1 && k.indexOf('_' + todayStr) === -1) {
-        props.deleteProperty(k);
-      }
-    }
-  } catch (e) {}
-}
-
-/**
- * Time-driven trigger entry point:
- * Reads pending tasks due TODAY from Google Sheets (X:AJ), respects calm 3h / morning cadence,
- * quiet hours, deduplication/cooldown, groups multiple due items into 1 calm push, and sends via FCM HTTP v1.
- * Stops automatically once a task is marked completed/paid or deleted.
- */
-function sendDueTaskFcmReminders(forceIgnoreCooldown) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var cfg = getFcmConfig_();
-  if (!cfg.configured) {
-    Logger.log('[FCM] Skipped: Configure FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY in Script Properties.');
-    return { result: 'unconfigured', sent: 0 };
-  }
-
-  var allTokens = readFcmTokens_(ss);
-  var activeTokens = [];
-  for (var t = 0; t < allTokens.length; t++) {
-    if (allTokens[t].enabled) activeTokens.push(allTokens[t]);
-  }
-  if (activeTokens.length === 0) {
-    Logger.log('[FCM] No active device tokens in _FCM_Tokens.');
-    return { result: 'no_tokens', sent: 0 };
-  }
-
-  var accessToken = getFcmAccessToken_(cfg);
-  var props = PropertiesService.getScriptProperties();
-  var tokensSheet = ensureFcmTokensSheet_(ss);
-  var nowDate = new Date();
-  var nowMs = nowDate.getTime();
-  var defaultTz = ss.getSpreadsheetTimeZone() || 'Asia/Dhaka';
-  var todayDefault = Utilities.formatDate(nowDate, defaultTz, 'yyyy-MM-dd');
-  pruneOldFcmSentProps_(props, todayDefault);
-
-  // Cache tasks per sheetTab so we read each tab once
-  var taskCache = {};
-  var sentCount = 0;
-
-  for (var i = 0; i < activeTokens.length; i++) {
-    var dev = activeTokens[i];
-    var tz = dev.timezone || defaultTz;
-    var todayStr = Utilities.formatDate(nowDate, tz, 'yyyy-MM-dd');
-    var currentHour = parseInt(Utilities.formatDate(nowDate, tz, 'H'), 10);
-    var cadenceHours = dev.cadenceHours || cfg.defaultCadenceHours || 3;
-    var morningHour = dev.morningHour || cfg.defaultMorningHour || 9;
-
-    if (!forceIgnoreCooldown && isQuietHour_(currentHour, cfg.quietStartHour, cfg.quietEndHour)) {
-      continue;
-    }
-
-    var tabKey = dev.sheetTab.toLowerCase();
-    if (!taskCache[tabKey]) {
-      var targetSheet = getTargetSheet(ss, dev.sheetTab, true);
-      taskCache[tabKey] = targetSheet ? readTasksFromRange(targetSheet, ss) : [];
-    }
-    var tabTasks = taskCache[tabKey];
-
-    // Strict filter: ONLY tasks matching today's date, still pending/unpaid, and autoNotify enabled
-    var dueToday = [];
-    for (var j = 0; j < tabTasks.length; j++) {
-      var tk = tabTasks[j];
-      if (!tk || tk.status !== 'pending' || tk.autoNotify === false) continue;
-      if (tk.dueDate !== todayStr) continue;
-      var dueHour = 9;
-      if (tk.dueTime && tk.dueTime.indexOf(':') !== -1) {
-        var parsedH = parseInt(tk.dueTime.split(':')[0], 10);
-        if (!isNaN(parsedH)) dueHour = parsedH;
-      }
-      var earliestHour = Math.min(morningHour, dueHour);
-      if (forceIgnoreCooldown || currentHour >= earliestHour) {
-        dueToday.push(tk);
-      }
-    }
-
-    if (dueToday.length === 0) continue;
-
-    // Cooldown & slot-based deduplication per device + day
-    var slot = Math.floor(currentHour / Math.max(1, cadenceHours));
-    var devSlotKey = 'fcm_sent_' + tabKey + '_' + dev.deviceId + '_' + todayStr + '_s' + slot;
-    var devLastKey = 'fcm_sent_' + tabKey + '_' + dev.deviceId + '_' + todayStr + '_last';
-    var cooldownMs = Math.max(60, (cadenceHours * 60) - 15) * 60 * 1000;
-    var lastSentMs = parseInt(props.getProperty(devLastKey) || '0', 10) || 0;
-
-    if (!forceIgnoreCooldown) {
-      if (props.getProperty(devSlotKey)) continue;
-      if (lastSentMs > 0 && (nowMs - lastSentMs) < cooldownMs) continue;
-    }
-
-    // Build one calm grouped notification (no buzzing spam)
-    var title = '';
-    var body = '';
-    var totalAmt = 0;
-    for (var m = 0; m < dueToday.length; m++) {
-      totalAmt += Number(dueToday[m].amount || 0);
-    }
-
-    if (dueToday.length === 1) {
-      var one = dueToday[0];
-      title = 'আজকের ডিউ: ' + one.title;
-      var parts = [];
-      if (one.amount > 0) parts.push('৳' + Number(one.amount).toLocaleString());
-      if (one.dueTime) parts.push(one.dueTime);
-      if (one.notes) parts.push(one.notes.substring(0, 80));
-      body = parts.join(' • ') || ('তারিখ: ' + todayStr);
-    } else {
-      title = 'আজকের ' + dueToday.length + 'টি ডিউ বাকি' + (totalAmt > 0 ? ' (৳' + totalAmt.toLocaleString() + ')' : '');
-      var preview = [];
-      for (var p = 0; p < Math.min(3, dueToday.length); p++) {
-        var it = dueToday[p];
-        preview.push(it.title + (it.amount > 0 ? ' ৳' + Number(it.amount).toLocaleString() : ''));
-      }
-      if (dueToday.length > 3) preview.push('+' + (dueToday.length - 3) + ' more');
-      body = preview.join(' • ');
-    }
-
-    var primaryTask = dueToday[0];
-    var tag = 'due-' + tabKey + '-' + todayStr;
-    var res = sendFcmV1Notification_(cfg, accessToken, dev.fcmToken, title, body, {
-      targetTab: 'upcoming_cost',
-      taskId: String(primaryTask.id || ''),
-      dueDate: todayStr,
-      dedupKey: String(primaryTask.id || '') + '_' + todayStr,
-      count: String(dueToday.length),
-      url: '/?tab=upcoming_cost'
-    }, tag);
-
-    if (res.ok) {
-      sentCount++;
-      props.setProperty(devSlotKey, String(nowMs));
-      props.setProperty(devLastKey, String(nowMs));
-      tokensSheet.getRange(dev.rowNumber, 10).setValue('');
-    } else {
-      tokensSheet.getRange(dev.rowNumber, 10).setValue(String(res.error || 'send_failed').substring(0, 200));
-      if (res.unregistered) {
-        tokensSheet.getRange(dev.rowNumber, 8).setValue('No');
-      }
-    }
-  }
-
-  Logger.log('[FCM] Completed run. Sent: ' + sentCount);
-  return { result: 'success', sent: sentCount };
-}
-
-function sendTestFcmForTab_(ss, sheetTab, deviceId) {
-  var cfg = getFcmConfig_();
-  if (!cfg.configured) {
-    return { result: 'error', message: 'FCM Script Properties (FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY) are not configured.' };
-  }
-  var all = readFcmTokens_(ss);
-  var filterTab = String(sheetTab || '').trim().toLowerCase();
-  var targets = [];
-  for (var i = 0; i < all.length; i++) {
-    if (!all[i].enabled) continue;
-    if (filterTab && all[i].sheetTab.toLowerCase() !== filterTab) continue;
-    if (deviceId && all[i].deviceId !== deviceId) continue;
-    targets.push(all[i]);
-  }
-  if (targets.length === 0) {
-    return { result: 'error', message: 'No registered active FCM device token found for tab: ' + sheetTab };
-  }
-  var accessToken = getFcmAccessToken_(cfg);
-  var tokensSheet = ensureFcmTokensSheet_(ss);
-  var sent = 0;
-  for (var j = 0; j < targets.length; j++) {
-    var d = targets[j];
-    var res = sendFcmV1Notification_(
-      cfg,
-      accessToken,
-      d.fcmToken,
-      'হাত খরচ — FCM টেস্ট সফল',
-      'অ্যাপ বন্ধ থাকলেও Google Sheets থেকে পুশ নোটিফিকেশন কাজ করছে!',
-      { targetTab: 'upcoming_cost', url: '/?tab=upcoming_cost' },
-      'hatkhoroc_fcm_test'
-    );
-    if (res.ok) {
-      sent++;
-      tokensSheet.getRange(d.rowNumber, 10).setValue('');
-    } else {
-      tokensSheet.getRange(d.rowNumber, 10).setValue(String(res.error || 'send_failed').substring(0, 200));
-      if (res.unregistered) tokensSheet.getRange(d.rowNumber, 8).setValue('No');
-    }
-  }
-  return { result: sent > 0 ? 'success' : 'error', sent: sent };
-}
-
-/**
- * Run ONCE from Apps Script Editor to remove duplicate triggers and install a calm every-3-hours trigger.
- */
-function setupFcmEvery3HoursTrigger() {
-  clearFcmTriggers();
-  ScriptApp.newTrigger('sendDueTaskFcmReminders')
-    .timeBased()
-    .everyHours(3)
-    .create();
-  PropertiesService.getScriptProperties().setProperty('FCM_CADENCE_HOURS', '3');
-  Logger.log('[FCM] Installed time-driven trigger: every 3 hours.');
-}
-
-/**
- * Optional: Run ONCE from Apps Script Editor for a calm morning-only daily reminder (default 9 AM).
- */
-function setupFcmMorningTrigger(hour) {
-  var targetHour = (typeof hour === 'number' && hour >= 5 && hour <= 21) ? hour : 9;
-  clearFcmTriggers();
-  ScriptApp.newTrigger('sendDueTaskFcmReminders')
-    .timeBased()
-    .everyDays(1)
-    .atHour(targetHour)
-    .create();
-  PropertiesService.getScriptProperties().setProperty('FCM_CADENCE_HOURS', '24');
-  PropertiesService.getScriptProperties().setProperty('FCM_MORNING_HOUR', String(targetHour));
-  Logger.log('[FCM] Installed morning-only daily trigger at hour: ' + targetHour);
-}
-
-function clearFcmTriggers() {
-  var triggers = ScriptApp.getProjectTriggers();
-  for (var i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'sendDueTaskFcmReminders') {
-      ScriptApp.deleteTrigger(triggers[i]);
-    }
-  }
-}
-
-function testSendFcmRemindersNow() {
-  var res = sendDueTaskFcmReminders(true);
-  Logger.log('[FCM] Manual test result: ' + JSON.stringify(res));
-}
 

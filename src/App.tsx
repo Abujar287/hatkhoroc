@@ -1348,32 +1348,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     };
   }, []);
 
-  // Register & refresh Android FCM device token into Google Sheets (_FCM_Tokens) when authenticated
-  useEffect(() => {
-    if (!isAuthenticated || !currentTab) return;
-    let cancelled = false;
-    const syncFcmToken = (tokenOverride?: string) => {
-      void import('./utils/taskAlarmManager').then((tam) => {
-        if (cancelled) return;
-        const token = (tokenOverride || tam.getNativeFcmToken() || '').trim();
-        if (token) {
-          void tam.registerFcmTokenWithSheet(currentTab, token);
-        }
-      }).catch(() => {});
-    };
-
-    syncFcmToken();
-    const onFcmToken = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ token?: string }>)?.detail;
-      if (detail?.token) syncFcmToken(detail.token);
-    };
-    window.addEventListener('hatkhoroc-fcm-token', onFcmToken);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('hatkhoroc-fcm-token', onFcmToken);
-    };
-  }, [isAuthenticated, currentTab]);
-
   const prevTasksTabRef = useRef(currentTab);
   useEffect(() => {
     if (prevTasksTabRef.current === currentTab) return;
@@ -2828,7 +2802,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
       if ((!data || data.result !== 'success') && !appsScriptErrorMsg) {
         try {
-          const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}`);
+          const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`);
           if (res.ok) {
             const text = await res.text();
             try {
@@ -4559,12 +4533,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const handleLogout = () => {
-    const prevTab = currentTab;
-    if (prevTab) {
-      void import('./utils/taskAlarmManager').then((tam) => {
-        void tam.unregisterFcmTokenFromSheet(prevTab);
-      }).catch(() => {});
-    }
     setIsAuthenticated(false);
     setCurrentUser(null);
     setLoginUsername('');
