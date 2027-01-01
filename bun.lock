@@ -8,7 +8,7 @@
         "@capacitor/app": "^8.1.2",
         "@capacitor/core": "^8.6.0",
         "@capacitor/filesystem": "^8.1.5",
-        "@capacitor/local-notifications": "^9.0.1",
+        "@capacitor/local-notifications": "^8.0.0",
         "@capacitor/share": "^8.0.3",
         "@google/genai": "^2.25.0",
         "@types/compression": "^1.8.1",
@@ -236,7 +236,7 @@
 
     "@capacitor/filesystem": ["@capacitor/filesystem@8.1.7", "", { "dependencies": { "@capacitor/synapse": "^1.0.4" }, "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-q4rSNp6Y1SarjMhBbDtbVT+HAeOQgJmBoXoA82E6dOaQ9K60yGp61nUy4UlVWm8PJmLUCcMNrzOZIOPR+ebpNg=="],
 
-    "@capacitor/local-notifications": ["@capacitor/local-notifications@9.0.1", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-21n+SrtB7Oh19QYFgmQg3fIYhBlCqYyav2HnCNxqdpovIv4JYxAeEQK+OrXOXLLbcXuo8g2bFeZvxsAqFaY+5A=="],
+    "@capacitor/local-notifications": ["@capacitor/local-notifications@8.3.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-hTb0meLMTqsIzGRNAnA3m5Vg6DDZnIw6sYpVH30BvicYrWsfSmmxMnvprasL6n3D120aCOOx+dhON0vPLAQPsA=="],
 
     "@capacitor/share": ["@capacitor/share@8.0.4", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-ylDnqKDdCPI/1oOVPDw9kXC513L86GpW14JIx1MZHpM8uQdNWEVL+POSd9CyySgeUuDBPDHO/8tFJVC73rKHDQ=="],
 
