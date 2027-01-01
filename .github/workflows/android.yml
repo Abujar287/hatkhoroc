@@ -2195,7 +2195,7 @@ jobs:
           BUILD_NUM=$((10000 + ${{ github.run_number }}))
           sed -i "s/versionCode [0-9]*/versionCode $BUILD_NUM/g" android/app/build.gradle || true
           sed -i "s/__AUTO_VERSION__/${AUTO_VERSION}/g" android/app/src/main/java/com/abujar/hatkhoroc/MainActivity.java || true
-          sed -i "s/versionName \".*\"/versionName \"${AUTO_VERSION_NUM:-1.6.8}\"/g" android/app/build.gradle || true
+          sed -i "s/versionName \".*\"/versionName \"${AUTO_VERSION_NUM:-1.7.1}\"/g" android/app/build.gradle || true
           echo "Set versionName ${AUTO_VERSION_NUM} and APK filename AG-Hatkhoroc-${AUTO_VERSION}.apk"
 
           cat << 'EOF' >> android/app/proguard-rules.pro
@@ -2260,7 +2260,7 @@ jobs:
         run: |
           mkdir -p apk_output
           rm -f apk_output/*.apk
-          VERSIONED_APK="apk_output/${APK_VERSIONED_NAME:-AG-Hatkhoroc-${AUTO_VERSION:-v1.6.8}.apk}"
+          VERSIONED_APK="apk_output/${APK_VERSIONED_NAME:-এজি_হাতখরচ_ভার্সন_${AUTO_VERSION:-v1.7.1}.apk}"
           find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} "$VERSIONED_APK" \; || true
           test -s "$VERSIONED_APK"
           APKSIGNER_BIN=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name "apksigner" | sort -V | tail -n 1 || true)

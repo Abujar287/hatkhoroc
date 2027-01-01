@@ -6,13 +6,13 @@ export const GITHUB_REPO = 'hatkhoroc';
 export const GITHUB_BRANCH = 'main';
 
 // Current Build Commit SHA, Build Number & Version (stamped during Android CI build)
-export const CURRENT_BUILD_SHA = 'forced-update-sha-v1.6.8';
-export const CURRENT_BUILD_NUMBER = 10168;
-export const APP_VERSION = 'v1.6.8';
+export const CURRENT_BUILD_SHA = 'forced-update-sha-v1.7.1';
+export const CURRENT_BUILD_NUMBER = 10171;
+export const APP_VERSION = 'v1.7.1';
 export const APP_BUILD_DATETIME = '2027-01-01T00:00:00Z';
 
 const BASE_COMMIT_COUNT = 197;
-const BASE_VERSION_STEPS = 68; // v1.6.8 => 6*10 + 8 = 68
+const BASE_VERSION_STEPS = 71; // v1.7.1 => 7*10 + 1 = 71
 const FALLBACK_BUILD_DATETIME = '2027-01-01 12:00 AM';
 const STALE_PLACEHOLDER_DATETIME = '2026-11-14 09:30 PM';
 
@@ -267,8 +267,9 @@ function normalizeVersionTag(raw?: string | null): string {
 }
 
 export function buildVersionedApkFilename(rawVersion?: string | null): string {
-  const ver = normalizeVersionTag(rawVersion) || normalizeVersionTag(APP_VERSION) || 'v1.0.0';
-  return `AG-Hatkhoroc-${ver}.apk`;
+  const ver = normalizeVersionTag(rawVersion) || normalizeVersionTag(APP_VERSION) || 'v1.7.1';
+  const cleanNum = ver.replace(/^v/i, '');
+  return `এজি_হাতখরচ_ভার্সন_${cleanNum}.apk`;
 }
 
 export function computeAutoVersionFromCommitCount(totalCommits: number): string {
@@ -684,7 +685,9 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
 
     let isAlreadyOnLatest = false;
 
-    if (nativeInfo.isNative) {
+    if (compareSemver(installedVersion, remoteAppVersion) >= 0) {
+      isAlreadyOnLatest = true;
+    } else if (nativeInfo.isNative) {
       if (nativeInfo.buildNumber > 0 && latestApkBuildNumber > 0) {
         // Authoritative check on Android: compare installed APK versionCode vs latest published APK build
         isAlreadyOnLatest = nativeInfo.buildNumber >= latestApkBuildNumber && !isReleaseVersionNewer;
@@ -854,6 +857,22 @@ export function recordUpdateDismissed(sha?: string, releaseUpdatedAt?: string) {
   } catch {}
 }
 
+export function getPreviousAppVersion(): string {
+  try {
+    return localStorage.getItem('app_previous_version') || 'v1.7.0';
+  } catch {
+    return 'v1.7.0';
+  }
+}
+
+export function getLatestPushDateTime(): string {
+  try {
+    return localStorage.getItem('app_latest_push_datetime') || getAppLastUpdateTime();
+  } catch {
+    return getAppLastUpdateTime();
+  }
+}
+
 export function recordUpdateAcknowledged(
   sha: string,
   newDateTime?: string,
@@ -862,6 +881,11 @@ export function recordUpdateAcknowledged(
   version?: string
 ) {
   try {
+    const currentInstalled = getDisplayAppVersion();
+    const cleanVer = normalizeVersionTag(version) || APP_VERSION;
+    if (currentInstalled && currentInstalled !== cleanVer) {
+      localStorage.setItem('app_previous_version', currentInstalled);
+    }
     if (sha) {
       localStorage.setItem('app_installed_sha', sha);
       localStorage.setItem('app_dismissed_sha', sha);
@@ -873,12 +897,13 @@ export function recordUpdateAcknowledged(
     if (buildNumber && buildNumber > 0) {
       localStorage.setItem('app_installed_build_number', String(buildNumber));
     }
-    const cleanVer = normalizeVersionTag(version);
     if (cleanVer) {
       localStorage.setItem('app_installed_version', cleanVer);
     }
-    if (newDateTime) {
-      setAppLastUpdateTime(newDateTime);
+    const pushTime = newDateTime || releaseUpdatedAt || new Date().toISOString();
+    if (pushTime) {
+      setAppLastUpdateTime(pushTime);
+      localStorage.setItem('app_latest_push_datetime', pushTime);
     }
     localStorage.removeItem('app_update_dismissed_at');
   } catch {}

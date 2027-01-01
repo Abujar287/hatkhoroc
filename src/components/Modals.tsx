@@ -50,6 +50,8 @@ import {
   getAppLastUpdateTime,
   getDisplayAppVersion,
   getNativeInstalledInfo,
+  getPreviousAppVersion,
+  getLatestPushDateTime,
   recordPendingUpdateInstall,
   recordUpdateAcknowledged
 } from '../utils/updateChecker';
@@ -3183,8 +3185,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 </h3>
                 <p className="text-xs text-zinc-400">
                   {t(
-                    'Replacing old APK and saving to File Manager...',
-                    'পুরনো APK রিপ্লেস করে ফাইল ম্যানেজারে সেভ হচ্ছে...'
+                    'Saving new version APK to File Manager...',
+                    'নতুন ভার্সন APK ফাইল ম্যানেজারে সেভ হচ্ছে...'
                   )}
                 </p>
               </div>
@@ -3220,8 +3222,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 </h3>
                 <p className="text-xs text-zinc-300 leading-relaxed">
                   {t(
-                    'New APK saved to File Manager (old APK replaced). Tap below to install.',
-                    'নতুন APK ফাইল ম্যানেজারে সেভ হয়েছে (পুরনো ফাইল রিপ্লেস করা হয়েছে)। এখন ইনস্টল করুন।'
+                    'New version APK download complete. Tap below to install.',
+                    'নতুন ভার্সন APK ডাউনলোড সম্পন্ন হয়েছে। এখন ইনস্টল করুন।'
                   )}
                 </p>
               </div>
@@ -3331,7 +3333,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                   <span className="w-2 h-2 rounded-full bg-zinc-400 mt-1 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-zinc-200 truncate">
-                      হাত খরচ - {currentVersionStr} {currentDateTimeStr}
+                      হাত খরচ - {currentVersionStr} (Prev: {getPreviousAppVersion()}) {currentDateTimeStr}
                     </p>
                     <span className="text-[10px] text-zinc-500 font-medium uppercase tracking-wider block">
                       Current Version

@@ -12,7 +12,7 @@ import {
   X
 } from 'lucide-react';
 import { AppUser, Transaction } from '../types';
-import { getAppLastUpdateTime, getDisplayAppVersion, getNativeInstalledInfo } from '../utils/updateChecker';
+import { getAppLastUpdateTime, getDisplayAppVersion, getNativeInstalledInfo, getPreviousAppVersion, getLatestPushDateTime } from '../utils/updateChecker';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { evaluateExpression } from '../utils/calcUtils';
 import {
@@ -437,7 +437,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
       {/* Small Clean Version Footer */}
       <div className="pt-3 pb-6 text-center select-none space-y-0.5">
         <p className="text-xs font-bold text-zinc-400 tracking-wide font-mono">
-          হাত খরচ - {currentAppVersion} {appLastUpdateTime || currentAppUpdateTime}
+          হাত খরচ - {currentAppVersion} (Prev: {getPreviousAppVersion()}) · Push: {getLatestPushDateTime()}
         </p>
         <p className="text-[10px] text-zinc-500">
           Smart Personal Expense, Task Reminder & Budget Tracker
