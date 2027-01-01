@@ -6,14 +6,14 @@ export const GITHUB_REPO = 'hatkhoroc';
 export const GITHUB_BRANCH = 'main';
 
 // Current Build Commit SHA, Build Number & Version (stamped during Android CI build)
-export const CURRENT_BUILD_SHA = 'forced-update-sha-v1.1.4';
-export const CURRENT_BUILD_NUMBER = 0;
-export const APP_VERSION = 'v1.1.4';
-export const APP_BUILD_DATETIME = '2026-11-22T07:20:00Z';
+export const CURRENT_BUILD_SHA = 'forced-update-sha-v1.6.8';
+export const CURRENT_BUILD_NUMBER = 10168;
+export const APP_VERSION = 'v1.6.8';
+export const APP_BUILD_DATETIME = '2027-01-01T00:00:00Z';
 
 const BASE_COMMIT_COUNT = 197;
-const BASE_VERSION_STEPS = 14; // v1.1.4 => 1*10 + 4 = 14
-const FALLBACK_BUILD_DATETIME = '2026-11-22 01:20 PM';
+const BASE_VERSION_STEPS = 68; // v1.6.8 => 6*10 + 8 = 68
+const FALLBACK_BUILD_DATETIME = '2027-01-01 12:00 AM';
 const STALE_PLACEHOLDER_DATETIME = '2026-11-14 09:30 PM';
 
 function getResolvedDefaultBuildDateTime(): string {
