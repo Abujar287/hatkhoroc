@@ -636,9 +636,10 @@ async function startServer() {
             const pushPayload = JSON.stringify({
               title: `🚨 বকেয়া বিল/টাস্ক: ${task.title}`,
               body: `পরিমাণ: ${task.amount.toLocaleString()} | তারিখ: ${task.dueDate} ${timeFormatted ? '(' + timeFormatted + ')' : ''}`,
-              tag: `task-alarm-${task.id}`,
+              tag: `due-${task.id}-${task.dueDate}`,
+              dedupKey: `${task.id}_${task.dueDate}`,
               taskId: task.id,
-              url: `/?tab=task&ringTask=${task.id}`
+              url: `/?tab=upcoming_cost&ringTask=${task.id}`
             });
 
             const expiredEndpoints: string[] = [];

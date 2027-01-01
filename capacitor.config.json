@@ -1,5 +1,10 @@
 {
   "appId": "com.abujar.hatkhoroc",
   "appName": "হাত খরচ",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#0D9488"
+    }
+  }
 }

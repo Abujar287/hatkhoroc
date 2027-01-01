@@ -31,7 +31,7 @@ jobs:
       - name: Install Dependencies & Capacitor Core
         run: |
           npm install
-          npm install @capacitor/core @capacitor/android @capacitor/cli @capacitor/assets @capacitor/app --save
+          npm install @capacitor/core@^8 @capacitor/android@^8 @capacitor/cli@^8 @capacitor/assets @capacitor/app@^8 @capacitor/local-notifications@^8 --save
 
       - name: Inject Commit SHA & Auto Version into Web App
         run: |
@@ -101,18 +101,20 @@ jobs:
               with open(manifest_path, 'r', encoding='utf-8') as f:
                   content = f.read()
 
-              permissions = """
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-              """
-              if "REQUEST_INSTALL_PACKAGES" not in content:
-                  content = content.replace("<application", permissions + "\n    <application", 1)
-              elif "POST_NOTIFICATIONS" not in content:
-                  content = content.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+              needed_permissions = [
+                  ('android.permission.INTERNET', '<uses-permission android:name="android.permission.INTERNET" />'),
+                  ('android.permission.POST_NOTIFICATIONS', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'),
+                  ('android.permission.RECEIVE_BOOT_COMPLETED', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'),
+                  ('android.permission.SCHEDULE_EXACT_ALARM', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'),
+                  ('android.permission.WAKE_LOCK', '<uses-permission android:name="android.permission.WAKE_LOCK" />'),
+                  ('android.permission.REQUEST_INSTALL_PACKAGES', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'),
+                  ('android.permission.REQUEST_DELETE_PACKAGES', '<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />'),
+                  ('android.permission.READ_EXTERNAL_STORAGE', '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />'),
+                  ('android.permission.WRITE_EXTERNAL_STORAGE', '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />'),
+              ]
+              missing_perms = [tag for name, tag in needed_permissions if name not in content]
+              if missing_perms:
+                  content = content.replace("<application", "\n    " + "\n    ".join(missing_perms) + "\n    <application", 1)
 
               file_provider = """
                   <provider
@@ -128,9 +130,31 @@ jobs:
               if "androidx.core.content.FileProvider" not in content:
                   content = content.replace("</application>", file_provider + "\n    </application>")
 
+              due_receivers = """
+                  <receiver
+                      android:name="com.abujar.hatkhoroc.DueAlarmReceiver"
+                      android:enabled="true"
+                      android:exported="false" />
+                  <receiver
+                      android:name="com.abujar.hatkhoroc.DueBootReceiver"
+                      android:enabled="true"
+                      android:exported="true"
+                      android:directBootAware="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                  </receiver>
+              """
+              if "com.abujar.hatkhoroc.DueAlarmReceiver" not in content:
+                  content = content.replace("</application>", due_receivers + "\n    </application>")
+
               with open(manifest_path, 'w', encoding='utf-8') as f:
                   f.write(content)
-              print("Successfully injected permissions and FileProvider into AndroidManifest.xml")
+              print("Successfully injected permissions, FileProvider, and Due receivers into AndroidManifest.xml")
           EOF
 
           mkdir -p android/app/src/main/java/com/abujar/hatkhoroc/
@@ -430,6 +454,122 @@ jobs:
                           }
                       });
                   }
+
+                  @android.webkit.JavascriptInterface
+                  public String syncScheduledDueAlarms(final String tasksJson) {
+                      try {
+                          int count = DueAlarmScheduler.scheduleAllFromJson(getApplicationContext(), tasksJson);
+                          JSONObject res = new JSONObject();
+                          res.put("ok", true);
+                          res.put("scheduledCount", count);
+                          res.put("exactAlarms", DueAlarmScheduler.canScheduleExactAlarms(getApplicationContext()));
+                          res.put("postNotifications", hasNotificationPermission());
+                          return res.toString();
+                      } catch (Exception e) {
+                          return "{\"ok\":false,\"error\":" + JSONObject.quote(e.getMessage() != null ? e.getMessage() : "schedule_failed") + "}";
+                      }
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void cancelAllDueAlarms() {
+                      DueAlarmScheduler.cancelAll(getApplicationContext());
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public String getDeliveredDueKeys() {
+                      return DueAlarmScheduler.getDeliveredKeysJson(getApplicationContext());
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void markDueKeyDelivered(final String dedupKey) {
+                      DueAlarmScheduler.markKeyDelivered(getApplicationContext(), dedupKey);
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public String getNotificationStatus() {
+                      try {
+                          JSONObject obj = new JSONObject();
+                          obj.put("postNotifications", hasNotificationPermission());
+                          obj.put("exactAlarms", DueAlarmScheduler.canScheduleExactAlarms(getApplicationContext()));
+                          obj.put("ignoringBatteryOptimizations", DueAlarmScheduler.isIgnoringBatteryOptimizations(getApplicationContext()));
+                          obj.put("sdkInt", Build.VERSION.SDK_INT);
+                          return obj.toString();
+                      } catch (Exception e) {
+                          return "{}";
+                      }
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void openNotificationSettings() {
+                      runOnUiThread(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  Intent intent = new Intent();
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                      intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                                      intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                                  } else {
+                                      intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                      intent.setData(Uri.parse("package:" + getPackageName()));
+                                  }
+                                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                  startActivity(intent);
+                              } catch (Exception ignored) {}
+                          }
+                      });
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void openExactAlarmSettings() {
+                      runOnUiThread(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                      Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                                      intent.setData(Uri.parse("package:" + getPackageName()));
+                                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                      startActivity(intent);
+                                  }
+                              } catch (Exception ignored) {}
+                          }
+                      });
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public void openBatteryOptimizationSettings() {
+                      runOnUiThread(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                  startActivity(intent);
+                              } catch (Exception ignored) {}
+                          }
+                      });
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public boolean isFcmConfigured() {
+                      try {
+                          android.content.SharedPreferences sp = getSharedPreferences("hatkhoroc_fcm", Context.MODE_PRIVATE);
+                          return sp.getBoolean("fcm_enabled", false);
+                      } catch (Exception e) {
+                          return false;
+                      }
+                  }
+
+                  @android.webkit.JavascriptInterface
+                  public String getFcmToken() {
+                      try {
+                          android.content.SharedPreferences sp = getSharedPreferences("hatkhoroc_fcm", Context.MODE_PRIVATE);
+                          return sp.getString("fcm_token", "");
+                      } catch (Exception e) {
+                          return "";
+                      }
+                  }
               }
 
               @Override
@@ -437,9 +577,12 @@ jobs:
                   super.onCreate(savedInstanceState);
                   ensureUpdateNotificationChannel();
                   ensureEntryNotificationChannel();
+                  DueAlarmScheduler.ensureDueChannel(getApplicationContext());
                   ensureNotificationPermission();
+                  DueAlarmScheduler.rescheduleStored(getApplicationContext());
                   setupDownloadListener();
                   handleInstallNotificationIntent(getIntent());
+                  handleDueNotificationIntent(getIntent());
               }
 
               @Override
@@ -447,6 +590,27 @@ jobs:
                   super.onNewIntent(intent);
                   setIntent(intent);
                   handleInstallNotificationIntent(intent);
+                  handleDueNotificationIntent(intent);
+              }
+
+              private void handleDueNotificationIntent(Intent intent) {
+                  if (intent == null) return;
+                  final String targetTab = intent.getStringExtra("targetTab");
+                  if (targetTab == null || targetTab.trim().isEmpty()) return;
+                  final String taskId = intent.getStringExtra("taskId");
+                  runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              if (bridge != null && bridge.getWebView() != null) {
+                                  String safeTab = JSONObject.quote(targetTab);
+                                  String safeTask = JSONObject.quote(taskId != null ? taskId : "");
+                                  String js = "window.dispatchEvent(new CustomEvent('hatkhoroc-open-due', { detail: { targetTab: " + safeTab + ", taskId: " + safeTask + " } }));";
+                                  bridge.getWebView().evaluateJavascript(js, null);
+                              }
+                          } catch (Exception ignored) {}
+                      }
+                  });
               }
 
               private void handleInstallNotificationIntent(Intent intent) {
@@ -1363,6 +1527,673 @@ jobs:
               }
           }
           EOF
+
+          cat << 'EOF' > android/app/src/main/java/com/abujar/hatkhoroc/DueAlarmScheduler.java
+          package com.abujar.hatkhoroc;
+
+          import android.Manifest;
+          import android.app.AlarmManager;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
+          import android.os.PowerManager;
+          import androidx.core.app.NotificationCompat;
+          import androidx.core.content.ContextCompat;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.util.Calendar;
+          import java.util.Iterator;
+          import java.util.Locale;
+
+          public final class DueAlarmScheduler {
+              public static final String DUE_CHANNEL_ID = "hatkhoroc_due_reminders";
+              private static final String PREFS_NAME = "hatkhoroc_due_alarms";
+              private static final String KEY_PAYLOAD = "scheduled_payload";
+              private static final String KEY_REQUEST_CODES = "scheduled_request_codes";
+              private static final String KEY_DELIVERED = "delivered_keys";
+              private static final int DUE_NOTIF_BASE_ID = 8200;
+              private static final int MAX_DELIVERED_KEYS = 250;
+
+              private DueAlarmScheduler() {}
+
+              public static void ensureDueChannel(Context context) {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      try {
+                          NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                          if (nm == null) return;
+                          NotificationChannel existing = nm.getNotificationChannel(DUE_CHANNEL_ID);
+                          if (existing == null) {
+                              NotificationChannel channel = new NotificationChannel(
+                                  DUE_CHANNEL_ID,
+                                  "Due Reminders & Alerts",
+                                  NotificationManager.IMPORTANCE_HIGH
+                              );
+                              channel.setDescription("Scheduled due bill, task, and bajar reminders that fire even when the app is closed");
+                              channel.setShowBadge(true);
+                              channel.enableLights(true);
+                              channel.enableVibration(true);
+                              channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                              nm.createNotificationChannel(channel);
+                          }
+                      } catch (Exception ignored) {}
+                  }
+              }
+
+              public static boolean hasNotificationPermission(Context context) {
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                          == PackageManager.PERMISSION_GRANTED;
+                  }
+                  return true;
+              }
+
+              public static boolean canScheduleExactAlarms(Context context) {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
+                  try {
+                      AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                      return am != null && am.canScheduleExactAlarms();
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+
+              public static boolean isIgnoringBatteryOptimizations(Context context) {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+                  try {
+                      PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                      return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+
+              private static int requestCodeForKey(String key) {
+                  int hash = key != null ? key.hashCode() : 0;
+                  return 20000 + Math.abs(hash % 500000);
+              }
+
+              private static PendingIntent buildAlarmPendingIntent(
+                  Context context,
+                  int requestCode,
+                  String taskId,
+                  String title,
+                  String body,
+                  String dedupKey,
+                  boolean isOverdue
+              ) {
+                  Intent intent = new Intent(context, DueAlarmReceiver.class);
+                  intent.setAction("com.abujar.hatkhoroc.ACTION_DUE_ALARM");
+                  intent.putExtra("taskId", taskId != null ? taskId : "");
+                  intent.putExtra("title", title != null ? title : "Due Reminder");
+                  intent.putExtra("body", body != null ? body : "");
+                  intent.putExtra("dedupKey", dedupKey != null ? dedupKey : ("due_" + requestCode));
+                  intent.putExtra("isOverdue", isOverdue);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                      flags |= PendingIntent.FLAG_IMMUTABLE;
+                  }
+                  return PendingIntent.getBroadcast(context, requestCode, intent, flags);
+              }
+
+              private static void cancelStoredRequestCodes(Context context, AlarmManager am, SharedPreferences prefs) {
+                  String rawCodes = prefs.getString(KEY_REQUEST_CODES, "[]");
+                  try {
+                      JSONArray arr = new JSONArray(rawCodes);
+                      for (int i = 0; i < arr.length(); i++) {
+                          int rc = arr.optInt(i, -1);
+                          if (rc < 0) continue;
+                          Intent intent = new Intent(context, DueAlarmReceiver.class);
+                          intent.setAction("com.abujar.hatkhoroc.ACTION_DUE_ALARM");
+                          int flags = PendingIntent.FLAG_NO_CREATE;
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                              flags |= PendingIntent.FLAG_IMMUTABLE;
+                          }
+                          PendingIntent pi = PendingIntent.getBroadcast(context, rc, intent, flags);
+                          if (pi != null) {
+                              if (am != null) am.cancel(pi);
+                              pi.cancel();
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private static Calendar parseLocalTrigger(String isoDate, String hhmm) {
+                  try {
+                      String[] dp = isoDate.trim().split("-");
+                      if (dp.length != 3) return null;
+                      int y = Integer.parseInt(dp[0]);
+                      int mo = Integer.parseInt(dp[1]) - 1;
+                      int d = Integer.parseInt(dp[2]);
+
+                      int h = 9;
+                      int mi = 0;
+                      if (hhmm != null && hhmm.contains(":")) {
+                          String[] tp = hhmm.trim().split(":");
+                          h = Math.max(0, Math.min(23, Integer.parseInt(tp[0])));
+                          mi = Math.max(0, Math.min(59, Integer.parseInt(tp[1])));
+                      }
+
+                      Calendar cal = Calendar.getInstance();
+                      cal.set(Calendar.YEAR, y);
+                      cal.set(Calendar.MONTH, mo);
+                      cal.set(Calendar.DAY_OF_MONTH, d);
+                      cal.set(Calendar.HOUR_OF_DAY, h);
+                      cal.set(Calendar.MINUTE, mi);
+                      cal.set(Calendar.SECOND, 0);
+                      cal.set(Calendar.MILLISECOND, 0);
+                      return cal;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private static String formatIsoDate(Calendar cal) {
+                  return String.format(
+                      Locale.US,
+                      "%04d-%02d-%02d",
+                      cal.get(Calendar.YEAR),
+                      cal.get(Calendar.MONTH) + 1,
+                      cal.get(Calendar.DAY_OF_MONTH)
+                  );
+              }
+
+              private static void setAlarmSafe(AlarmManager am, long triggerAtMs, PendingIntent pi, boolean useExact) {
+                  if (am == null || pi == null) return;
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                          if (useExact) {
+                              am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                          } else {
+                              am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                          }
+                      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                          am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                      } else {
+                          am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                      }
+                  } catch (SecurityException se) {
+                      // Graceful fallback if exact alarm permission was revoked on Android 12+
+                      try {
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                              am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                          } else {
+                              am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                          }
+                      } catch (Exception ignored) {}
+                  } catch (Exception ignored) {}
+              }
+
+              public static synchronized int scheduleAllFromJson(Context context, String jsonArrayStr) {
+                  ensureDueChannel(context);
+                  AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+
+                  // Always cancel existing scheduled alarms first so edited/paid/deleted dues never fire
+                  cancelStoredRequestCodes(context, am, prefs);
+
+                  String safeJson = (jsonArrayStr != null && !jsonArrayStr.trim().isEmpty()) ? jsonArrayStr.trim() : "[]";
+                  JSONArray newCodes = new JSONArray();
+                  int scheduledCount = 0;
+                  boolean useExact = canScheduleExactAlarms(context);
+                  long now = System.currentTimeMillis();
+                  String todayIso = formatIsoDate(Calendar.getInstance());
+                  JSONObject delivered = readDeliveredObject(prefs);
+
+                  try {
+                      JSONArray items = new JSONArray(safeJson);
+                      for (int i = 0; i < items.length(); i++) {
+                          JSONObject item = items.optJSONObject(i);
+                          if (item == null) continue;
+
+                          String taskId = item.optString("id", "").trim();
+                          String rawTitle = item.optString("title", "Due Reminder").trim();
+                          String dueDate = item.optString("dueDate", "").trim();
+                          String dueTime = item.optString("dueTime", "09:00").trim();
+                          double amount = item.optDouble("amount", 0);
+                          String lang = item.optString("lang", "en").trim();
+                          int reminderDaysBefore = Math.max(0, item.optInt("reminderDaysBefore", 0));
+
+                          if (taskId.isEmpty() || dueDate.isEmpty()) continue;
+
+                          Calendar dueCal = parseLocalTrigger(dueDate, dueTime);
+                          if (dueCal == null) continue;
+
+                          String amtText = amount > 0 ? (" • ৳" + Math.round(amount)) : "";
+                          boolean isBn = "bn".equalsIgnoreCase(lang);
+
+                          // 1. Primary due-date notification
+                          String primaryKey = taskId + "_" + dueDate;
+                          if (!delivered.optBoolean(primaryKey, false)) {
+                              long fireAt = dueCal.getTimeInMillis();
+                              boolean isOverdue = dueDate.compareTo(todayIso) < 0;
+                              boolean isDueToday = dueDate.equals(todayIso);
+
+                              if (isOverdue || (isDueToday && fireAt <= now)) {
+                                  // Due today (already past target time) or overdue: fire shortly in background
+                                  fireAt = now + 5000L + (scheduledCount * 1500L);
+                              }
+
+                              if (fireAt >= now - 1000L) {
+                                  String notifTitle = isOverdue
+                                      ? (isBn ? ("সময় উত্তীর্ণ: " + rawTitle) : ("Overdue: " + rawTitle))
+                                      : (isBn ? ("আজকের ডিউ: " + rawTitle) : ("Due Today: " + rawTitle));
+                                  String notifBody = dueDate + (dueTime.isEmpty() ? "" : (" " + dueTime)) + amtText;
+                                  int rc = requestCodeForKey(primaryKey);
+                                  PendingIntent pi = buildAlarmPendingIntent(
+                                      context, rc, taskId, notifTitle, notifBody, primaryKey, isOverdue
+                                  );
+                                  setAlarmSafe(am, fireAt, pi, useExact);
+                                  newCodes.put(rc);
+                                  scheduledCount++;
+                              }
+                          }
+
+                          // 2. Optional advance reminder (reminderDaysBefore > 0)
+                          if (reminderDaysBefore > 0) {
+                              Calendar advanceCal = (Calendar) dueCal.clone();
+                              advanceCal.add(Calendar.DAY_OF_MONTH, -reminderDaysBefore);
+                              String advDate = formatIsoDate(advanceCal);
+                              String advKey = taskId + "_adv_" + advDate;
+                              if (advanceCal.getTimeInMillis() > now && !delivered.optBoolean(advKey, false)) {
+                                  String advTitle = isBn
+                                      ? ("আসন্ন ডিউ (" + reminderDaysBefore + " দিন বাকি): " + rawTitle)
+                                      : ("Upcoming Due (" + reminderDaysBefore + "d left): " + rawTitle);
+                                  String advBody = (isBn ? "তারিখ: " : "Due: ") + dueDate + amtText;
+                                  int advRc = requestCodeForKey(advKey);
+                                  PendingIntent advPi = buildAlarmPendingIntent(
+                                      context, advRc, taskId, advTitle, advBody, advKey, false
+                                  );
+                                  setAlarmSafe(am, advanceCal.getTimeInMillis(), advPi, useExact);
+                                  newCodes.put(advRc);
+                                  scheduledCount++;
+                              }
+                          }
+                      }
+                  } catch (Exception ignored) {}
+
+                  prefs.edit()
+                      .putString(KEY_PAYLOAD, safeJson)
+                      .putString(KEY_REQUEST_CODES, newCodes.toString())
+                      .apply();
+                  return scheduledCount;
+              }
+
+              public static synchronized void rescheduleStored(Context context) {
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  String payload = prefs.getString(KEY_PAYLOAD, "[]");
+                  if (payload != null && !"[]".equals(payload.trim())) {
+                      scheduleAllFromJson(context, payload);
+                  }
+              }
+
+              public static synchronized void cancelAll(Context context) {
+                  AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  cancelStoredRequestCodes(context, am, prefs);
+                  prefs.edit()
+                      .putString(KEY_PAYLOAD, "[]")
+                      .putString(KEY_REQUEST_CODES, "[]")
+                      .apply();
+              }
+
+              private static JSONObject readDeliveredObject(SharedPreferences prefs) {
+                  try {
+                      String raw = prefs.getString(KEY_DELIVERED, "{}");
+                      return new JSONObject(raw != null ? raw : "{}");
+                  } catch (Exception e) {
+                      return new JSONObject();
+                  }
+              }
+
+              public static synchronized void markKeyDelivered(Context context, String dedupKey) {
+                  if (dedupKey == null || dedupKey.trim().isEmpty()) return;
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  JSONObject obj = readDeliveredObject(prefs);
+                  try {
+                      if (obj.length() >= MAX_DELIVERED_KEYS) {
+                          JSONObject trimmed = new JSONObject();
+                          Iterator<String> keys = obj.keys();
+                          int skip = obj.length() - (MAX_DELIVERED_KEYS / 2);
+                          int idx = 0;
+                          while (keys.hasNext()) {
+                              String k = keys.next();
+                              if (idx++ >= skip) {
+                                  trimmed.put(k, true);
+                              }
+                          }
+                          obj = trimmed;
+                      }
+                      obj.put(dedupKey.trim(), true);
+                      prefs.edit().putString(KEY_DELIVERED, obj.toString()).apply();
+                  } catch (Exception ignored) {}
+              }
+
+              public static synchronized String getDeliveredKeysJson(Context context) {
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  JSONObject obj = readDeliveredObject(prefs);
+                  JSONArray arr = new JSONArray();
+                  Iterator<String> keys = obj.keys();
+                  while (keys.hasNext()) {
+                      arr.put(keys.next());
+                  }
+                  return arr.toString();
+              }
+
+              public static void postDueNotification(Context context, Intent intent) {
+                  if (intent == null) return;
+                  if (!hasNotificationPermission(context)) return;
+
+                  String taskId = intent.getStringExtra("taskId");
+                  String title = intent.getStringExtra("title");
+                  String body = intent.getStringExtra("body");
+                  String dedupKey = intent.getStringExtra("dedupKey");
+                  boolean isOverdue = intent.getBooleanExtra("isOverdue", false);
+
+                  if (dedupKey != null && !dedupKey.trim().isEmpty()) {
+                      SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                      JSONObject delivered = readDeliveredObject(prefs);
+                      if (delivered.optBoolean(dedupKey.trim(), false)) {
+                          return; // Already delivered — prevent duplicate alert
+                      }
+                      markKeyDelivered(context, dedupKey);
+                  }
+
+                  try {
+                      ensureDueChannel(context);
+                      NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return;
+
+                      Intent openIntent = new Intent(context, MainActivity.class);
+                      openIntent.putExtra("targetTab", "upcoming_cost");
+                      openIntent.putExtra("taskId", taskId != null ? taskId : "");
+                      openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                      int notifId = DUE_NOTIF_BASE_ID + Math.abs((dedupKey != null ? dedupKey : String.valueOf(System.currentTimeMillis())).hashCode() % 10000);
+                      int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                          piFlags |= PendingIntent.FLAG_IMMUTABLE;
+                      }
+                      PendingIntent contentIntent = PendingIntent.getActivity(context, notifId, openIntent, piFlags);
+
+                      String safeTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : "হাত খরচ — Due Reminder";
+                      String safeBody = body != null ? body.trim() : "";
+
+                      NotificationCompat.Builder builder = new NotificationCompat.Builder(context, DUE_CHANNEL_ID)
+                          .setSmallIcon(android.R.drawable.ic_dialog_info)
+                          .setColor(isOverdue ? 0xFFE11D48 : 0xFF0D9488)
+                          .setContentTitle(safeTitle)
+                          .setContentText(safeBody)
+                          .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
+                          .setSubText("হাত খরচ")
+                          .setAutoCancel(true)
+                          .setOnlyAlertOnce(true)
+                          .setWhen(System.currentTimeMillis())
+                          .setShowWhen(true)
+                          .setPriority(NotificationCompat.PRIORITY_HIGH)
+                          .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                          .setDefaults(NotificationCompat.DEFAULT_ALL)
+                          .setContentIntent(contentIntent);
+
+                      nm.notify(notifId, builder.build());
+                  } catch (Exception ignored) {}
+              }
+          }
+          EOF
+
+          cat << 'EOF' > android/app/src/main/java/com/abujar/hatkhoroc/DueAlarmReceiver.java
+          package com.abujar.hatkhoroc;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.PowerManager;
+
+          public class DueAlarmReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  PowerManager.WakeLock wakeLock = null;
+                  try {
+                      PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                      if (pm != null) {
+                          wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hatkhoroc:due_alarm_wl");
+                          wakeLock.acquire(5000L);
+                      }
+                      DueAlarmScheduler.postDueNotification(context, intent);
+                  } catch (Exception ignored) {
+                  } finally {
+                      try {
+                          if (wakeLock != null && wakeLock.isHeld()) {
+                              wakeLock.release();
+                          }
+                      } catch (Exception ignored) {}
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > android/app/src/main/java/com/abujar/hatkhoroc/DueBootReceiver.java
+          package com.abujar.hatkhoroc;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class DueBootReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  if (intent == null) return;
+                  String action = intent.getAction();
+                  if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                      || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                      || Intent.ACTION_TIME_CHANGED.equals(action)
+                      || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                      || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                      DueAlarmScheduler.rescheduleStored(context);
+                  }
+              }
+          }
+          EOF
+
+      - name: Configure Optional FCM Push (Google Sheets-Driven)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          FCM_READY="false"
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            FCM_READY="true"
+            echo "Loaded android/app/google-services.json from GitHub secret."
+          elif [ -f "google-services.json" ]; then
+            cp google-services.json android/app/google-services.json
+            FCM_READY="true"
+            echo "Loaded android/app/google-services.json from repository."
+          else
+            echo "No GOOGLE_SERVICES_JSON secret/file found; skipping FCM plugin (AlarmManager fallback remains active)."
+          fi
+
+          if [ "$FCM_READY" = "true" ]; then
+            python3 - << 'EOF'
+          import os
+
+          root_gradle = "android/build.gradle"
+          if os.path.exists(root_gradle):
+              with open(root_gradle, "r", encoding="utf-8") as f:
+                  rg = f.read()
+              if "com.google.gms:google-services" not in rg and "dependencies {" in rg:
+                  rg = rg.replace(
+                      "dependencies {",
+                      "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'",
+                      1
+                  )
+                  with open(root_gradle, "w", encoding="utf-8") as f:
+                      f.write(rg)
+
+          app_gradle = "android/app/build.gradle"
+          if os.path.exists(app_gradle):
+              with open(app_gradle, "r", encoding="utf-8") as f:
+                  ag = f.read()
+              if "com.google.firebase:firebase-messaging" not in ag and "dependencies {" in ag:
+                  ag = ag.replace(
+                      "dependencies {",
+                      "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'",
+                      1
+                  )
+              if "com.google.gms.google-services" not in ag:
+                  ag = ag + "\napply plugin: 'com.google.gms.google-services'\n"
+              with open(app_gradle, "w", encoding="utf-8") as f:
+                  f.write(ag)
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  mf = f.read()
+              fcm_service = """
+                  <service
+                      android:name="com.abujar.hatkhoroc.HatKhorocMessagingService"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                      </intent-filter>
+                  </service>
+              """
+              if "com.abujar.hatkhoroc.HatKhorocMessagingService" not in mf:
+                  mf = mf.replace("</application>", fcm_service + "\n    </application>")
+              if "default_notification_channel_id" not in mf:
+                  meta_channel = """
+                  <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_channel_id"
+                      android:value="hatkhoroc_due_reminders" />
+              """
+                  mf = mf.replace("</application>", meta_channel + "\n    </application>")
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(mf)
+          print("Configured Gradle & AndroidManifest.xml for FCM HTTP v1 push.")
+          EOF
+
+            cat << 'EOF' > android/app/src/main/java/com/abujar/hatkhoroc/HatKhorocMessagingService.java
+          package com.abujar.hatkhoroc;
+
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.os.Build;
+          import androidx.core.app.NotificationCompat;
+          import com.google.firebase.messaging.FirebaseMessagingService;
+          import com.google.firebase.messaging.RemoteMessage;
+          import java.util.Map;
+
+          public class HatKhorocMessagingService extends FirebaseMessagingService {
+              private static final String PREFS_NAME = "hatkhoroc_fcm";
+
+              @Override
+              public void onNewToken(String token) {
+                  super.onNewToken(token);
+                  if (token == null || token.trim().isEmpty()) return;
+                  SharedPreferences sp = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  sp.edit()
+                      .putBoolean("fcm_enabled", true)
+                      .putString("fcm_token", token.trim())
+                      .apply();
+              }
+
+              @Override
+              public void onMessageReceived(RemoteMessage message) {
+                  super.onMessageReceived(message);
+                  DueAlarmScheduler.ensureDueChannel(getApplicationContext());
+                  Map<String, String> data = message.getData();
+                  String title = message.getNotification() != null && message.getNotification().getTitle() != null
+                      ? message.getNotification().getTitle()
+                      : (data != null && data.get("title") != null ? data.get("title") : "হাত খরচ — Due Reminder");
+                  String body = message.getNotification() != null && message.getNotification().getBody() != null
+                      ? message.getNotification().getBody()
+                      : (data != null && data.get("body") != null ? data.get("body") : "");
+                  String taskId = data != null && data.get("taskId") != null ? data.get("taskId") : "";
+                  String dedupKey = data != null && data.get("dedupKey") != null ? data.get("dedupKey") : String.valueOf(System.currentTimeMillis());
+
+                  Intent openIntent = new Intent(getApplicationContext(), MainActivity.class);
+                  openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  openIntent.putExtra("targetTab", "upcoming_cost");
+                  openIntent.putExtra("taskId", taskId);
+
+                  int notifId = 9100 + Math.abs(dedupKey.hashCode() % 1000);
+                  int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                      piFlags |= PendingIntent.FLAG_IMMUTABLE;
+                  }
+                  PendingIntent contentIntent = PendingIntent.getActivity(getApplicationContext(), notifId, openIntent, piFlags);
+
+                  NotificationCompat.Builder builder = new NotificationCompat.Builder(getApplicationContext(), DueAlarmScheduler.DUE_CHANNEL_ID)
+                      .setSmallIcon(android.R.drawable.ic_dialog_info)
+                      .setContentTitle(title)
+                      .setContentText(body)
+                      .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                      .setSubText("হাত খরচ")
+                      .setAutoCancel(true)
+                      .setOnlyAlertOnce(true)
+                      .setPriority(NotificationCompat.PRIORITY_HIGH)
+                      .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                      .setDefaults(NotificationCompat.DEFAULT_ALL)
+                      .setContentIntent(contentIntent);
+
+                  NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm != null) {
+                      nm.notify(notifId, builder.build());
+                  }
+              }
+          }
+          EOF
+
+            python3 - << 'EOF'
+          main_path = "android/app/src/main/java/com/abujar/hatkhoroc/MainActivity.java"
+          with open(main_path, "r", encoding="utf-8") as f:
+              mc = f.read()
+          if "FirebaseMessaging.getInstance().getToken()" not in mc:
+              init_snippet = """
+                  try {
+                      com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                          .addOnCompleteListener(new com.google.android.gms.tasks.OnCompleteListener<String>() {
+                              @Override
+                              public void onComplete(com.google.android.gms.tasks.Task<String> task) {
+                                  if (!task.isSuccessful() || task.getResult() == null) return;
+                                  final String tok = task.getResult().trim();
+                                  getSharedPreferences("hatkhoroc_fcm", Context.MODE_PRIVATE).edit()
+                                      .putBoolean("fcm_enabled", true)
+                                      .putString("fcm_token", tok)
+                                      .apply();
+                                  runOnUiThread(new Runnable() {
+                                      @Override
+                                      public void run() {
+                                          try {
+                                              if (bridge != null && bridge.getWebView() != null) {
+                                                  String js = "window.dispatchEvent(new CustomEvent('hatkhoroc-fcm-token', { detail: { token: " + JSONObject.quote(tok) + " } }));";
+                                                  bridge.getWebView().evaluateJavascript(js, null);
+                                              }
+                                          } catch (Exception ignored) {}
+                                      }
+                                  });
+                              }
+                          });
+                  } catch (Exception ignored) {}
+              """
+              mc = mc.replace(
+                  "DueAlarmScheduler.rescheduleStored(getApplicationContext());",
+                  "DueAlarmScheduler.rescheduleStored(getApplicationContext());\n" + init_snippet,
+                  1
+              )
+              with open(main_path, "w", encoding="utf-8") as f:
+                  f.write(mc)
+          print("Patched MainActivity.java to fetch & forward FCM token.")
+          EOF
+          fi
 
       - name: Generate Custom Android App Icons
         run: |

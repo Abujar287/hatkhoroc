@@ -1,5 +1,6 @@
 import { BajarListItem } from '../types';
 import { formatDateShortDemo, formatNumberLocale } from './dateUtils';
+import { isDirectTakaQuantity, parseBajarAmount } from './bajarUtils';
 
 const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   Vegetables: { bg: 'rgba(16, 185, 129, 0.16)', text: '#6ee7b7', border: 'rgba(16, 185, 129, 0.35)' },
@@ -277,14 +278,16 @@ export async function renderBajarMemoToBlob(params: {
     ctx.font = `600 11px ${fontStack}`;
     ctx.fillStyle = isBought ? '#71717A' : '#D4D4D8';
     ctx.textAlign = 'center';
-    ctx.fillText(item.quantity || '-', xQtyCenter, rowMidY, colQtyW - 6);
+    const qtyDisplay = isDirectTakaQuantity(item.quantity) ? '৳' : (item.quantity || '-');
+    ctx.fillText(qtyDisplay, xQtyCenter, rowMidY, colQtyW - 6);
 
     // Amount
+    const itemAmt = parseBajarAmount(item.amount);
     ctx.font = `700 11.5px ${fontStack}`;
     ctx.fillStyle = '#FCD34D';
     ctx.textAlign = 'right';
     ctx.fillText(
-      item.amount > 0 ? formatNumberLocale(item.amount, lang) : '0',
+      itemAmt > 0 ? formatNumberLocale(itemAmt, lang) : '0',
       xAmtRight,
       rowMidY,
       colAmtW - 8
@@ -519,10 +522,14 @@ export async function downloadBajarMemoAsImage(params: {
     } catch {}
   }
 
-  // 3. Standard Web Browser download fallback using window.open to avoid update interceptors
-  const url = URL.createObjectURL(blob);
-  window.open(url, '_blank');
-  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+  // 3. Standard Web Browser download fallback using data URL anchor (safe in iframes/Android WebView)
+  const dataUrl = await blobToDataUrl(blob);
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 

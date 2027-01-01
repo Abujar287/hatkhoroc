@@ -36,7 +36,8 @@ import {
   isBajarTaskId,
   getDateFromBajarTaskId,
   formatBajarListNote,
-  resolveBajarExpenseCategory
+  resolveBajarExpenseCategory,
+  parseBajarAmount
 } from './utils/bajarUtils';
 
 // Modular Components
@@ -1263,28 +1264,115 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     return () => window.clearTimeout(timer);
   }, [isAuthenticated]);
 
-  // Sync scheduled tasks to server push scheduler so phone wakes up even when app is closed
+  // Sync scheduled Upcoming Cost reminders via Capacitor Local Notifications (primary on Capacitor Android),
+  // falling back to native AlarmManager bridge only if plugin isn't present.
   const hasSyncedNonEmptyTasksRef = useRef(false);
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      void import('./utils/localDueNotifications').then((ldn) => {
+        if (ldn.isCapacitorLocalNotificationsAvailable()) {
+          void ldn.cancelAllUpcomingCostNotifications();
+        }
+      }).catch(() => {});
+      void import('./utils/taskAlarmManager').then((tam) => {
+        tam.cancelNativeDueAlarms();
+      }).catch(() => {});
+      return;
+    }
     if (tasks && tasks.length > 0) {
       hasSyncedNonEmptyTasksRef.current = true;
       const timer = window.setTimeout(() => {
-        void import('./utils/taskAlarmManager').then((tam) => {
+        void import('./utils/localDueNotifications').then(async (ldn) => {
+          if (ldn.isCapacitorLocalNotificationsAvailable()) {
+            await ldn.reconcileUpcomingCostNotifications(tasks, lang);
+            return;
+          }
+          const tam = await import('./utils/taskAlarmManager');
+          tam.syncNativeDueAlarms(tasks, lang);
           tam.syncTasksToPushServer(tasks).catch(() => {});
           tam.checkAndTriggerDueTaskNotifications(tasks, lang).catch(() => {});
         }).catch(() => {});
-      }, 900);
+      }, 450);
       return () => window.clearTimeout(timer);
     } else if (hasSyncedNonEmptyTasksRef.current) {
       const timer = window.setTimeout(() => {
-        void import('./utils/taskAlarmManager').then((tam) => {
+        void import('./utils/localDueNotifications').then(async (ldn) => {
+          if (ldn.isCapacitorLocalNotificationsAvailable()) {
+            await ldn.cancelAllUpcomingCostNotifications();
+            return;
+          }
+          const tam = await import('./utils/taskAlarmManager');
+          tam.cancelNativeDueAlarms();
           tam.syncTasksToPushServer([]).catch(() => {});
         }).catch(() => {});
-      }, 500);
+      }, 300);
       return () => window.clearTimeout(timer);
     }
   }, [isAuthenticated, tasks, lang]);
+
+  // Reconcile local due reminders when app returns to foreground (e.g., after date/timezone change)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void import('./utils/localDueNotifications').then(async (ldn) => {
+          if (ldn.isCapacitorLocalNotificationsAvailable()) {
+            await ldn.reconcileUpcomingCostNotifications(tasks, lang);
+            return;
+          }
+          const tam = await import('./utils/taskAlarmManager');
+          tam.syncNativeDueAlarms(tasks, lang);
+        }).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isAuthenticated, tasks, lang]);
+
+  // Deep-link directly to Upcoming Cost when tapping a Capacitor or native Android due notification
+  useEffect(() => {
+    const onOpenDue = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ targetTab?: string }>)?.detail;
+      if (detail?.targetTab === 'upcoming_cost') {
+        setActiveTab('upcoming_cost');
+      }
+    };
+    window.addEventListener('hatkhoroc-open-due', onOpenDue);
+    let cleanupTap: (() => void) | null = null;
+    void import('./utils/localDueNotifications').then((ldn) => {
+      cleanupTap = ldn.initLocalNotificationTapListener();
+    }).catch(() => {});
+    return () => {
+      window.removeEventListener('hatkhoroc-open-due', onOpenDue);
+      if (cleanupTap) cleanupTap();
+    };
+  }, []);
+
+  // Register & refresh Android FCM device token into Google Sheets (_FCM_Tokens) when authenticated
+  useEffect(() => {
+    if (!isAuthenticated || !currentTab) return;
+    let cancelled = false;
+    const syncFcmToken = (tokenOverride?: string) => {
+      void import('./utils/taskAlarmManager').then((tam) => {
+        if (cancelled) return;
+        const token = (tokenOverride || tam.getNativeFcmToken() || '').trim();
+        if (token) {
+          void tam.registerFcmTokenWithSheet(currentTab, token);
+        }
+      }).catch(() => {});
+    };
+
+    syncFcmToken();
+    const onFcmToken = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ token?: string }>)?.detail;
+      if (detail?.token) syncFcmToken(detail.token);
+    };
+    window.addEventListener('hatkhoroc-fcm-token', onFcmToken);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hatkhoroc-fcm-token', onFcmToken);
+    };
+  }, [isAuthenticated, currentTab]);
 
   const prevTasksTabRef = useRef(currentTab);
   useEffect(() => {
@@ -1310,7 +1398,16 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     try {
       localStorage.setItem(`app_tasks_${currentTab}`, JSON.stringify(updated));
     } catch {}
-  }, [currentTab]);
+    // Immediately reconcile Capacitor Local Notifications (or fallback native alarms) even offline
+    void import('./utils/localDueNotifications').then(async (ldn) => {
+      if (ldn.isCapacitorLocalNotificationsAvailable()) {
+        await ldn.reconcileUpcomingCostNotifications(updated, lang);
+        return;
+      }
+      const tam = await import('./utils/taskAlarmManager');
+      tam.syncNativeDueAlarms(updated, lang);
+    }).catch(() => {});
+  }, [currentTab, lang]);
 
   const handleAddTask = async (newTaskData: Omit<CostTask, 'id' | 'createdAt'>) => {
     const newTask: CostTask = {
@@ -1320,6 +1417,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     };
     const updated = [newTask, ...tasks];
     saveTasks(updated);
+    void import('./utils/localDueNotifications').then((ldn) => {
+      if (ldn.isCapacitorLocalNotificationsAvailable()) {
+        void ldn.scheduleUpcomingCostNotification(newTask, lang);
+      }
+    }).catch(() => {});
     playSound('success');
 
     const payload = { action: 'insertTask', sheetTab: currentTab, ...newTask };
@@ -1341,6 +1443,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const handleUpdateTask = async (updatedTask: CostTask) => {
     const updated = tasks.map(t => t.id === updatedTask.id ? updatedTask : t);
     saveTasks(updated);
+    void import('./utils/localDueNotifications').then((ldn) => {
+      if (ldn.isCapacitorLocalNotificationsAvailable()) {
+        if (updatedTask.status !== 'pending' || updatedTask.autoNotify === false) {
+          void ldn.cancelUpcomingCostNotification(updatedTask.id);
+        } else {
+          void ldn.scheduleUpcomingCostNotification(updatedTask, lang);
+        }
+      }
+    }).catch(() => {});
 
     const payload = { action: 'updateTask', sheetTab: currentTab, ...updatedTask };
 
@@ -1360,6 +1471,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     const taskToDeleteObj = tasks.find(t => t.id === taskId);
     const updated = tasks.filter(t => t.id !== taskId);
     saveTasks(updated);
+    void import('./utils/localDueNotifications').then((ldn) => {
+      if (ldn.isCapacitorLocalNotificationsAvailable()) {
+        void ldn.cancelUpcomingCostNotification(taskId);
+      }
+    }).catch(() => {});
     playSound('delete');
 
     const payload = {
@@ -2438,7 +2554,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         category: it.category,
         product: it.product,
         quantity: it.quantity,
-        amount: Number(it.amount) || 0
+        amount: parseBajarAmount(it.amount)
       }))
     };
 
@@ -3144,7 +3260,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     category: cat,
                     product: prod,
                     quantity: String(row.quantity || row.Quantity || '').trim(),
-                    amount: Number(String(row.amount ?? row.Amount ?? 0).replace(/,/g, '')) || 0,
+                    amount: parseBajarAmount(row.amount ?? row.Amount ?? 0),
                     bought: Boolean(row.bought || savedBoughtMap[sig])
                   };
                 })
@@ -4443,6 +4559,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   };
 
   const handleLogout = () => {
+    const prevTab = currentTab;
+    if (prevTab) {
+      void import('./utils/taskAlarmManager').then((tam) => {
+        void tam.unregisterFcmTokenFromSheet(prevTab);
+      }).catch(() => {});
+    }
     setIsAuthenticated(false);
     setCurrentUser(null);
     setLoginUsername('');
@@ -5625,9 +5747,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             )}
 
             <div
-              className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-2 sm:px-4 h-[54px] sm:h-[58px] relative z-10 ${
+              className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-1 sm:px-4 h-[54px] sm:h-[58px] relative z-10 ${
                 footerNavConfig.showCenterEntry
-                  ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_66px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0.5'
+                  ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_52px_minmax(0,1fr)_minmax(0,1fr)] min-[400px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_58px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0 sm:gap-0.5'
                   : 'flex items-center justify-around gap-1'
               }`}
             >
@@ -5672,7 +5794,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                     onMouseEnter={() => preloadAppTab(item.id)}
                     onFocus={() => preloadAppTab(item.id)}
                     onClick={() => handleSelectFooterTab(item.id)}
-                    className={`relative w-full min-w-0 max-w-full overflow-hidden flex flex-col items-center justify-center h-[44px] sm:h-[46px] py-1 px-1 sm:px-2.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-150 border ${
+                    className={`relative w-full min-w-0 max-w-full flex flex-col items-center justify-center h-[44px] sm:h-[46px] py-1 px-0.5 sm:px-2.5 rounded-xl cursor-pointer active:scale-95 transition-all duration-150 border ${
                       isActive
                         ? 'bg-gradient-to-b from-sky-400/32 via-blue-500/26 to-indigo-600/22 border-sky-300/55 shadow-[0_2px_10px_rgba(56,189,248,0.24),inset_0_1px_0_rgba(255,255,255,0.28)]'
                         : 'bg-transparent border-transparent hover:bg-white/[0.04]'
@@ -5706,7 +5828,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
                       )}
                     </div>
 
-                    <span className={`max-w-full truncate text-[9.5px] min-[390px]:text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-tight leading-none transition-colors duration-150 ${
+                    <span className={`whitespace-nowrap text-[8px] min-[355px]:text-[8.8px] min-[390px]:text-[9.5px] min-[430px]:text-[10.5px] sm:text-[11.5px] mt-[3px] tracking-[-0.03em] sm:tracking-tight leading-none transition-colors duration-150 ${
                       isActive
                         ? 'text-sky-50 font-bold drop-shadow-[0_1px_4px_rgba(56,189,248,0.45)]'
                         : 'text-[#7A8AA6] font-medium'

@@ -28,7 +28,11 @@ import {
   resolveBajarExpenseCategory,
   getBajarCategoryRank,
   getBajarItemKey,
-  normalizeBajarText
+  normalizeBajarText,
+  parseBajarAmount,
+  sanitizeBajarAmountInput,
+  formatEditableBajarAmount,
+  isDirectTakaQuantity
 } from '../utils/bajarUtils';
 import {
   buildBajarSearchIndex,
@@ -105,6 +109,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const [editDateDraft, setEditDateDraft] = useState<string>('');
   const [editQtyDrafts, setEditQtyDrafts] = useState<Record<string, string>>({});
   const [editAmountDrafts, setEditAmountDrafts] = useState<Record<string, string>>({});
+  const [editModeDrafts, setEditModeDrafts] = useState<Record<string, 'qty' | 'amount'>>({});
 
   const fullCatalog = useMemo(() => {
     const seenKeys = new Set<string>();
@@ -120,6 +125,25 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     }
     return deduped.sort((a, b) => getBajarCategoryRank(a.category) - getBajarCategoryRank(b.category));
   }, [customCatalog]);
+
+  const catalogUnitLookup = useMemo(() => {
+    const byKey = new Map<string, string>();
+    const byProd = new Map<string, string>();
+    fullCatalog.forEach(c => {
+      byKey.set(getBajarItemKey(c.category, c.product), c.unit);
+      const pk = normalizeBajarText(c.product);
+      if (!byProd.has(pk)) byProd.set(pk, c.unit);
+    });
+    return { byKey, byProd };
+  }, [fullCatalog]);
+
+  const getFallbackQtyForItem = (item: BajarListItem): string => {
+    const unit =
+      catalogUnitLookup.byKey.get(getBajarItemKey(item.category, item.product)) ||
+      catalogUnitLookup.byProd.get(normalizeBajarText(item.product)) ||
+      'kg';
+    return `1 ${unit}`;
+  };
 
   const allCatalogCategories = useMemo(() => {
     const set = new Set<string>(DEFAULT_BAJAR_CATEGORIES);
@@ -171,6 +195,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const onChangeItemsRef = useRef(onChangeItems);
   onChangeItemsRef.current = onChangeItems;
 
+  const amountInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const editAmountInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
   const flushInlineEdits = () => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -189,6 +216,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     return () => {
       flushInlineEdits();
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      if (downloadedTimerRef.current) clearTimeout(downloadedTimerRef.current);
     };
   }, []);
 
@@ -231,8 +259,6 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     setDraftSelections({});
     setShowBuilderModal(true);
   };
-
-  const amountInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const toggleDraftProduct = (item: BajarCatalogItem) => {
     setDraftSelections(prev => {
@@ -296,7 +322,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   };
 
   const updateDraftAmount = (item: BajarCatalogItem, rawVal: string) => {
-    const sanitized = rawVal.replace(/[^\d.]/g, '');
+    const sanitized = sanitizeBajarAmountInput(rawVal);
     setDraftSelections(prev => {
       const existing = prev[item.id];
       return {
@@ -392,10 +418,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
     const resolveDraftFields = (e: DraftSelectionEntry) => {
       if (e.mode === 'amount') {
-        const parsedAmt = parseFloat(e.amount);
         return {
           quantity: 'Tk',
-          amount: !isNaN(parsedAmt) && parsedAmt >= 0 ? parsedAmt : 0
+          amount: parseBajarAmount(e.amount)
         };
       }
       return {
@@ -416,7 +441,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
         return {
           ...it,
           quantity: resolved.quantity,
-          amount: match.mode === 'amount' ? resolved.amount : it.amount
+          amount: match.mode === 'amount' ? resolved.amount : parseBajarAmount(it.amount)
         };
       }
       return it;
@@ -441,17 +466,24 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     onChangeItems(updated, [cleanDate]);
 
     if (editingMemoDate && (normalizeDate(editingMemoDate) || editingMemoDate) === cleanDate && newItems.length > 0) {
+      setEditModeDrafts(prev => {
+        const next = { ...prev };
+        newItems.forEach(it => {
+          next[it.id] = isDirectTakaQuantity(it.quantity) ? 'amount' : 'qty';
+        });
+        return next;
+      });
       setEditQtyDrafts(prev => {
         const next = { ...prev };
         newItems.forEach(it => {
-          next[it.id] = it.quantity;
+          next[it.id] = isDirectTakaQuantity(it.quantity) ? getFallbackQtyForItem(it) : it.quantity;
         });
         return next;
       });
       setEditAmountDrafts(prev => {
         const next = { ...prev };
         newItems.forEach(it => {
-          next[it.id] = it.amount > 0 ? String(it.amount) : '';
+          next[it.id] = formatEditableBajarAmount(it.amount);
         });
         return next;
       });
@@ -505,10 +537,9 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
   const handleInlineAmountChange = (item: BajarListItem, rawVal: string) => {
     if (isReadOnly) return;
-    const sanitized = rawVal.replace(/[^\d.]/g, '');
+    const sanitized = sanitizeBajarAmountInput(rawVal);
     setAmountDrafts(prev => ({ ...prev, [item.id]: sanitized }));
-    const numeric = parseFloat(sanitized);
-    const nextVal = !isNaN(numeric) && numeric >= 0 ? numeric : 0;
+    const nextVal = parseBajarAmount(sanitized);
     const base = pendingItemsRef.current || items;
     let applied = false;
     const next = base.map(it => {
@@ -545,12 +576,31 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     flushInlineEdits();
     const qtyMap: Record<string, string> = {};
     const amtMap: Record<string, string> = {};
+    const modeMap: Record<string, 'qty' | 'amount'> = {};
+
     group.items.forEach(it => {
-      qtyMap[it.id] = it.quantity;
-      amtMap[it.id] = it.amount > 0 ? String(it.amount) : '';
+      const liveAmt = amountDrafts[it.id] !== undefined ? parseBajarAmount(amountDrafts[it.id]) : parseBajarAmount(it.amount);
+      const isDirect = isDirectTakaQuantity(it.quantity) || (!String(it.quantity || '').trim() && liveAmt > 0);
+      modeMap[it.id] = isDirect ? 'amount' : 'qty';
+      qtyMap[it.id] = isDirect ? getFallbackQtyForItem(it) : it.quantity;
+      amtMap[it.id] = formatEditableBajarAmount(liveAmt);
     });
+
+    setAmountDrafts(prev => {
+      const next = { ...prev };
+      let changed = false;
+      group.items.forEach(it => {
+        if (it.id in next) {
+          delete next[it.id];
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+
     setEditingMemoDate(group.date);
     setEditDateDraft(group.date);
+    setEditModeDrafts(modeMap);
     setEditQtyDrafts(qtyMap);
     setEditAmountDrafts(amtMap);
   };
@@ -558,8 +608,26 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
   const cancelEditMemo = () => {
     setEditingMemoDate(null);
     setEditDateDraft('');
+    setEditModeDrafts({});
     setEditQtyDrafts({});
     setEditAmountDrafts({});
+  };
+
+  const handleEditModeChange = (item: BajarListItem, nextMode: 'qty' | 'amount') => {
+    setEditModeDrafts(prev => ({ ...prev, [item.id]: nextMode }));
+    if (nextMode === 'qty') {
+      setEditQtyDrafts(prev => {
+        const cur = prev[item.id];
+        if (!cur || isDirectTakaQuantity(cur)) {
+          return { ...prev, [item.id]: getFallbackQtyForItem(item) };
+        }
+        return prev;
+      });
+    } else {
+      requestAnimationFrame(() => {
+        editAmountInputRefs.current[item.id]?.focus();
+      });
+    }
   };
 
   const commitEditMemo = () => {
@@ -570,12 +638,21 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
     const mapped = items.map(it => {
       if (normalizeDate(it.date) !== oldDate) return it;
-      const nextQty = editQtyDrafts[it.id] !== undefined ? (editQtyDrafts[it.id].trim() || it.quantity) : it.quantity;
-      let nextAmount = it.amount;
-      if (editAmountDrafts[it.id] !== undefined) {
-        const parsed = parseFloat(editAmountDrafts[it.id]);
-        nextAmount = !isNaN(parsed) && parsed >= 0 ? parsed : 0;
+      const itemMode = editModeDrafts[it.id] ?? (isDirectTakaQuantity(it.quantity) ? 'amount' : 'qty');
+      let nextQty = it.quantity;
+      if (itemMode === 'amount') {
+        nextQty = 'Tk';
+      } else {
+        const rawDraft = editQtyDrafts[it.id];
+        const trimmed = rawDraft !== undefined ? rawDraft.trim() : it.quantity;
+        nextQty = (!trimmed || isDirectTakaQuantity(trimmed)) ? getFallbackQtyForItem(it) : trimmed;
       }
+
+      let nextAmount = parseBajarAmount(it.amount);
+      if (editAmountDrafts[it.id] !== undefined) {
+        nextAmount = parseBajarAmount(editAmountDrafts[it.id]);
+      }
+
       return {
         ...it,
         date: targetDate,
@@ -596,11 +673,11 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
       const key = getBajarItemKey(it.category, it.product);
       const prevIt = targetMap.get(key);
       if (prevIt) {
-        prevIt.amount = (Number(prevIt.amount) || 0) + (Number(it.amount) || 0);
+        prevIt.amount = parseBajarAmount(prevIt.amount) + parseBajarAmount(it.amount);
         prevIt.bought = Boolean(prevIt.bought || it.bought);
         if (it.quantity?.trim()) prevIt.quantity = it.quantity.trim();
       } else {
-        const clone = { ...it, date: targetDate };
+        const clone = { ...it, date: targetDate, amount: parseBajarAmount(it.amount) };
         targetMap.set(key, clone);
         next.push(clone);
       }
@@ -747,7 +824,6 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     }
   };
 
-
   // Custom product creation
   const openCustomProductModal = () => {
     if (isReadOnly) return;
@@ -818,7 +894,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
     const resolvedItems = grp.items.map(it => {
       const draft = amountDrafts[it.id];
-      const val = draft !== undefined ? (parseFloat(draft) || 0) : (Number(it.amount) || 0);
+      const val = draft !== undefined ? parseBajarAmount(draft) : parseBajarAmount(it.amount);
       return { ...it, amount: val };
     });
     const liveTotal = resolvedItems.reduce((sum, it) => sum + it.amount, 0);
@@ -826,22 +902,22 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
     setPayModalDate(date);
     setPayCategory(resolveBajarExpenseCategory(expenseCategories));
     setPayDateInput(date);
-    setPayAmount(liveTotal > 0 ? String(liveTotal) : '');
+    setPayAmount(liveTotal > 0 ? String(Number(liveTotal.toFixed(2))) : '');
     setPayNote(formatBajarListNote(date, resolvedItems, liveTotal > 0 ? liveTotal : undefined));
   };
 
   const handleConfirmPayNow = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payGroup) return;
-    const numericAmt = parseFloat(payAmount);
-    if (isNaN(numericAmt) || numericAmt <= 0) {
+    const numericAmt = parseBajarAmount(payAmount);
+    if (numericAmt <= 0) {
       showToast(t('Please enter a valid total amount', 'সঠিক মোট টাকার পরিমাণ লিখুন'), 'error');
       return;
     }
 
     const resolvedItems = payGroup.items.map(it => ({
       ...it,
-      amount: Number(it.amount) || 0
+      amount: parseBajarAmount(it.amount)
     }));
 
     const finalNote = payNote.trim() || formatBajarListNote(payGroup.date, resolvedItems, numericAmt);
@@ -919,10 +995,10 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
 
             const getLiveAmount = (it: BajarListItem) => {
               if (isEditMode && editAmountDrafts[it.id] !== undefined) {
-                return parseFloat(editAmountDrafts[it.id]) || 0;
+                return parseBajarAmount(editAmountDrafts[it.id]);
               }
               const draft = amountDrafts[it.id];
-              return draft !== undefined ? (parseFloat(draft) || 0) : (Number(it.amount) || 0);
+              return draft !== undefined ? parseBajarAmount(draft) : parseBajarAmount(it.amount);
             };
 
             const liveGroupTotal = group.items.reduce((sum, it) => sum + getLiveAmount(it), 0);
@@ -1055,38 +1131,59 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                   )}
                 </div>
 
-                {/* MEMO TABLE: Category | Products | Qty | Amount | Bought */}
+                {/* MEMO TABLE: Normal -> Category | Products | Qty | Amount | Bought; Edit -> Products | Mode | Value | Bought */}
                 <div className="overflow-x-auto">
                   <table className="w-full table-fixed text-left border-collapse">
                     <thead>
-                      <tr className="bg-white/[0.025] text-zinc-400 border-b border-white/[0.08]">
-                        <th scope="col" className="py-1 px-1.5 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider w-[20%]">
-                          Category
-                        </th>
-                        <th scope="col" className="py-1 px-1 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider w-[29%]">
-                          Products
-                        </th>
-                        <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[17%]">
-                          Qty
-                        </th>
-                        <th scope="col" className="py-1 px-1 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-right w-[20%]">
-                          Amount
-                        </th>
-                        <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[14%]">
-                          Bought
-                        </th>
-                      </tr>
+                      {isEditMode ? (
+                        <tr className="bg-white/[0.025] text-zinc-400 border-b border-white/[0.08]">
+                          <th scope="col" className="py-1 px-1.5 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider w-[35%]">
+                            Products
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[25%]">
+                            {t('Mode', 'মোড')}
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-right w-[28%]">
+                            {t('Qty / ৳', 'পরিমাণ / ৳')}
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[12%]">
+                            Bought
+                          </th>
+                        </tr>
+                      ) : (
+                        <tr className="bg-white/[0.025] text-zinc-400 border-b border-white/[0.08]">
+                          <th scope="col" className="py-1 px-1.5 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider w-[20%]">
+                            Category
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider w-[29%]">
+                            Products
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[17%]">
+                            Qty
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-right w-[20%]">
+                            Amount
+                          </th>
+                          <th scope="col" className="py-1 px-1 sm:px-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-center w-[14%]">
+                            Bought
+                          </th>
+                        </tr>
+                      )}
                     </thead>
                     <tbody className="divide-y divide-white/[0.05] text-[9.5px] sm:text-[10.5px] text-zinc-100">
                       {group.items.map(item => {
                         const isBought = Boolean(item.bought);
+                        const rowMode: 'qty' | 'amount' = isEditMode
+                          ? (editModeDrafts[item.id] ?? (isDirectTakaQuantity(item.quantity) ? 'amount' : 'qty'))
+                          : (isDirectTakaQuantity(item.quantity) ? 'amount' : 'qty');
+                        const isDirect = rowMode === 'amount';
                         const amtValue = isEditMode
-                          ? (editAmountDrafts[item.id] ?? (item.amount > 0 ? String(item.amount) : ''))
+                          ? (editAmountDrafts[item.id] ?? formatEditableBajarAmount(item.amount))
                           : (amountDrafts[item.id] !== undefined
                             ? amountDrafts[item.id]
-                            : (item.amount > 0 ? String(item.amount) : ''));
+                            : formatEditableBajarAmount(item.amount));
                         const qtyValue = isEditMode
-                          ? (editQtyDrafts[item.id] ?? item.quantity)
+                          ? (editQtyDrafts[item.id] ?? (isDirectTakaQuantity(item.quantity) ? getFallbackQtyForItem(item) : item.quantity))
                           : item.quantity;
 
                         return (
@@ -1098,97 +1195,184 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                                 : 'hover:bg-white/[0.03]'
                             }`}
                           >
-                            {/* Category */}
-                            <td className="py-1 px-1.5 sm:px-2 align-middle">
-                              <span className={`inline-block text-[8px] sm:text-[9px] font-bold px-1 py-[1px] rounded border truncate max-w-full leading-tight ${getCategoryBadgeClass(item.category)}`}>
-                                {item.category}
-                              </span>
-                            </td>
+                            {isEditMode && !isReadOnly ? (
+                              <>
+                                {/* Products (read-only single line with ✕ delete) */}
+                                <td className="py-1.5 px-1.5 sm:px-2 align-middle">
+                                  <div className="flex items-center gap-1 min-w-0 flex-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteTarget({ type: 'item', item })}
+                                      className="p-0.5 text-rose-400 hover:bg-rose-500/15 rounded cursor-pointer shrink-0"
+                                      title={t('Remove item', 'পণ্য মুছুন')}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                    <span
+                                      title={item.product}
+                                      className={`font-medium leading-tight truncate min-w-0 ${
+                                        isBought ? 'line-through text-zinc-400' : 'text-zinc-100'
+                                      }`}
+                                    >
+                                      {item.product}
+                                    </span>
+                                  </div>
+                                </td>
 
-                            {/* Products */}
-                            <td className="py-1 px-1 sm:px-2 align-middle">
-                              <div className="flex items-center gap-1 min-w-0">
-                                {isEditMode && !isReadOnly && (
+                                {/* Mode selector (single-line Qty | Taka) */}
+                                <td className="py-1.5 px-0.5 sm:px-1 text-center align-middle">
+                                  <div
+                                    role="group"
+                                    aria-label={t('Entry mode', 'এন্ট্রি মোড')}
+                                    className="inline-flex w-full max-w-[84px] rounded border border-white/15 bg-black/45 p-[1px] overflow-hidden flex-nowrap"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditModeChange(item, 'qty')}
+                                      className={`flex-1 h-5 text-[8px] sm:text-[8.5px] font-black rounded-[3px] transition-colors cursor-pointer whitespace-nowrap px-1 ${
+                                        !isDirect
+                                          ? 'bg-white text-zinc-950'
+                                          : 'text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {t('Qty', 'Qty')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditModeChange(item, 'amount')}
+                                      className={`flex-1 h-5 text-[8px] sm:text-[8.5px] font-black rounded-[3px] transition-colors cursor-pointer whitespace-nowrap px-1 ${
+                                        isDirect
+                                          ? 'bg-amber-400 text-zinc-950'
+                                          : 'text-zinc-400 hover:text-amber-300'
+                                      }`}
+                                    >
+                                      {t('Taka', 'টাকা')}
+                                    </button>
+                                  </div>
+                                </td>
+
+                                {/* Value input (QTY when Qty mode, direct BDT AMOUNT when Taka mode) */}
+                                <td className="py-1.5 px-1 sm:px-2 text-right align-middle">
+                                  {isDirect ? (
+                                    <div className="relative ml-auto w-full max-w-[92px] flex items-center">
+                                      <span className="absolute left-1.5 text-[9.5px] font-black text-amber-300 pointer-events-none">
+                                        ৳
+                                      </span>
+                                      <input
+                                        ref={el => {
+                                          editAmountInputRefs.current[item.id] = el;
+                                        }}
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={amtValue}
+                                        onChange={e => {
+                                          const sanitized = sanitizeBajarAmountInput(e.target.value);
+                                          setEditAmountDrafts(prev => ({ ...prev, [item.id]: sanitized }));
+                                        }}
+                                        placeholder="0"
+                                        aria-label={t('Direct BDT amount', 'সরাসরি টাকা')}
+                                        className="w-full block h-6 pl-4 pr-1.5 text-right text-[10px] sm:text-[10.5px] font-bold text-amber-300 bg-black/55 rounded border border-amber-400/70 focus:outline-none focus:border-amber-400 placeholder:text-zinc-600 tabular-nums"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <input
+                                      type="text"
+                                      value={qtyValue}
+                                      onChange={e => setEditQtyDrafts(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                      placeholder="1 kg"
+                                      aria-label={t('Quantity', 'পরিমাণ')}
+                                      className="w-full max-w-[92px] ml-auto block h-6 px-1.5 text-right text-[10px] sm:text-[10.5px] font-semibold bg-black/45 text-zinc-100 rounded border border-white/20 focus:outline-none focus:border-white/50 tabular-nums"
+                                    />
+                                  )}
+                                </td>
+
+                                {/* Bought Checkmark */}
+                                <td className="py-1.5 px-1 sm:px-1.5 text-center align-middle">
                                   <button
                                     type="button"
-                                    onClick={() => setDeleteTarget({ type: 'item', item })}
-                                    className="p-0.5 text-rose-400 hover:bg-rose-500/15 rounded cursor-pointer shrink-0"
-                                    title={t('Remove item', 'পণ্য মুছুন')}
+                                    onClick={() => handleToggleBought(item)}
+                                    aria-label={isBought ? 'Bought' : 'Mark as bought'}
+                                    className={`w-4.5 h-4.5 sm:w-5 sm:h-5 rounded border inline-flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
+                                      isBought
+                                        ? 'bg-emerald-500 border-emerald-400 text-zinc-950 shadow-sm shadow-emerald-500/30'
+                                        : 'bg-black/30 border-white/20 text-transparent hover:border-emerald-400/60'
+                                    }`}
                                   >
-                                    <X className="w-3 h-3" />
+                                    <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
                                   </button>
-                                )}
-                                <span className={`font-medium leading-tight break-words ${
-                                  isBought ? 'line-through text-zinc-400' : 'text-zinc-100'
-                                }`}>
-                                  {item.product}
-                                </span>
-                              </div>
-                            </td>
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                {/* Category (normal view) */}
+                                <td className="py-1 px-1.5 sm:px-2 align-middle">
+                                  <span className={`inline-block text-[8px] sm:text-[9px] font-bold px-1 py-[1px] rounded border truncate max-w-full leading-tight ${getCategoryBadgeClass(item.category)}`}>
+                                    {item.category}
+                                  </span>
+                                </td>
 
-                            {/* Qty */}
-                            <td className="py-1 px-1 sm:px-1.5 text-center align-middle">
-                              {isEditMode && !isReadOnly ? (
-                                <input
-                                  type="text"
-                                  value={qtyValue}
-                                  onChange={e => setEditQtyDrafts(prev => ({ ...prev, [item.id]: e.target.value }))}
-                                  placeholder="1 kg"
-                                  className="w-full h-5.5 px-1 text-center text-[9.5px] sm:text-[10px] font-semibold bg-black/40 text-zinc-100 rounded border border-amber-400/40 focus:outline-none tabular-nums"
-                                />
-                              ) : (
-                                <span className={`text-[9.5px] sm:text-[10.5px] font-medium tabular-nums ${
-                                  isBought ? 'text-zinc-500' : 'text-zinc-300'
-                                }`}>
-                                  {item.quantity}
-                                </span>
-                              )}
-                            </td>
+                                {/* Products (normal view) */}
+                                <td className="py-1 px-1 sm:px-2 align-middle">
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <span className={`font-medium leading-tight break-words ${
+                                      isBought ? 'line-through text-zinc-400' : 'text-zinc-100'
+                                    }`}>
+                                      {item.product}
+                                    </span>
+                                  </div>
+                                </td>
 
-                            {/* Amount */}
-                            <td className="py-1 px-1 sm:px-2 text-right align-middle">
-                              {isReadOnly ? (
-                                <span className="font-bold text-amber-300 tabular-nums">
-                                  {item.amount > 0 ? item.amount.toLocaleString() : '0'}
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={amtValue}
-                                  onChange={e => {
-                                    if (isEditMode) {
-                                      const sanitized = e.target.value.replace(/[^\d.]/g, '');
-                                      setEditAmountDrafts(prev => ({ ...prev, [item.id]: sanitized }));
-                                    } else {
-                                      handleInlineAmountChange(item, e.target.value);
-                                    }
-                                  }}
-                                  onBlur={() => {
-                                    if (!isEditMode) handleInlineAmountBlur(item);
-                                  }}
-                                  placeholder="0"
-                                  className="w-full max-w-[64px] ml-auto block h-5.5 px-1 text-right text-[9.5px] sm:text-[10.5px] font-bold bg-black/35 text-amber-300 rounded border border-white/10 focus:outline-none focus:border-amber-400/60 placeholder:text-zinc-600 tabular-nums"
-                                />
-                              )}
-                            </td>
+                                {/* Qty (normal view) */}
+                                <td className="py-1 px-1 sm:px-1.5 text-center align-middle">
+                                  <span className={`text-[9.5px] sm:text-[10.5px] font-medium tabular-nums ${
+                                    isBought ? 'text-zinc-500' : isDirect ? 'text-amber-300 font-bold' : 'text-zinc-300'
+                                  }`}>
+                                    {isDirect ? '৳' : item.quantity}
+                                  </span>
+                                </td>
 
-                            {/* Bought Checkmark */}
-                            <td className="py-1 px-1 sm:px-1.5 text-center align-middle">
-                              <button
-                                type="button"
-                                disabled={isReadOnly}
-                                onClick={() => handleToggleBought(item)}
-                                aria-label={isBought ? 'Bought' : 'Mark as bought'}
-                                className={`w-4.5 h-4.5 sm:w-5 sm:h-5 rounded border inline-flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
-                                  isBought
-                                    ? 'bg-emerald-500 border-emerald-400 text-zinc-950 shadow-sm shadow-emerald-500/30'
-                                    : 'bg-black/30 border-white/20 text-transparent hover:border-emerald-400/60'
-                                }`}
-                              >
-                                <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
-                              </button>
-                            </td>
+                                {/* Amount (normal view) */}
+                                <td className="py-1 px-1 sm:px-2 text-right align-middle">
+                                  {isReadOnly ? (
+                                    <span className="font-bold text-amber-300 tabular-nums">
+                                      {parseBajarAmount(item.amount) > 0
+                                        ? parseBajarAmount(item.amount).toLocaleString()
+                                        : '0'}
+                                    </span>
+                                  ) : (
+                                    <div className="relative ml-auto max-w-[68px] flex items-center">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={amtValue}
+                                        onChange={e => handleInlineAmountChange(item, e.target.value)}
+                                        onBlur={() => handleInlineAmountBlur(item)}
+                                        placeholder="0"
+                                        aria-label={isDirect ? t('Direct BDT amount', 'সরাসরি টাকা') : t('Amount', 'টাকা')}
+                                        className="w-full block h-5.5 px-1 text-right text-[9.5px] sm:text-[10.5px] font-bold text-amber-300 bg-black/35 rounded border border-white/10 focus:outline-none focus:border-amber-400/60 placeholder:text-zinc-600 tabular-nums"
+                                      />
+                                    </div>
+                                  )}
+                                </td>
+
+                                {/* Bought Checkmark (normal view) */}
+                                <td className="py-1 px-1 sm:px-1.5 text-center align-middle">
+                                  <button
+                                    type="button"
+                                    disabled={isReadOnly}
+                                    onClick={() => handleToggleBought(item)}
+                                    aria-label={isBought ? 'Bought' : 'Mark as bought'}
+                                    className={`w-4.5 h-4.5 sm:w-5 sm:h-5 rounded border inline-flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
+                                      isBought
+                                        ? 'bg-emerald-500 border-emerald-400 text-zinc-950 shadow-sm shadow-emerald-500/30'
+                                        : 'bg-black/30 border-white/20 text-transparent hover:border-emerald-400/60'
+                                    }`}
+                                  >
+                                    <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
+                                  </button>
+                                </td>
+                              </>
+                            )}
                           </tr>
                         );
                       })}
@@ -1232,7 +1416,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                   </div>
                 </div>
 
-                {/* Bottom Copy & Screenshot Memo Image Bar */}
+                {/* Bottom Copy & Screenshot Memo Image Bar (kept unchanged) */}
                 <div className="px-2 sm:px-2.5 py-1.5 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-end gap-1.5">
                   <button
                     type="button"
@@ -1240,6 +1424,13 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     onClick={() => {
                       const liveItems = group.items.map(it => ({
                         ...it,
+                        quantity: isEditMode
+                          ? ((editModeDrafts[it.id] ?? (isDirectTakaQuantity(it.quantity) ? 'amount' : 'qty')) === 'amount'
+                              ? 'Tk'
+                              : ((editQtyDrafts[it.id]?.trim() && !isDirectTakaQuantity(editQtyDrafts[it.id]))
+                                  ? editQtyDrafts[it.id].trim()
+                                  : (isDirectTakaQuantity(it.quantity) ? getFallbackQtyForItem(it) : it.quantity)))
+                          : it.quantity,
                         amount: getLiveAmount(it)
                       }));
                       handleDownloadMemoImage(
@@ -1280,6 +1471,13 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     onClick={() => {
                       const liveItems = group.items.map(it => ({
                         ...it,
+                        quantity: isEditMode
+                          ? ((editModeDrafts[it.id] ?? (isDirectTakaQuantity(it.quantity) ? 'amount' : 'qty')) === 'amount'
+                              ? 'Tk'
+                              : ((editQtyDrafts[it.id]?.trim() && !isDirectTakaQuantity(editQtyDrafts[it.id]))
+                                  ? editQtyDrafts[it.id].trim()
+                                  : (isDirectTakaQuantity(it.quantity) ? getFallbackQtyForItem(it) : it.quantity)))
+                          : it.quantity,
                         amount: getLiveAmount(it)
                       }));
                       handleCopyMemoImage(
@@ -1569,7 +1767,6 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                     })
                   )}
                 </div>
-
               </m.div>
             </m.div>
           </ModalPortal>
@@ -1801,7 +1998,7 @@ export const BajarListTab: React.FC<BajarListTabProps> = React.memo(({
                       type="text"
                       inputMode="decimal"
                       value={payAmount}
-                      onChange={e => setPayAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                      onChange={e => setPayAmount(sanitizeBajarAmountInput(e.target.value))}
                       placeholder={t('Enter total amount spent', 'মোট খরচের পরিমাণ লিখুন')}
                       className="w-full h-8.5 px-2.5 rounded-lg border border-amber-400/40 text-xs font-black text-amber-300 focus:outline-none focus:border-amber-400 tabular-nums"
                       required
