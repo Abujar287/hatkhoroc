@@ -716,23 +716,58 @@ async function startServer() {
     return headers;
   };
 
+  const pickVersionedApkAsset = (assets: any[]): any => {
+    if (!Array.isArray(assets)) return null;
+    return (
+      assets.find((a: any) => typeof a?.name === 'string' && /^AG-Hatkhoroc-v\d+\.\d+\.\d+.*\.apk$/i.test(a.name)) ||
+      assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
+      assets.find((a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk') && !/^hatkhoroch?\.apk$/i.test(a.name)) ||
+      assets.find((a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')) ||
+      null
+    );
+  };
+
+  const extractVersionTag = (...candidates: Array<string | undefined | null>): string => {
+    for (const c of candidates) {
+      const m = String(c || '').match(/v?\d+\.\d+\.\d+/i);
+      if (m) {
+        return m[0].toLowerCase().startsWith('v') ? m[0].toLowerCase() : `v${m[0]}`;
+      }
+    }
+    return '';
+  };
+
   // Direct APK Download endpoint for Android and browser clients
   app.get('/api/download-apk', async (_req, res) => {
     const token = getGitHubToken();
     if (token) {
       return res.redirect('/api/proxy-apk');
     }
+    const owner = 'Abujar287';
+    const repo = 'hatkhoroc';
     try {
-      const apkUrl = 'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk';
-      const redirectRes = await fetch(apkUrl, { redirect: 'manual' });
-      const location = redirectRes.headers.get('location');
-      if (location) {
-        return res.redirect(location);
+      const relRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/latest?_t=${Date.now()}`, {
+        headers: buildGitHubHeaders('application/vnd.github.v3+json'),
+        signal: AbortSignal.timeout(7000)
+      });
+      if (relRes.ok) {
+        const relJson: any = await relRes.json();
+        const apkAsset = pickVersionedApkAsset(relJson?.assets);
+        if (apkAsset?.browser_download_url) {
+          console.info('[APK Download] Redirecting to asset:', apkAsset.name, apkAsset.browser_download_url);
+          return res.redirect(apkAsset.browser_download_url);
+        }
+        const bodyVerMatch = String(relJson?.body || '').match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
+        const ver = extractVersionTag(bodyVerMatch?.[1], relJson?.tag_name, relJson?.name);
+        if (ver) {
+          const targetName = `AG-Hatkhoroc-${ver}.apk`;
+          const targetUrl = `https://github.com/${owner}/${repo}/releases/download/latest/${targetName}`;
+          console.info('[APK Download] Redirecting to versioned URL:', targetName);
+          return res.redirect(targetUrl);
+        }
       }
-      res.redirect(apkUrl);
-    } catch {
-      res.redirect('https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk');
-    }
+    } catch {}
+    return res.redirect('/api/proxy-apk');
   });
 
   // Proxy APK download endpoint to stream binary with Content-Length & Range support for reliable progress tracking
@@ -769,26 +804,6 @@ async function startServer() {
           ? qVerMatch[0].toLowerCase()
           : `v${qVerMatch[0]}`;
       }
-
-      const pickVersionedApkAsset = (assets: any[]): any => {
-        if (!Array.isArray(assets)) return null;
-        return (
-          assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
-          assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
-          assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk')) ||
-          null
-        );
-      };
-
-      const extractVersionTag = (...candidates: Array<string | undefined | null>): string => {
-        for (const c of candidates) {
-          const m = String(c || '').match(/v?\d+\.\d+\.\d+/i);
-          if (m) {
-            return m[0].toLowerCase().startsWith('v') ? m[0].toLowerCase() : `v${m[0]}`;
-          }
-        }
-        return '';
-      };
 
       let response: Response | null = null;
 
@@ -834,10 +849,18 @@ async function startServer() {
       }
 
       if (!response) {
-        const candidateUrls = [
-          'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk',
-          'https://github.com/Abujar287/hatkhoroc/releases/latest/download/hatkhoroc.apk'
-        ];
+        const candidateUrls: string[] = [];
+        if (resolvedApkVersion) {
+          const vName = `AG-Hatkhoroc-${resolvedApkVersion}.apk`;
+          candidateUrls.push(
+            `https://github.com/${owner}/${repo}/releases/download/latest/${vName}`,
+            `https://github.com/${owner}/${repo}/releases/latest/download/${vName}`
+          );
+        }
+        candidateUrls.push(
+          `https://github.com/${owner}/${repo}/releases/download/latest/hatkhoroc.apk`,
+          `https://github.com/${owner}/${repo}/releases/latest/download/hatkhoroc.apk`
+        );
 
         for (let attempt = 0; attempt < 2 && !response; attempt++) {
           for (const apkUrl of candidateUrls) {
@@ -876,13 +899,13 @@ async function startServer() {
             const relJson: any = await metaRes.json();
             const apkAsset = pickVersionedApkAsset(relJson?.assets);
             const bodyVerMatch = String(relJson?.body || '').match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
-            resolvedApkVersion = extractVersionTag(bodyVerMatch?.[1], apkAsset?.name, relJson?.name);
+            resolvedApkVersion = extractVersionTag(bodyVerMatch?.[1], apkAsset?.name, relJson?.tag_name, relJson?.name);
           }
         } catch {}
       }
       const verSuffix = resolvedApkVersion || 'v1.0.0';
-      const downloadFileName = `AG Hatkhoroc ${verSuffix}.apk`;
-      const asciiFallbackName = `AG-Hatkhoroc-${verSuffix}.apk`;
+      const downloadFileName = `AG-Hatkhoroc-${verSuffix}.apk`;
+      console.info('[APK Download] Serving:', downloadFileName);
 
       if (response.status === 206) {
         res.status(206);
@@ -900,7 +923,7 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="${asciiFallbackName}"; filename*=UTF-8''${encodeURIComponent(downloadFileName)}`
+        `attachment; filename="${downloadFileName}"; filename*=UTF-8''${encodeURIComponent(downloadFileName)}`
       );
       res.setHeader('X-APK-Filename', downloadFileName);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -1018,7 +1041,7 @@ async function startServer() {
         } catch {}
       }
 
-      let apkDownloadUrl = `https://github.com/${owner}/${repo}/releases/download/latest/hatkhoroc.apk`;
+      let apkDownloadUrl = '';
       let apkFileName = '';
       let apkSizeBytes: number | undefined;
       let releaseUpdatedAt = '';
@@ -1029,11 +1052,7 @@ async function startServer() {
 
       if (releaseRes && releaseRes.ok) {
         const relJson: any = await releaseRes.json();
-        const apkAsset = Array.isArray(relJson?.assets)
-          ? relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
-            relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
-            relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
-          : null;
+        const apkAsset = pickVersionedApkAsset(relJson?.assets);
         if (apkAsset?.browser_download_url) apkDownloadUrl = apkAsset.browser_download_url;
         if (typeof apkAsset?.size === 'number' && apkAsset.size > 0) apkSizeBytes = apkAsset.size;
         releaseUpdatedAt = String(apkAsset?.updated_at || relJson?.published_at || '');
@@ -1041,14 +1060,12 @@ async function startServer() {
         releaseBody = String(relJson?.body || '');
         releaseName = String(relJson?.name || '');
         const bodyVerMatch = releaseBody.match(/\[version:(v?\d+\.\d+\.\d+)\]/i);
-        const verMatch =
-          bodyVerMatch?.[1] ||
-          String(apkAsset?.name || '').match(/v?\d+\.\d+\.\d+/i)?.[0] ||
-          releaseName.match(/v?\d+\.\d+\.\d+/i)?.[0] ||
-          appVersion.match(/v?\d+\.\d+\.\d+/i)?.[0];
-        if (verMatch) {
-          const normVer = verMatch.toLowerCase().startsWith('v') ? verMatch.toLowerCase() : `v${verMatch}`;
-          apkFileName = `AG Hatkhoroc ${normVer}.apk`;
+        const normVer = extractVersionTag(bodyVerMatch?.[1], apkAsset?.name, relJson?.tag_name, releaseName, appVersion);
+        if (normVer) {
+          apkFileName = `AG-Hatkhoroc-${normVer}.apk`;
+          if (!apkDownloadUrl) {
+            apkDownloadUrl = `https://github.com/${owner}/${repo}/releases/download/latest/${apkFileName}`;
+          }
         }
       } else if (!getGitHubToken()) {
         // Non-rate-limited HTML fallback for public GitHub Releases page

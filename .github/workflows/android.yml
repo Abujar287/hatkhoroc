@@ -52,7 +52,7 @@ jobs:
           echo "AUTO_VERSION=${AUTO_VERSION}" >> "$GITHUB_ENV"
           echo "AUTO_VERSION_NUM=${AUTO_VERSION_NUM}" >> "$GITHUB_ENV"
           echo "BUILD_NUM=${BUILD_NUM}" >> "$GITHUB_ENV"
-          APK_VERSIONED_NAME="AG Hatkhoroc ${AUTO_VERSION}.apk"
+          APK_VERSIONED_NAME="AG-Hatkhoroc-${AUTO_VERSION}.apk"
           echo "APK_VERSIONED_NAME=${APK_VERSIONED_NAME}" >> "$GITHUB_ENV"
 
           sed -i "s/export const CURRENT_BUILD_SHA = .*/export const CURRENT_BUILD_SHA = '${COMMIT_SHA}';/g" src/utils/updateChecker.ts || true
@@ -207,7 +207,7 @@ jobs:
           import java.util.Locale;
 
           public class MainActivity extends BridgeActivity {
-              private static final String APK_FILENAME = "AG Hatkhoroc __AUTO_VERSION__.apk";
+              private static final String APK_FILENAME = "AG-Hatkhoroc-__AUTO_VERSION__.apk";
               private static final String UPDATE_CHANNEL_ID = "hatkhoroc_app_updates";
               private static final String ENTRY_CHANNEL_ID = "hatkhoroc_entry_alerts";
               private static final int UPDATE_NOTIF_ID = 7701;
@@ -247,10 +247,29 @@ jobs:
                   }
                   int qIdx = name.indexOf('?');
                   if (qIdx >= 0) name = name.substring(0, qIdx);
-                  name = name.replaceAll("[^A-Za-z0-9 ._\\-()]", "").trim();
-                  if (name.isEmpty() || "hatkhoroc.apk".equalsIgnoreCase(name)) return APK_FILENAME;
-                  if (!name.toLowerCase(Locale.US).endsWith(".apk")) name = name + ".apk";
+                  try {
+                      name = java.net.URLDecoder.decode(name, "UTF-8");
+                  } catch (Exception ignored) {}
+                  name = name.replaceAll("[^A-Za-z0-9._\\-() ]", "").trim();
+                  String lower = name.toLowerCase(Locale.US);
+                  if (name.isEmpty() || "hatkhoroc.apk".equals(lower) || "hatkhoroch.apk".equals(lower)) {
+                      return APK_FILENAME;
+                  }
+                  if (!lower.endsWith(".apk")) name = name + ".apk";
                   return name;
+              }
+
+              private String extractFilenameFromContentDisposition(String cd, String url) {
+                  if (cd != null && !cd.trim().isEmpty()) {
+                      java.util.regex.Matcher utf8M = java.util.regex.Pattern.compile("filename\\*=UTF-8''([^;\\s]+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(cd);
+                      if (utf8M.find()) return sanitizeApkFilename(utf8M.group(1));
+                      java.util.regex.Matcher plainM = java.util.regex.Pattern.compile("filename=\"?([^\";]+)\"?", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(cd);
+                      if (plainM.find()) return sanitizeApkFilename(plainM.group(1));
+                  }
+                  if (url != null && url.toLowerCase(Locale.US).contains(".apk")) {
+                      return sanitizeApkFilename(url);
+                  }
+                  return "";
               }
 
               public class WebAppInterface {
@@ -888,7 +907,8 @@ jobs:
                           webView.setDownloadListener(new DownloadListener() {
                               @Override
                               public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                                  startApkDownload(url, userAgent, "");
+                                  String hintedName = extractFilenameFromContentDisposition(contentDisposition, url);
+                                  startApkDownload(url, userAgent, hintedName);
                               }
                           });
                       }
@@ -983,10 +1003,12 @@ jobs:
                   if (urlStr != null && !urlStr.trim().isEmpty()) {
                       candidateUrls.add(urlStr.trim());
                   }
-                  String fallback1 = "https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk";
-                  String fallback2 = "https://github.com/Abujar287/hatkhoroc/releases/latest/download/hatkhoroc.apk";
-                  if (!candidateUrls.contains(fallback1)) candidateUrls.add(fallback1);
-                  if (!candidateUrls.contains(fallback2)) candidateUrls.add(fallback2);
+                  String versionedFallback1 = "https://github.com/Abujar287/hatkhoroc/releases/download/latest/" + activeApkFilename;
+                  String versionedFallback2 = "https://github.com/Abujar287/hatkhoroc/releases/latest/download/" + activeApkFilename;
+                  if (!candidateUrls.contains(versionedFallback1)) candidateUrls.add(versionedFallback1);
+                  if (!candidateUrls.contains(versionedFallback2)) candidateUrls.add(versionedFallback2);
+                  String legacyFallback = "https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk";
+                  if (!candidateUrls.contains(legacyFallback)) candidateUrls.add(legacyFallback);
 
                   Exception lastError = null;
                   boolean anyFound = false;
@@ -1150,85 +1172,6 @@ jobs:
                       throw new Exception("নেটওয়ার্ক সংযোগ মাঝপথে কেটে গেছে। অনুগ্রহ করে আবার Update বাটনে চাপুন।");
                   }
                   throw lastError != null ? lastError : new Exception("Download failed. Please try again.");
-              }
-
-              private void deleteOldApkFiles() {
-                  String[] oldNames = new String[] {
-                      "hatkhoroc.apk",
-                      "hatkhoroc_update.apk",
-                      "হাত খরচ.apk"
-                  };
-
-                  // 1. Delete from public MediaStore Downloads (Android 10+)
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                      try {
-                          ContentResolver resolver = getContentResolver();
-                          for (String name : oldNames) {
-                              resolver.delete(
-                                  MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                  MediaStore.Downloads.DISPLAY_NAME + "=?",
-                                  new String[] { name }
-                              );
-                          }
-                          resolver.delete(
-                              MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                              MediaStore.Downloads.DISPLAY_NAME + " LIKE ?",
-                              new String[] { "hatkhoroc%.apk" }
-                          );
-                          resolver.delete(
-                              MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                              MediaStore.Downloads.DISPLAY_NAME + " LIKE ?",
-                              new String[] { "হাত খরচ%.apk" }
-                          );
-                      } catch (Exception ignored) {}
-                  }
-
-                  // 2. Delete from public Downloads directory (legacy & direct path)
-                  try {
-                      File pubDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                      if (pubDownloads != null && pubDownloads.exists()) {
-                          for (String name : oldNames) {
-                              File f = new File(pubDownloads, name);
-                              if (f.exists()) f.delete();
-                          }
-                          File[] files = pubDownloads.listFiles();
-                          if (files != null) {
-                              for (File f : files) {
-                                  String n = f.getName().toLowerCase();
-                                  if (n.startsWith("hatkhoroc") && n.endsWith(".apk")) {
-                                      f.delete();
-                                  }
-                              }
-                          }
-                      }
-                  } catch (Exception ignored) {}
-
-                  // 3. Delete old cached / internal update APKs
-                  try {
-                      File extDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                      if (extDir != null && extDir.exists()) {
-                          File[] files = extDir.listFiles();
-                          if (files != null) {
-                              for (File f : files) {
-                                  if (f.getName().toLowerCase().endsWith(".apk") || f.getName().toLowerCase().endsWith(".tmp")) {
-                                      f.delete();
-                                  }
-                              }
-                          }
-                      }
-                  } catch (Exception ignored) {}
-
-                  try {
-                      File updatesDir = new File(getFilesDir(), "updates");
-                      if (updatesDir.exists()) {
-                          File[] files = updatesDir.listFiles();
-                          if (files != null) {
-                              for (File f : files) {
-                                  f.delete();
-                              }
-                          }
-                      }
-                  } catch (Exception ignored) {}
               }
 
               private String saveApkToFileManager(File sourceApk, String targetFilename) {
@@ -1404,7 +1347,7 @@ jobs:
                                   && archiveInfo.versionName != null && !archiveInfo.versionName.trim().isEmpty()) {
                                   String ver = archiveInfo.versionName.trim();
                                   if (!ver.toLowerCase(Locale.US).startsWith("v")) ver = "v" + ver;
-                                  finalApkName = sanitizeApkFilename("AG Hatkhoroc " + ver + ".apk");
+                                  finalApkName = sanitizeApkFilename("AG-Hatkhoroc-" + ver + ".apk");
                                   activeApkFilename = finalApkName;
                               }
 
@@ -1420,6 +1363,7 @@ jobs:
 
                               // 4. Save the versioned APK as a distinct file inside Downloads
                               savedFilePath = saveApkToFileManager(internalApk, finalApkName);
+                              android.util.Log.i("HatKhorocUpdater", "Downloaded & saved APK: " + savedFilePath + " (" + internalApk.length() + " bytes)");
 
                               // 5. Post completion notification in status bar & notify UI that APK is ready
                               showDownloadCompleteNotification(savedFilePath, internalApk.length());
@@ -2252,7 +2196,7 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $BUILD_NUM/g" android/app/build.gradle || true
           sed -i "s/__AUTO_VERSION__/${AUTO_VERSION}/g" android/app/src/main/java/com/abujar/hatkhoroc/MainActivity.java || true
           sed -i "s/versionName \".*\"/versionName \"${AUTO_VERSION_NUM:-1.1.4}\"/g" android/app/build.gradle || true
-          echo "Set versionName ${AUTO_VERSION_NUM} and APK filename AG Hatkhoroc ${AUTO_VERSION}.apk"
+          echo "Set versionName ${AUTO_VERSION_NUM} and APK filename AG-Hatkhoroc-${AUTO_VERSION}.apk"
 
           cat << 'EOF' >> android/app/proguard-rules.pro
           -keep class com.abujar.hatkhoroc.** { *; }
@@ -2315,16 +2259,16 @@ jobs:
       - name: Prepare and Rename APK Files
         run: |
           mkdir -p apk_output
-          VERSIONED_APK="apk_output/${APK_VERSIONED_NAME:-AG Hatkhoroc ${AUTO_VERSION:-v1.1.4}.apk}"
+          rm -f apk_output/*.apk
+          VERSIONED_APK="apk_output/${APK_VERSIONED_NAME:-AG-Hatkhoroc-${AUTO_VERSION:-v1.1.4}.apk}"
           find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} "$VERSIONED_APK" \; || true
           test -s "$VERSIONED_APK"
           APKSIGNER_BIN=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name "apksigner" | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER_BIN" ]; then
             "$APKSIGNER_BIN" verify --verbose "$VERSIONED_APK"
           fi
-          # Keep backwards-compatible alias for older installed APKs
-          cp "$VERSIONED_APK" "apk_output/hatkhoroc.apk"
           (cd android/app/src/main/assets/public && zip -rq "${GITHUB_WORKSPACE}/apk_output/web-bundle.zip" .) || true
+          echo "Prepared release APK asset: $VERSIONED_APK"
           ls -lh apk_output/
 
       - name: Upload APK File (Artifact)

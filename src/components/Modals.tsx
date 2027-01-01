@@ -2730,7 +2730,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
   const apkUrl =
     updateInfo?.apkDownloadUrl ||
-    'https://github.com/Abujar287/hatkhoroc/releases/download/latest/hatkhoroc.apk';
+    `https://github.com/Abujar287/hatkhoroc/releases/download/latest/${apkFileName}`;
 
   const currentVersionStr = updateInfo?.currentVersion || getDisplayAppVersion();
   const currentDateTimeStr = updateInfo?.currentDateTime || getAppLastUpdateTime();
@@ -2853,6 +2853,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
     if (nativeUpdater && typeof nativeUpdater.downloadAndInstallApk === 'function') {
       try {
+        console.info('[Updater] Starting native APK download:', apkFileName, apkUrl);
         nativeUpdater.downloadAndInstallApk(apkUrl, apkFileName);
         return;
       } catch (err) {
@@ -2944,6 +2945,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         setDownloadedBytes(received);
         setDownloadProgress(100);
         triggerBrowserApkSave(blobUrl, resolvedFileName);
+        console.info('[Updater] Final downloaded APK filename:', resolvedFileName);
         const mbStr = (received / (1024 * 1024)).toFixed(2);
         void notifyBrowserDownload(
           t('হাত খরচ — Update Ready', 'হাত খরচ — আপডেট ডাউনলোড সম্পন্ন'),
@@ -3065,7 +3067,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         setTotalBytes(extra.totalBytes);
       }
       if (extra?.filePath) {
-        setSavedFilePath(extra.filePath);
+        const cleanExtraName = extra.filePath.replace(/^Downloads\//i, '').trim().toLowerCase();
+        if (cleanExtraName && cleanExtraName !== 'hatkhoroc.apk' && cleanExtraName !== 'hatkhoroch.apk') {
+          setSavedFilePath(extra.filePath);
+        } else {
+          setSavedFilePath(`Downloads/${apkFileName}`);
+        }
       }
       if (typeof extra?.signatureMismatch === 'boolean') {
         setSignatureMismatch(extra.signatureMismatch);
@@ -3131,7 +3138,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         delete win.__onNativeApkDownloadState;
       }
     };
-  }, [isOpen, formatDownloadError, markUpdateShaInstalled, t]);
+  }, [apkFileName, isOpen, formatDownloadError, markUpdateShaInstalled, t]);
 
   if (!isOpen) return null;
 

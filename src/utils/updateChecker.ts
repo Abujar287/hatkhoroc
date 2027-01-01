@@ -268,7 +268,7 @@ function normalizeVersionTag(raw?: string | null): string {
 
 export function buildVersionedApkFilename(rawVersion?: string | null): string {
   const ver = normalizeVersionTag(rawVersion) || normalizeVersionTag(APP_VERSION) || 'v1.0.0';
-  return `AG Hatkhoroc ${ver}.apk`;
+  return `AG-Hatkhoroc-${ver}.apk`;
 }
 
 export function computeAutoVersionFromCommitCount(totalCommits: number): string {
@@ -423,7 +423,7 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       author: '',
       htmlUrl: ''
     };
-    let apkDownloadUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/latest/hatkhoroc.apk`;
+    let apkDownloadUrl = '';
     let serverApkFileName = '';
     let apkSizeBytes: number | undefined;
     let releaseUpdatedAt = '';
@@ -496,10 +496,12 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       if (releaseRes && releaseRes.ok) {
         try {
           const relJson = await releaseRes.json();
+          const relTag = String(relJson?.tag_name || '').trim();
           const apkAsset = Array.isArray(relJson?.assets)
-            ? relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
-              relJson.assets.find((a: any) => a?.name === 'hatkhoroc.apk') ||
-              relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
+            ? relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG-Hatkhoroc-v\d+\.\d+\.\d+.*\.apk$/i.test(a.name)) ||
+              relJson.assets.find((a: any) => typeof a?.name === 'string' && /^AG[ ._-]?Hatkhoroc.*\.apk$/i.test(a.name)) ||
+              relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk') && !/^hatkhoroch?\.apk$/i.test(a.name)) ||
+              relJson.assets.find((a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'))
             : null;
           if (apkAsset?.browser_download_url) {
             apkDownloadUrl = apkAsset.browser_download_url;
@@ -516,8 +518,8 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
             releaseHtmlUrl = String(relJson.html_url);
           }
           bodyMeta = parseReleaseMetadataFromBody(String(relJson?.body || ''));
-          if (!bodyMeta.version && relJson?.name) {
-            bodyMeta.version = normalizeVersionTag(relJson.name);
+          if (!bodyMeta.version) {
+            bodyMeta.version = normalizeVersionTag(relTag) || normalizeVersionTag(relJson?.name);
           }
         } catch {}
       }
@@ -791,6 +793,15 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
           ? `${remoteAppVersion} (#${latestApkBuildNumber})`
           : remoteAppVersion;
 
+    const resolvedApkFileName = buildVersionedApkFilename(
+      bodyMeta.version || remoteAppVersion || serverApkFileName || APP_VERSION
+    );
+    const resolvedApkDownloadUrl =
+      apkDownloadUrl ||
+      `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/latest/${resolvedApkFileName}`;
+
+    console.info('[UpdateChecker] Resolved APK:', resolvedApkFileName, resolvedApkDownloadUrl);
+
     return {
       hasUpdate,
       currentSha: CURRENT_BUILD_SHA,
@@ -805,8 +816,8 @@ export async function checkGitHubForUpdates(force: boolean = false): Promise<Upd
       htmlUrl,
       releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`,
       actionsUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/actions`,
-      apkDownloadUrl,
-      apkFileName: buildVersionedApkFilename(bodyMeta.version || remoteAppVersion || serverApkFileName || APP_VERSION),
+      apkDownloadUrl: resolvedApkDownloadUrl,
+      apkFileName: resolvedApkFileName,
       apkSizeBytes,
       releaseUpdatedAt,
       latestBuildNumber: latestApkBuildNumber || undefined,
