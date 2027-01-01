@@ -425,8 +425,9 @@ export async function setupWebPushSubscription(forceRenew = false): Promise<bool
 
     if (!reg) return false;
 
-    // Fetch server VAPID key
-    const res = await fetch('/api/push/vapid-key');
+    // Fetch server VAPID key (short timeout so missing push server never blocks)
+    const res = await fetch('/api/push/vapid-key', { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return false;
     const data = await res.json();
     if (!data.publicKey) return false;
 
@@ -449,6 +450,7 @@ export async function setupWebPushSubscription(forceRenew = false): Promise<bool
       await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(4000),
         body: JSON.stringify({
           subscription,
           clientTimezoneOffset: new Date().getTimezoneOffset(),
@@ -465,12 +467,13 @@ export async function setupWebPushSubscription(forceRenew = false): Promise<bool
 
 // Sync active tasks to server background scheduler so alarm fires at exact time (e.g. 11:30) even with app closed
 export async function syncTasksToPushServer(tasks: any[]): Promise<boolean> {
-  if (typeof window === 'undefined' || !tasks) return false;
+  if (typeof window === 'undefined' || !tasks || (typeof navigator !== 'undefined' && !navigator.onLine)) return false;
 
   try {
     const res = await fetch('/api/push/sync-tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(4000),
       body: JSON.stringify({
         tasks,
         clientTimezoneOffset: new Date().getTimezoneOffset(),
@@ -478,8 +481,7 @@ export async function syncTasksToPushServer(tasks: any[]): Promise<boolean> {
       })
     });
     return res.ok;
-  } catch (err) {
-    console.warn('Failed to sync tasks to push server:', err);
+  } catch {
     return false;
   }
 }
@@ -487,7 +489,7 @@ export async function syncTasksToPushServer(tasks: any[]): Promise<boolean> {
 // Trigger an instant push test from server to test notification while app is closed
 export async function triggerTestServerAlarm(): Promise<{ success: boolean; sent?: number; error?: string }> {
   try {
-    const res = await fetch('/api/push/test', { method: 'POST' });
+    const res = await fetch('/api/push/test', { method: 'POST', signal: AbortSignal.timeout(5000) });
     const data = await res.json();
     return data;
   } catch (err: any) {
@@ -495,7 +497,8 @@ export async function triggerTestServerAlarm(): Promise<{ success: boolean; sent
   }
 }
 
-// Check pending tasks and trigger system notification for dues/overdue tasks (deduped against native alarms)
+// Check pending tasks and trigger system notification for due/overdue tasks.
+// Pending tasks due today repeat every 2 hours until marked completed or deleted.
 export async function checkAndTriggerDueTaskNotifications(tasks: any[], lang: 'en' | 'bn') {
   if (typeof window === 'undefined' || !tasks || tasks.length === 0) return;
 
@@ -503,8 +506,10 @@ export async function checkAndTriggerDueTaskNotifications(tasks: any[], lang: 'e
   const nativeDelivered = getNativeDeliveredDueKeySet();
   const isNative = isNativeAndroidApk();
 
-  const todayStr = getLocalDateStr();
-  const nowTimeStr = getLocalTimeStr();
+  const now = new Date();
+  const todayStr = getLocalDateStr(now);
+  const nowTimeStr = getLocalTimeStr(now);
+  const hourBucket = Math.floor(now.getHours() / 2);
 
   for (const task of tasks) {
     if (!task || task.status !== 'pending' || task.autoNotify === false || !task.dueDate) continue;
@@ -514,10 +519,15 @@ export async function checkAndTriggerDueTaskNotifications(tasks: any[], lang: 'e
 
     if (!isOverdue && !(isDueToday && nowTimeStr >= taskDueTime)) continue;
 
-    const dedupKey = buildDueDedupKey(task.id, task.dueDate);
+    // Due today repeats every 2-hour bucket; overdue notifies once per day
+    const dedupKey = isDueToday
+      ? `${task.id}_${task.dueDate}_b${hourBucket}`
+      : buildDueDedupKey(task.id, task.dueDate);
     if (nativeDelivered.has(dedupKey)) continue;
 
-    const triggerKey = `${task.dueDate}_${isOverdue ? 'overdue' : 'due_today'}`;
+    const triggerKey = isDueToday
+      ? `${task.dueDate}_due_today_b${hourBucket}`
+      : `${task.dueDate}_overdue`;
     if (hasTaskBeenNotified(task.id, triggerKey)) continue;
 
     // On native Android with AlarmManager scheduler available, let native scheduler deliver once (prevents double alerts)
@@ -530,11 +540,11 @@ export async function checkAndTriggerDueTaskNotifications(tasks: any[], lang: 'e
 
     const title = isOverdue
       ? (lang === 'en' ? `Overdue: ${task.title}` : `সময় উত্তীর্ণ: ${task.title}`)
-      : (lang === 'en' ? `Due Today: ${task.title}` : `আজকের ডিউ: ${task.title}`);
-    const message = `${task.dueDate}${task.dueTime ? ` ${task.dueTime}` : ''}${task.amount > 0 ? ` • ৳${Number(task.amount).toLocaleString()}` : ''}`;
+      : (lang === 'en' ? `Due Today (Reminder): ${task.title}` : `আজকের ডিউ রিমাইন্ডার: ${task.title}`);
+    const message = `${task.dueDate}${task.dueTime ? ` ${task.dueTime}` : ''}${task.amount > 0 ? ` • ৳${Number(task.amount).toLocaleString()}` : ''}${isDueToday ? (lang === 'en' ? ' • Every 2h until done' : ' • প্রতি ২ ঘণ্টায়') : ''}`;
     await sendSystemNotification(title, {
       body: message,
-      tag: `due-${task.id}-${task.dueDate}`,
+      tag: isDueToday ? `due-${task.id}-${task.dueDate}-b${hourBucket}` : `due-${task.id}-${task.dueDate}`,
       data: { url: '/?tab=upcoming_cost', taskId: task.id, dedupKey }
     });
   }

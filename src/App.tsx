@@ -1296,7 +1296,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     if (tasks && tasks.length > 0) {
       hasSyncedNonEmptyTasksRef.current = true;
-      const timer = window.setTimeout(() => {
+      const runReminderSync = () => {
         void import('./utils/localDueNotifications').then(async (ldn) => {
           if (ldn.isCapacitorLocalNotificationsAvailable()) {
             await ldn.reconcileUpcomingCostNotifications(tasks, lang);
@@ -1307,8 +1307,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           tam.syncTasksToPushServer(tasks).catch(() => {});
           tam.checkAndTriggerDueTaskNotifications(tasks, lang).catch(() => {});
         }).catch(() => {});
-      }, 450);
-      return () => window.clearTimeout(timer);
+      };
+      const timer = window.setTimeout(runReminderSync, 450);
+      // Re-check every 15 minutes so browser/PWA tabs catch every 2-hour window for pending due-today tasks
+      const interval = window.setInterval(() => {
+        void import('./utils/localDueNotifications').then(async (ldn) => {
+          if (ldn.isCapacitorLocalNotificationsAvailable()) return;
+          const tam = await import('./utils/taskAlarmManager');
+          tam.checkAndTriggerDueTaskNotifications(tasks, lang).catch(() => {});
+        }).catch(() => {});
+      }, 15 * 60 * 1000);
+      return () => {
+        window.clearTimeout(timer);
+        window.clearInterval(interval);
+      };
     } else if (hasSyncedNonEmptyTasksRef.current) {
       const timer = window.setTimeout(() => {
         void import('./utils/localDueNotifications').then(async (ldn) => {
@@ -2829,6 +2841,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     if (!isSilent && isSyncingRef.current) {
       return;
     }
+    // Offline fast-path: keep cached data + outbox overlay immediately without waiting for doomed network calls
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setLastSyncDate(new Date());
+      if (!isSilent) {
+        finishVisibleSync();
+        showToast(lang === 'en' ? 'Offline mode — showing local cache' : 'অফলাইন মোড — লোকাল ক্যাশ দেখানো হচ্ছে', 'info');
+      }
+      return;
+    }
     const mySeq = ++syncSeqRef.current;
     if (!isSilent) {
       if (bgRefreshTimerRef.current !== null) {
@@ -2839,9 +2860,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       isSyncingRef.current = true;
       setIsSyncing(true);
       clearSyncSafetyTimer();
+      // Keep the visible spinner bounded so slow Apps Script responses finish silently instead of locking the UI indicator
       syncSafetyTimerRef.current = window.setTimeout(() => {
         finishVisibleSync(mySeq);
-      }, 25000);
+      }, 8000);
     }
     try {
       let data: any = null;
@@ -2849,7 +2871,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       let proxyCacheStatus: string | null = null;
       const freshSuffix = forceFresh ? '&fresh=1' : '';
       try {
-        const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`);
+        const proxyRes = await fetchSheetApi(`/api/sheet-proxy?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`, undefined, 12000);
         proxyCacheStatus = proxyRes.headers.get('X-Proxy-Cache');
         const text = await proxyRes.text();
         try {
@@ -2865,9 +2887,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         console.warn('Proxy fetch failed, using direct fetch:', proxyErr);
       }
 
-      if ((!data || data.result !== 'success') && !appsScriptErrorMsg) {
+      if ((!data || data.result !== 'success') && !appsScriptErrorMsg && (typeof navigator === 'undefined' || navigator.onLine)) {
         try {
-          const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`);
+          const res = await fetchSheetApi(`?action=getDetails&sheetTab=${encodeURIComponent(tabToSync)}${freshSuffix}`, undefined, 10000);
           if (res.ok) {
             const text = await res.text();
             try {
@@ -2966,7 +2988,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             pendingUpdateMapRef.current,
             inFlightDeletes
           );
-          setTransactions(finalTransactions);
+          React.startTransition(() => {
+            setTransactions(finalTransactions!);
+          });
         }
 
         let cloudTasksToPersist: CostTask[] = [];
@@ -3006,10 +3030,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           }).filter((t: CostTask) => Boolean(t.title));
 
           cloudTasksToPersist = applyOutboxToTasks(cloudTasksToPersist, tabToSync, offlineQueueSnapshot);
-          setTasks(cloudTasksToPersist);
+          React.startTransition(() => {
+            setTasks(cloudTasksToPersist);
+          });
         } else {
           cloudTasksToPersist = applyOutboxToTasks([], tabToSync, offlineQueueSnapshot);
-          setTasks(cloudTasksToPersist);
+          React.startTransition(() => {
+            setTasks(cloudTasksToPersist);
+          });
         }
 
         const rawMappings = data.monthMappings || data.mappings;
@@ -3050,22 +3078,30 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           });
 
           normalizedMappings = Array.from(mapDeduplicated.values());
-          setMonthMappings(normalizedMappings);
+          React.startTransition(() => {
+            setMonthMappings(normalizedMappings);
+          });
 
           // Auto-sync default month if designated in sheet
           const defMap = normalizedMappings.find(x => x.isDefault && !x.label.includes('2025'));
           if (defMap) {
-            setSelectedMonth(defMap.label);
+            React.startTransition(() => {
+              setSelectedMonth(defMap.label);
+            });
             defaultMonthLabelToPersist = defMap.label;
           } else if (data.defaultMonth || data.default_month) {
             const sheetDefMonth = cleanMappingLabel(data.defaultMonth || data.default_month);
             if (sheetDefMonth && !sheetDefMonth.includes('2025')) {
-              setSelectedMonth(sheetDefMonth);
+              React.startTransition(() => {
+                setSelectedMonth(sheetDefMonth);
+              });
               defaultMonthLabelToPersist = sheetDefMonth;
             }
           }
         } else {
-          setMonthMappings([]);
+          React.startTransition(() => {
+            setMonthMappings([]);
+          });
         }
 
         // Apply Money Plant Start Date immediately in Phase 1 so BS:BT stays authoritative on refresh
@@ -3477,14 +3513,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           }
         }, 0);
 
-        // If server served stale SWR cache, silently pull fresh data once its background refresh finishes
-        if (!isSilent && proxyCacheStatus === 'STALE') {
+        // If server served stale SWR cache, silently pull fresh data shortly after its background refresh
+        if (proxyCacheStatus === 'STALE') {
           bgRefreshTimerRef.current = window.setTimeout(() => {
             bgRefreshTimerRef.current = null;
             if (mySeq === syncSeqRef.current) {
-              handleManualSyncRef.current(tabToSync, true);
+              handleManualSyncRef.current(tabToSync, true, false);
             }
-          }, 9500);
+          }, 3500);
         }
       } else if (appsScriptErrorMsg) {
         if (!isSilent) {
@@ -3518,11 +3554,13 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     handleManualSyncRef.current = handleManualSync;
   }, [handleManualSync]);
 
-  // Initial refresh on mount or auth / tab switch (bypass cache so Sheet BS:BT stays fresh)
+  // Initial refresh on mount or auth / tab switch:
+  // Show cached data immediately with zero blocking spinner; use SWR cache on launch for fast ~1s sync.
   useEffect(() => {
-    if (isAuthenticated) {
-      handleManualSyncRef.current(currentTab, false, true);
-    }
+    if (!isAuthenticated) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const hasCachedData = transactionsLengthRef.current > 0;
+    handleManualSyncRef.current(currentTab, hasCachedData, false);
   }, [isAuthenticated, currentTab]);
 
   // Auto-refresh silently when opening Money Plant tab so BS:BT Start Date stays in sync with Sheet
@@ -3992,8 +4030,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Proxy failed');
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Proxy failed');
       })
       .catch(() => {
         addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
@@ -4005,8 +4043,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(mpPayload)
         })
-          .then(res => {
-            if (!res.ok) throw new Error('Money plant day sync failed');
+          .then(async res => {
+            if (!(await verifySheetResponseOk(res))) throw new Error('Money plant day sync failed');
           })
           .catch(() => {
             addToOfflineQueue({ action: 'savemoneyplantday', sheetTab: currentTab, payload: mpPayload });
@@ -4044,8 +4082,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(mpDeletePayload)
         })
-          .then(res => {
-            if (!res.ok) throw new Error('Money plant day delete failed');
+          .then(async res => {
+            if (!(await verifySheetResponseOk(res))) throw new Error('Money plant day delete failed');
           })
           .catch(() => {
             addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
@@ -4067,8 +4105,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       })
-        .then(res => {
-          if (!res.ok) throw new Error('Proxy failed');
+        .then(async res => {
+          if (!(await verifySheetResponseOk(res))) throw new Error('Proxy failed');
         })
         .catch(() => {
           addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
@@ -4079,8 +4117,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(mpDeletePayload)
           })
-            .then(res => {
-              if (!res.ok) throw new Error('Money plant day delete failed');
+            .then(async res => {
+              if (!(await verifySheetResponseOk(res))) throw new Error('Money plant day delete failed');
             })
             .catch(() => {
               addToOfflineQueue({ action: 'deletemoneyplantday', sheetTab: currentTab, payload: mpDeletePayload });
@@ -4160,8 +4198,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Proxy failed');
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Proxy failed');
       })
       .catch(() => {
         addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
@@ -4216,8 +4254,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       })
-        .then(res => {
-          if (!res.ok) throw new Error('Proxy failed');
+        .then(async res => {
+          if (!(await verifySheetResponseOk(res))) throw new Error('Proxy failed');
         })
         .catch(() => {
           addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
@@ -4279,8 +4317,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       })
-        .then(res => {
-          if (!res.ok) throw new Error('Proxy failed');
+        .then(async res => {
+          if (!(await verifySheetResponseOk(res))) throw new Error('Proxy failed');
         })
         .catch(() => {
           addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });

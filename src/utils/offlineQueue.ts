@@ -607,7 +607,7 @@ export async function processOfflineQueue(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(item.payload)
-        }, 20000);
+        }, 12000);
 
         const ok = await verifySheetResponseOk(res);
         if (ok) {

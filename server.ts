@@ -617,11 +617,14 @@ async function startServer() {
         const isTimeToRing = isOverdue || (isDueToday && clientTimeStr >= taskDueTime);
 
         if (isTimeToRing) {
-          const triggerKey = `${task.id}_${clientDateStr}`;
+          const hourBucket = Math.floor(clientDate.getUTCHours() / 2);
+          const triggerKey = isDueToday
+            ? `${task.id}_${clientDateStr}_b${hourBucket}`
+            : `${task.id}_${clientDateStr}`;
           if (!notifiedKeysSet.has(triggerKey)) {
             if (notifiedKeysSet.size > 1000) {
               for (const k of notifiedKeysSet) {
-                if (!k.endsWith(`_${clientDateStr}`)) {
+                if (!k.includes(`_${clientDateStr}`)) {
                   notifiedKeysSet.delete(k);
                 }
               }
@@ -630,14 +633,15 @@ async function startServer() {
               }
             }
             notifiedKeysSet.add(triggerKey);
-            console.log(`[ALARM SCHEDULER] Triggering scheduled alarm for task: "${task.title}" (Due: ${task.dueDate} ${task.dueTime})`);
+            console.log(`[ALARM SCHEDULER] Triggering scheduled alarm for task: "${task.title}" (Due: ${task.dueDate} ${task.dueTime}, key: ${triggerKey})`);
 
             const timeFormatted = task.dueTime ? formatTime12hServer(task.dueTime) : '';
+            const repeatNote = isDueToday ? ' • প্রতি ২ ঘণ্টায় রিমাইন্ডার' : '';
             const pushPayload = JSON.stringify({
-              title: `🚨 বকেয়া বিল/টাস্ক: ${task.title}`,
-              body: `পরিমাণ: ${task.amount.toLocaleString()} | তারিখ: ${task.dueDate} ${timeFormatted ? '(' + timeFormatted + ')' : ''}`,
-              tag: `due-${task.id}-${task.dueDate}`,
-              dedupKey: `${task.id}_${task.dueDate}`,
+              title: isDueToday ? `আজকের ডিউ রিমাইন্ডার: ${task.title}` : `🚨 বকেয়া বিল/টাস্ক: ${task.title}`,
+              body: `পরিমাণ: ${task.amount.toLocaleString()} | তারিখ: ${task.dueDate} ${timeFormatted ? '(' + timeFormatted + ')' : ''}${repeatNote}`,
+              tag: isDueToday ? `due-${task.id}-${task.dueDate}-b${hourBucket}` : `due-${task.id}-${task.dueDate}`,
+              dedupKey: isDueToday ? `${task.id}_${task.dueDate}_b${hourBucket}` : `${task.id}_${task.dueDate}`,
               taskId: task.id,
               url: `/?tab=upcoming_cost&ringTask=${task.id}`
             });
