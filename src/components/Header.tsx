@@ -79,6 +79,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = React.memo(({
   currentUser,
   allowedTabs,
+  isSyncing = false,
   t,
   lang = 'en',
   selectedMonth,
@@ -440,8 +441,26 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             document.body
           )}
 
-        {/* Center Breathing Space */}
-        <div className="flex-1 min-w-[6px] sm:min-w-[24px]" aria-hidden="true" />
+        {/* Center Zone: Temporary Refreshing Indicator (visible only while syncing) */}
+        <div className="flex-1 min-w-0 flex items-center justify-center px-0.5 sm:px-2 pointer-events-none select-none">
+          <AnimatePresence>
+            {isSyncing && (
+              <m.div
+                key="header-refreshing-indicator"
+                initial={{ opacity: 0, scale: 0.92, y: -2 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: -2 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-white/[0.08] border border-white/12 text-[10.5px] sm:text-[11px] font-semibold text-zinc-100 whitespace-nowrap"
+              >
+                <RefreshCw className="w-2.5 h-2.5 sm:w-3 sm:h-3 animate-spin text-zinc-100 shrink-0" />
+                <span>{t('Refreshing', 'রিফ্রেশ হচ্ছে')}</span>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* Right Zone: Default Month (middle-aligned left of Menu Icon) + 3x5 Grid Menu Icon */}
         <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 shrink-0">

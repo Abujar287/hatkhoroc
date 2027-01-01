@@ -6,8 +6,7 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Plus,
-  RefreshCw
+  Plus
 } from 'lucide-react';
 import { AppUser, Transaction, TransactionType, UserRole, AppTab, MonthMapping, CostTask, Upcoming3MonthPlan, BouGiftEntry, AppNotification, PocketAuditMetrics, BajarListItem, BajarCatalogItem, MoneyPlantDayRecord } from './types';
 import {
@@ -2795,24 +2794,54 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const transactionsLengthRef = useRef(transactions.length);
   transactionsLengthRef.current = transactions.length;
   const syncSeqRef = useRef(0);
+  const activeVisibleSyncSeqRef = useRef(0);
+  const isSyncingRef = useRef(false);
+  const syncSafetyTimerRef = useRef<number | null>(null);
   const bgRefreshTimerRef = useRef<number | null>(null);
+
+  const clearSyncSafetyTimer = useCallback(() => {
+    if (syncSafetyTimerRef.current !== null) {
+      window.clearTimeout(syncSafetyTimerRef.current);
+      syncSafetyTimerRef.current = null;
+    }
+  }, []);
+
+  const finishVisibleSync = useCallback((seq?: number) => {
+    if (seq !== undefined && activeVisibleSyncSeqRef.current !== seq) return;
+    clearSyncSafetyTimer();
+    activeVisibleSyncSeqRef.current = 0;
+    isSyncingRef.current = false;
+    setIsSyncing(false);
+  }, [clearSyncSafetyTimer]);
 
   useEffect(() => {
     return () => {
       if (bgRefreshTimerRef.current !== null) {
         window.clearTimeout(bgRefreshTimerRef.current);
       }
+      if (syncSafetyTimerRef.current !== null) {
+        window.clearTimeout(syncSafetyTimerRef.current);
+      }
     };
   }, []);
 
   const handleManualSync = useCallback(async (tabToSync = currentTab, isSilent = false, forceFresh = false) => {
+    if (!isSilent && isSyncingRef.current) {
+      return;
+    }
     const mySeq = ++syncSeqRef.current;
     if (!isSilent) {
       if (bgRefreshTimerRef.current !== null) {
         window.clearTimeout(bgRefreshTimerRef.current);
         bgRefreshTimerRef.current = null;
       }
+      activeVisibleSyncSeqRef.current = mySeq;
+      isSyncingRef.current = true;
       setIsSyncing(true);
+      clearSyncSafetyTimer();
+      syncSafetyTimerRef.current = window.setTimeout(() => {
+        finishVisibleSync(mySeq);
+      }, 25000);
     }
     try {
       let data: any = null;
@@ -3073,7 +3102,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         lastSyncAtMsRef.current = Date.now();
         setLastSyncDate(new Date());
         if (!isSilent) {
-          setIsSyncing(false);
+          finishVisibleSync(mySeq);
           showToast(lang === 'en' ? 'Refreshed successfully!' : 'সফলভাবে রিফ্রেশ হয়েছে!', 'success');
         }
 
@@ -3479,10 +3508,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       }
     } finally {
       if (!isSilent) {
-        setIsSyncing(false);
+        finishVisibleSync(mySeq);
       }
     }
-  }, [currentTab, lang, mapUserFromSheet, refreshMissingUserRecordCounts, showToast]);
+  }, [clearSyncSafetyTimer, currentTab, finishVisibleSync, lang, mapUserFromSheet, refreshMissingUserRecordCounts, showToast]);
 
   const handleManualSyncRef = useRef(handleManualSync);
   useEffect(() => {
@@ -3505,13 +3534,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
   }, [isAuthenticated, activeTab, currentTab]);
 
-  // Universal Pull-Down-To-Sync & Horizontal Swipe Between Footer Tabs
-  // Direct DOM refs eliminate 60fps full-tree React re-renders during vertical pull gestures
+  // Universal Silent Pull-Down-To-Sync & Horizontal Swipe Between Footer Tabs
   const mainScrollRef = useRef<HTMLElement | null>(null);
-  const mainContentRef = useRef<HTMLDivElement | null>(null);
-  const pullIndicatorRef = useRef<HTMLDivElement | null>(null);
-  const pullIconRef = useRef<SVGSVGElement | null>(null);
-  const pullLabelRef = useRef<HTMLSpanElement | null>(null);
   const pullStartYRef = useRef<number | null>(null);
   const pullStartXRef = useRef<number | null>(null);
   const isPullActiveRef = useRef<boolean>(false);
@@ -3521,34 +3545,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const swipeStartYRef = useRef<number | null>(null);
   const swipeAxisRef = useRef<'x' | 'y' | null>(null);
   const swipeBlockedRef = useRef<boolean>(false);
-
-  const applyPullDom = useCallback((dist: number, dragging: boolean) => {
-    const ind = pullIndicatorRef.current;
-    const icon = pullIconRef.current;
-    const label = pullLabelRef.current;
-    const content = mainContentRef.current;
-    if (content) {
-      content.style.transition = dragging ? 'none' : 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)';
-      content.style.transform = dist > 0 ? `translateY(${Math.round(dist * 0.35)}px)` : '';
-    }
-    if (ind && !isSyncing) {
-      if (dist > 0) {
-        ind.style.display = 'flex';
-        ind.style.height = `${Math.max(24, Math.round(dist * 0.65))}px`;
-      } else {
-        ind.style.display = 'none';
-        ind.style.height = '0px';
-      }
-    }
-    if (icon && !isSyncing) {
-      icon.style.transform = dist > 0 ? `rotate(${dist * 4}deg)` : '';
-    }
-    if (label && !isSyncing) {
-      label.textContent = dist >= 46
-        ? (lang === 'en' ? 'Release to refresh' : 'ছেড়ে দিন রিফ্রেশ হবে')
-        : (lang === 'en' ? 'Pull down to refresh' : 'রিফ্রেশ করতে নিচে টানুন');
-    }
-  }, [isSyncing, lang]);
 
   useEffect(() => {
     const el = mainScrollRef.current;
@@ -3614,16 +3610,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     swipeBlockedRef.current = blocked;
 
     // Pull-to-sync tracking (only when scrolled to top and not touching drag-reorder elements)
-    if (isSyncing || pullBlocked) {
+    if (isSyncingRef.current || pullBlocked) {
       pullStartYRef.current = null;
       isPullActiveRef.current = false;
+      pullDistanceRef.current = 0;
       return;
     }
     if (el && el.scrollTop > 2) return;
     pullStartYRef.current = touch.clientY;
     pullStartXRef.current = touch.clientX;
     isPullActiveRef.current = false;
-  }, [isSyncing]);
+    pullDistanceRef.current = 0;
+  }, []);
 
   const handleMainTouchMove = useCallback((e: React.TouchEvent<HTMLElement>) => {
     if (e.touches.length !== 1) return;
@@ -3633,11 +3631,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       pullStartYRef.current = null;
       swipeStartXRef.current = null;
       swipeStartYRef.current = null;
-      if (isPullActiveRef.current || pullDistanceRef.current > 0) {
-        isPullActiveRef.current = false;
-        pullDistanceRef.current = 0;
-        applyPullDom(0, false);
-      }
+      isPullActiveRef.current = false;
+      pullDistanceRef.current = 0;
       return;
     }
 
@@ -3652,21 +3647,17 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (swipeAxisRef.current === 'x') {
       pullStartYRef.current = null;
-      if (isPullActiveRef.current) {
-        isPullActiveRef.current = false;
-        pullDistanceRef.current = 0;
-        applyPullDom(0, false);
-      }
+      isPullActiveRef.current = false;
+      pullDistanceRef.current = 0;
       return;
     }
 
-    if (pullStartYRef.current === null || isSyncing) return;
+    if (pullStartYRef.current === null || isSyncingRef.current) return;
     const el = mainScrollRef.current;
     if (el && el.scrollTop > 2) {
       pullStartYRef.current = null;
       isPullActiveRef.current = false;
       pullDistanceRef.current = 0;
-      applyPullDom(0, false);
       return;
     }
 
@@ -3683,17 +3674,15 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     if (dy <= 0) {
       pullDistanceRef.current = 0;
-      applyPullDom(0, true);
       return;
     }
 
-    const damped = Math.min(72, Math.round(dy * 0.42));
-    pullDistanceRef.current = damped;
-    applyPullDom(damped, true);
-  }, [applyPullDom, isSyncing]);
+    pullDistanceRef.current = Math.min(72, Math.round(dy * 0.42));
+  }, []);
 
   const handleMainTouchEnd = useCallback((e: React.TouchEvent<HTMLElement>) => {
     const isCatDragging = Boolean((window as any).__isCategoryDragging);
+    const isCancelled = e.type === 'touchcancel';
     const startX = swipeStartXRef.current;
     const axis = swipeAxisRef.current;
     const blocked = swipeBlockedRef.current || isCatDragging;
@@ -3703,7 +3692,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     swipeAxisRef.current = null;
     swipeBlockedRef.current = false;
 
-    if (!blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
+    if (!isCancelled && !blocked && axis === 'x' && startX !== null && e.changedTouches.length > 0) {
       const dx = e.changedTouches[0].clientX - startX;
       if (typeof window !== 'undefined' && startX >= window.innerWidth - 38 && dx <= -40 && !modalStateRef.current.isMenuOpen) {
         setIsMenuOpen(true);
@@ -3727,17 +3716,16 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       }
     }
 
-    const shouldSync = !isCatDragging && isPullActiveRef.current && pullDistanceRef.current >= 46 && !isSyncing;
+    const shouldSync = !isCancelled && !isCatDragging && isPullActiveRef.current && pullDistanceRef.current >= 46 && !isSyncingRef.current;
     pullStartYRef.current = null;
     pullStartXRef.current = null;
     isPullActiveRef.current = false;
     pullDistanceRef.current = 0;
-    applyPullDom(0, false);
 
     if (shouldSync) {
       handleManualSync(currentTab, false, true);
     }
-  }, [activeTab, allowedTabs, applyPullDom, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing]);
+  }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab]);
 
   // Event-driven offline outbox flush & auto-refresh (no perpetual polling when queue is empty)
   useEffect(() => {
@@ -5463,29 +5451,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchCancel={handleMainTouchEnd}
           className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 pt-2.5 pb-2.5 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
-          {/* Pull-to-Sync Visual Indicator (DOM-driven during drag for 60fps zero-rerender gestures) */}
-          <div
-            ref={pullIndicatorRef}
-            className="w-full items-center justify-center overflow-hidden transition-all duration-150 mb-2"
-            style={{ display: isSyncing ? 'flex' : 'none', height: isSyncing ? 36 : 0 }}
-          >
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-zinc-100 shadow-lg">
-              <RefreshCw
-                ref={pullIconRef}
-                className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-white' : 'text-white'}`}
-              />
-              <span ref={pullLabelRef}>
-                {isSyncing
-                  ? t('Refreshing...', 'রিফ্রেশ হচ্ছে...')
-                  : t('Pull down to refresh', 'রিফ্রেশ করতে নিচে টানুন')}
-              </span>
-            </div>
-          </div>
-
-          <div
-            ref={mainContentRef}
-            className="w-full max-w-7xl mx-auto space-y-4"
-          >
+          <div className="w-full max-w-7xl mx-auto space-y-4">
             <TabErrorBoundary>
             <Suspense
               fallback={
