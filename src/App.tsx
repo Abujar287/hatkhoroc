@@ -26,7 +26,18 @@ import { cleanCategoryName } from './utils/categoryUtils';
 import { evaluateExpression } from './utils/calcUtils';
 import { fetchSheetApi } from './utils/sheetApi';
 import { mergeTransactionsWithAutoArrears } from './utils/arrearUtils';
-import { processOfflineQueue, addToOfflineQueue, getOfflineQueue, removeOfflineQueueInsertsById } from './utils/offlineQueue';
+import {
+  processOfflineQueue,
+  addToOfflineQueue,
+  getOfflineQueue,
+  getOfflineQueueCount,
+  removeOfflineQueueInsertsById,
+  subscribeOfflineQueue,
+  hasQueuedActionForTab,
+  applyOutboxToTransactions,
+  applyOutboxToTasks,
+  verifySheetResponseOk
+} from './utils/offlineQueue';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './constants';
 import { CURRENT_TAB_SCHEMA_VERSION, getDefaultTabsForRole, normalizeUserTabs } from './constants/tabs';
 import { AppThemeId, applyAppTheme, getUserLocalTheme, isValidAppThemeId } from './constants/themes';
@@ -767,12 +778,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const isRefreshingUserCountsRef = React.useRef(false);
   const fetchedUserTabsRef = React.useRef<Set<string>>(new Set());
   const pendingInsertMapRef = React.useRef<Map<string, Transaction>>(new Map());
+  const pendingUpdateMapRef = React.useRef<Map<string, Transaction>>(new Map());
   const pendingDeleteMapRef = React.useRef<Map<string, number>>(new Map());
 
   const markTxPendingDelete = useCallback((sheetTab: string, txId: string) => {
     const cleanId = String(txId).trim();
     if (!cleanId) return;
     pendingInsertMapRef.current.delete(cleanId);
+    pendingUpdateMapRef.current.delete(cleanId);
     pendingDeleteMapRef.current.set(`${sheetTab}::${cleanId}`, Date.now());
     removeOfflineQueueInsertsById(sheetTab, cleanId);
   }, []);
@@ -1256,6 +1269,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   useEffect(() => {
     if (!isAuthenticated) return;
     const timer = window.setTimeout(() => {
+      // Prefetch core footer tab chunks during idle time for instant 0ms tab switching
+      const coreTabs: AppTab[] = ['summary', 'details', 'entry', 'upcoming_cost', 'pocket_audit'];
+      coreTabs.forEach(preloadAppTab);
       void import('./utils/taskAlarmManager').then((tam) => {
         tam.initAudioUnlock();
         tam.setupWebPushSubscription().catch(() => {});
@@ -1400,18 +1416,25 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     const payload = { action: 'insertTask', sheetTab: currentTab, ...newTask };
 
-    try {
-      const proxyRes = await fetchSheetApi('/api/sheet-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!proxyRes.ok) throw new Error('Task sync failed');
-      showToast(lang === 'en' ? 'Task saved & updated in Google Sheet!' : 'টাস্ক সেভ এবং গুগল শিটে যুক্ত হয়েছে!', 'success');
-    } catch {
+    if (!navigator.onLine) {
       addToOfflineQueue({ action: 'insertTask', sheetTab: currentTab, payload });
-      showToast(lang === 'en' ? 'Task saved offline! Will refresh when online.' : 'টাস্ক অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-রিফ্রেশ হবে।', 'info');
+      showToast(lang === 'en' ? 'Task saved offline! Will sync when online.' : 'টাস্ক অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-সিঙ্ক হবে।', 'info');
+      return;
     }
+
+    fetchSheetApi('/api/sheet-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Task sync failed');
+        showToast(lang === 'en' ? 'Task saved & updated in Google Sheet!' : 'টাস্ক সেভ এবং গুগল শিটে যুক্ত হয়েছে!', 'success');
+      })
+      .catch(() => {
+        addToOfflineQueue({ action: 'insertTask', sheetTab: currentTab, payload });
+        showToast(lang === 'en' ? 'Task saved offline! Will sync when online.' : 'টাস্ক অফলাইনে সেভ হয়েছে! ইন্টারনেট আসলে অটো-সিঙ্ক হবে।', 'info');
+      });
   };
 
   const handleUpdateTask = async (updatedTask: CostTask) => {
@@ -1429,16 +1452,22 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
 
     const payload = { action: 'updateTask', sheetTab: currentTab, ...updatedTask };
 
-    try {
-      const proxyRes = await fetchSheetApi('/api/sheet-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!proxyRes.ok) throw new Error('Task update failed');
-    } catch {
+    if (!navigator.onLine) {
       addToOfflineQueue({ action: 'updateTask', sheetTab: currentTab, payload });
+      return;
     }
+
+    fetchSheetApi('/api/sheet-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Task update failed');
+      })
+      .catch(() => {
+        addToOfflineQueue({ action: 'updateTask', sheetTab: currentTab, payload });
+      });
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -1460,17 +1489,24 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       amount: taskToDeleteObj?.amount || 0
     };
 
-    try {
-      const proxyRes = await fetchSheetApi('/api/sheet-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!proxyRes.ok) throw new Error('Task delete failed');
-      showToast(lang === 'en' ? 'Task deleted from Google Sheet' : 'টাস্ক গুগল শিট থেকে ডিলিট হয়েছে', 'info');
-    } catch {
+    if (!navigator.onLine) {
       addToOfflineQueue({ action: 'deleteTask', sheetTab: currentTab, payload });
+      showToast(lang === 'en' ? 'Task deleted offline' : 'টাস্ক অফলাইনে ডিলিট হয়েছে', 'info');
+      return;
     }
+
+    fetchSheetApi('/api/sheet-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Task delete failed');
+        showToast(lang === 'en' ? 'Task deleted from Google Sheet' : 'টাস্ক গুগল শিট থেকে ডিলিট হয়েছে', 'info');
+      })
+      .catch(() => {
+        addToOfflineQueue({ action: 'deleteTask', sheetTab: currentTab, payload });
+      });
   };
 
   const taskDueCount = useMemo(() => {
@@ -2829,26 +2865,20 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         const aggregatedExpFromTx: string[] = [];
         const aggregatedIncFromTx: string[] = [];
 
+        const offlineQueueSnapshot = getOfflineQueue();
+
         if (Array.isArray(data.transactions)) {
           const seenTxIds = new Set<string>();
           const formatted: Transaction[] = [];
           const nowFallback = Date.now();
-          const offlineQueueSnapshot = getOfflineQueue();
-          const deletedIdsForTab = new Set<string>();
+          const inFlightDeletes = new Set<string>();
           const tabPrefix = `${tabToSync}::`;
-
-          for (let q = 0; q < offlineQueueSnapshot.length; q++) {
-            const qItem = offlineQueueSnapshot[q];
-            if (qItem.action === 'delete' && qItem.sheetTab === tabToSync && qItem.payload?.id) {
-              deletedIdsForTab.add(String(qItem.payload.id).trim());
-            }
-          }
 
           pendingDeleteMapRef.current.forEach((deletedAt, key) => {
             if (!key.startsWith(tabPrefix)) return;
             const idPart = key.slice(tabPrefix.length);
-            if (nowFallback - deletedAt < 60_000 || deletedIdsForTab.has(idPart)) {
-              deletedIdsForTab.add(idPart);
+            if (nowFallback - deletedAt < 60_000) {
+              inFlightDeletes.add(idPart);
             } else {
               pendingDeleteMapRef.current.delete(key);
             }
@@ -2861,9 +2891,6 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               rawId = `${rawId}_row${t.rowNumber || t.row || idx}`;
             }
             seenTxIds.add(rawId);
-            if (deletedIdsForTab.has(rawId)) {
-              continue;
-            }
             if (pendingInsertMapRef.current.has(rawId)) {
               pendingInsertMapRef.current.delete(rawId);
             }
@@ -2902,33 +2929,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             });
           }
 
-          const preservedPending: Transaction[] = [];
-          pendingInsertMapRef.current.forEach((pendingTx, id) => {
-            if (!seenTxIds.has(id) && !deletedIdsForTab.has(id)) {
-              preservedPending.push(pendingTx);
-              seenTxIds.add(id);
-            }
-          });
-          for (let q = 0; q < offlineQueueSnapshot.length; q++) {
-            const qItem = offlineQueueSnapshot[q];
-            if (qItem.action === 'insert' && qItem.sheetTab === tabToSync && qItem.payload?.id) {
-              const qId = String(qItem.payload.id).trim();
-              if (qId && !seenTxIds.has(qId) && !deletedIdsForTab.has(qId)) {
-                preservedPending.push({
-                  id: qId,
-                  datetime: formatCleanDateTime(qItem.payload.datetime, 'en') || qItem.payload.datetime || '',
-                  type: qItem.payload.type === 'Income' ? 'Income' : 'Expense',
-                  category: qItem.payload.category || '',
-                  date: normalizeDate(qItem.payload.date),
-                  value: Math.abs(Number(qItem.payload.value) || 0),
-                  note: qItem.payload.note || ''
-                });
-                seenTxIds.add(qId);
-              }
-            }
-          }
-
-          finalTransactions = preservedPending.length > 0 ? [...preservedPending, ...formatted] : formatted;
+          finalTransactions = applyOutboxToTransactions(
+            formatted,
+            tabToSync,
+            offlineQueueSnapshot,
+            pendingInsertMapRef.current,
+            pendingUpdateMapRef.current,
+            inFlightDeletes
+          );
           setTransactions(finalTransactions);
         }
 
@@ -2968,9 +2976,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
             };
           }).filter((t: CostTask) => Boolean(t.title));
 
+          cloudTasksToPersist = applyOutboxToTasks(cloudTasksToPersist, tabToSync, offlineQueueSnapshot);
           setTasks(cloudTasksToPersist);
         } else {
-          setTasks([]);
+          cloudTasksToPersist = applyOutboxToTasks([], tabToSync, offlineQueueSnapshot);
+          setTasks(cloudTasksToPersist);
         }
 
         const rawMappings = data.monthMappings || data.mappings;
@@ -3108,7 +3118,9 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           }
 
           React.startTransition(() => {
-            if (data.categoryBudgets && typeof data.categoryBudgets === 'object') {
+            const latestQueueSnapshot = getOfflineQueue();
+            const hasQueuedBudgets = hasQueuedActionForTab(tabToSync, ['savebudget', 'setbudget'], latestQueueSnapshot);
+            if (!hasQueuedBudgets && data.categoryBudgets && typeof data.categoryBudgets === 'object') {
               try {
                 const prefix = `app_category_budgets_${tabToSync}_`;
                 Object.keys(localStorage).forEach(k => {
@@ -3127,7 +3139,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setBudgetVersion(v => v + 1);
             }
 
-            if (data.upcoming3Month && typeof data.upcoming3Month === 'object' && Array.isArray(data.upcoming3Month.categories)) {
+            const hasQueuedUpcoming3m = hasQueuedActionForTab(tabToSync, ['saveupcoming3month'], latestQueueSnapshot);
+            if (!hasQueuedUpcoming3m && data.upcoming3Month && typeof data.upcoming3Month === 'object' && Array.isArray(data.upcoming3Month.categories)) {
               const hydratedPlan = isSuperAdmin
                 ? (data.upcoming3Month as Upcoming3MonthPlan)
                 : sanitizeNonAdminUpcoming3MonthPlan(data.upcoming3Month as Upcoming3MonthPlan);
@@ -3138,7 +3151,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               }
               setUpcoming3MonthRemotePlan(hydratedPlan);
               setUpcoming3MonthVersion(v => v + 1);
-            } else if (data.upcoming3Month === null) {
+            } else if (!hasQueuedUpcoming3m && data.upcoming3Month === null) {
               if (!isReadOnly) {
                 try {
                   localStorage.removeItem(`app_upcoming_3m_plan_v2_${tabToSync}`);
@@ -3148,7 +3161,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setUpcoming3MonthVersion(v => v + 1);
             }
 
-            if (isSuperAdmin && Array.isArray(data.bouGift)) {
+            const hasQueuedBouGift = hasQueuedActionForTab(tabToSync, ['savebougift'], latestQueueSnapshot);
+            if (!hasQueuedBouGift && isSuperAdmin && Array.isArray(data.bouGift)) {
               try {
                 localStorage.setItem(`app_bou_gift_v1_${tabToSync}`, JSON.stringify(data.bouGift));
               } catch {}
@@ -3158,7 +3172,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setBouGiftRemote([]);
             }
 
-            if (data.pocketAudit && typeof data.pocketAudit === 'object') {
+            const hasQueuedPocketAudit = hasQueuedActionForTab(tabToSync, ['savepocketaudit'], latestQueueSnapshot);
+            if (!hasQueuedPocketAudit && data.pocketAudit && typeof data.pocketAudit === 'object') {
               try {
                 localStorage.setItem(`app_pocket_audit_map_${tabToSync}`, JSON.stringify(data.pocketAudit));
               } catch {}
@@ -3166,55 +3181,50 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setPocketAuditVersion(v => v + 1);
             }
 
-            const hasRemoteMpData = Array.isArray(data.moneyPlantData);
-            if (hasRemoteMpData) {
-              const offlineSnapshot = getOfflineQueue();
+            if (Array.isArray(data.moneyPlantData)) {
               const nowMs = Date.now();
-              if (hasRemoteMpData) {
-                const hasQueuedMpData = offlineSnapshot.some(
-                  q =>
-                    (q.action === 'savemoneyplantday' ||
-                      q.action === 'deletemoneyplantday' ||
-                      q.action === 'savemoneyplantdata') &&
-                    q.sheetTab === tabToSync
-                );
-                const pendingDataAt = pendingMoneyPlantDataRef.current.get(tabToSync) || 0;
-                const isDataPendingFresh = pendingDataAt > 0 && (nowMs - pendingDataAt < 60_000);
-                if (!hasQueuedMpData && !isDataPendingFresh) {
-                  if (pendingDataAt > 0) pendingMoneyPlantDataRef.current.delete(tabToSync);
-                  const normalizedMpData: MoneyPlantDayRecord[] = [];
-                  for (let i = 0; i < data.moneyPlantData.length; i++) {
-                    const row = data.moneyPlantData[i];
-                    if (!row) continue;
-                    const dayNum = parseInt(String(row.day ?? row.Day ?? 0), 10);
-                    if (dayNum < 1 || dayNum > 365) continue;
-                    const rawDate = String(row.date ?? row.Date ?? '').trim();
-                    if (!rawDate) continue;
-                    const cleanD = ISO_DATE_RE.test(rawDate) ? rawDate : normalizeDate(rawDate);
-                    if (!ISO_DATE_RE.test(cleanD)) continue;
-                    const amt = Math.abs(Number(String(row.amount ?? row.Amount ?? dayNum).replace(/,/g, ''))) || dayNum;
-                    const status = String(row.status ?? row.Status ?? 'Paid').trim() || 'Paid';
-                    const txId = String(row.txId ?? row.TxID ?? '').trim();
-                    normalizedMpData.push({ day: dayNum, date: cleanD, amount: amt, status, txId });
+              const hasQueuedMpData = hasQueuedActionForTab(
+                tabToSync,
+                ['savemoneyplantday', 'deletemoneyplantday', 'savemoneyplantdata'],
+                latestQueueSnapshot
+              );
+              const pendingDataAt = pendingMoneyPlantDataRef.current.get(tabToSync) || 0;
+              const isDataPendingFresh = pendingDataAt > 0 && (nowMs - pendingDataAt < 60_000);
+              if (!hasQueuedMpData && !isDataPendingFresh) {
+                if (pendingDataAt > 0) pendingMoneyPlantDataRef.current.delete(tabToSync);
+                const normalizedMpData: MoneyPlantDayRecord[] = [];
+                for (let i = 0; i < data.moneyPlantData.length; i++) {
+                  const row = data.moneyPlantData[i];
+                  if (!row) continue;
+                  const dayNum = parseInt(String(row.day ?? row.Day ?? 0), 10);
+                  if (dayNum < 1 || dayNum > 365) continue;
+                  const rawDate = String(row.date ?? row.Date ?? '').trim();
+                  if (!rawDate) continue;
+                  const cleanD = ISO_DATE_RE.test(rawDate) ? rawDate : normalizeDate(rawDate);
+                  if (!ISO_DATE_RE.test(cleanD)) continue;
+                  const amt = Math.abs(Number(String(row.amount ?? row.Amount ?? dayNum).replace(/,/g, ''))) || dayNum;
+                  const status = String(row.status ?? row.Status ?? 'Paid').trim() || 'Paid';
+                  const txId = String(row.txId ?? row.TxID ?? '').trim();
+                  normalizedMpData.push({ day: dayNum, date: cleanD, amount: amt, status, txId });
+                }
+                const serialized = JSON.stringify(normalizedMpData);
+                const mpDataKey = `app_money_plant_data_${tabToSync}`;
+                let changed = true;
+                try {
+                  if (localStorage.getItem(mpDataKey) === serialized) {
+                    changed = false;
+                  } else {
+                    localStorage.setItem(mpDataKey, serialized);
                   }
-                  const serialized = JSON.stringify(normalizedMpData);
-                  const mpDataKey = `app_money_plant_data_${tabToSync}`;
-                  let changed = true;
-                  try {
-                    if (localStorage.getItem(mpDataKey) === serialized) {
-                      changed = false;
-                    } else {
-                      localStorage.setItem(mpDataKey, serialized);
-                    }
-                  } catch {}
-                  if (changed && currentTabRef.current === tabToSync) {
-                    setMoneyPlantData(normalizedMpData);
-                  }
+                } catch {}
+                if (changed && currentTabRef.current === tabToSync) {
+                  setMoneyPlantData(normalizedMpData);
                 }
               }
             }
 
-            if (Array.isArray(data.bajarList)) {
+            const hasQueuedBajarList = hasQueuedActionForTab(tabToSync, ['savebajarlist'], latestQueueSnapshot);
+            if (!hasQueuedBajarList && Array.isArray(data.bajarList)) {
               let savedBoughtMap: Record<string, boolean> = {};
               try {
                 const rawBought = localStorage.getItem(`app_bajar_bought_${tabToSync}`);
@@ -3245,7 +3255,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
               setBajarItems(normalizedBajar);
             }
 
-            if (Array.isArray(data.bajarCatalog)) {
+            const hasQueuedBajarCatalog = hasQueuedActionForTab(tabToSync, ['savebajaritems'], latestQueueSnapshot);
+            if (!hasQueuedBajarCatalog && Array.isArray(data.bajarCatalog)) {
               const normalizedCatalog: BajarCatalogItem[] = data.bajarCatalog
                 .filter((row: any) => row && String(row.product || row.Product || '').trim())
                 .map((row: any, idx: number) => ({
@@ -3495,9 +3506,12 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   }, [isAuthenticated, activeTab, currentTab]);
 
   // Universal Pull-Down-To-Sync & Horizontal Swipe Between Footer Tabs
-  const [pullDistance, setPullDistance] = useState<number>(0);
-  const [isPulling, setIsPulling] = useState<boolean>(false);
+  // Direct DOM refs eliminate 60fps full-tree React re-renders during vertical pull gestures
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const mainContentRef = useRef<HTMLDivElement | null>(null);
+  const pullIndicatorRef = useRef<HTMLDivElement | null>(null);
+  const pullIconRef = useRef<SVGSVGElement | null>(null);
+  const pullLabelRef = useRef<HTMLSpanElement | null>(null);
   const pullStartYRef = useRef<number | null>(null);
   const pullStartXRef = useRef<number | null>(null);
   const isPullActiveRef = useRef<boolean>(false);
@@ -3507,6 +3521,34 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
   const swipeStartYRef = useRef<number | null>(null);
   const swipeAxisRef = useRef<'x' | 'y' | null>(null);
   const swipeBlockedRef = useRef<boolean>(false);
+
+  const applyPullDom = useCallback((dist: number, dragging: boolean) => {
+    const ind = pullIndicatorRef.current;
+    const icon = pullIconRef.current;
+    const label = pullLabelRef.current;
+    const content = mainContentRef.current;
+    if (content) {
+      content.style.transition = dragging ? 'none' : 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)';
+      content.style.transform = dist > 0 ? `translateY(${Math.round(dist * 0.35)}px)` : '';
+    }
+    if (ind && !isSyncing) {
+      if (dist > 0) {
+        ind.style.display = 'flex';
+        ind.style.height = `${Math.max(24, Math.round(dist * 0.65))}px`;
+      } else {
+        ind.style.display = 'none';
+        ind.style.height = '0px';
+      }
+    }
+    if (icon && !isSyncing) {
+      icon.style.transform = dist > 0 ? `rotate(${dist * 4}deg)` : '';
+    }
+    if (label && !isSyncing) {
+      label.textContent = dist >= 46
+        ? (lang === 'en' ? 'Release to refresh' : 'ছেড়ে দিন রিফ্রেশ হবে')
+        : (lang === 'en' ? 'Pull down to refresh' : 'রিফ্রেশ করতে নিচে টানুন');
+    }
+  }, [isSyncing, lang]);
 
   useEffect(() => {
     const el = mainScrollRef.current;
@@ -3524,7 +3566,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
     window.addEventListener('resize', syncMainHeight);
     return () => window.removeEventListener('resize', syncMainHeight);
-  }, [isAuthenticated, activeTab]);
+  }, [isAuthenticated]);
 
   const handleMainTouchStart = useCallback((e: React.TouchEvent<HTMLElement>) => {
     if (e.touches.length !== 1) return;
@@ -3594,8 +3636,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       if (isPullActiveRef.current || pullDistanceRef.current > 0) {
         isPullActiveRef.current = false;
         pullDistanceRef.current = 0;
-        setPullDistance(0);
-        setIsPulling(false);
+        applyPullDom(0, false);
       }
       return;
     }
@@ -3610,13 +3651,11 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
 
     if (swipeAxisRef.current === 'x') {
-      // Cancel pull-to-sync if user is swiping horizontally
       pullStartYRef.current = null;
       if (isPullActiveRef.current) {
         isPullActiveRef.current = false;
         pullDistanceRef.current = 0;
-        setPullDistance(0);
-        setIsPulling(false);
+        applyPullDom(0, false);
       }
       return;
     }
@@ -3627,8 +3666,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       pullStartYRef.current = null;
       isPullActiveRef.current = false;
       pullDistanceRef.current = 0;
-      setPullDistance(0);
-      setIsPulling(false);
+      applyPullDom(0, false);
       return;
     }
 
@@ -3641,19 +3679,18 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
         return;
       }
       isPullActiveRef.current = true;
-      setIsPulling(true);
     }
 
     if (dy <= 0) {
       pullDistanceRef.current = 0;
-      setPullDistance(0);
+      applyPullDom(0, true);
       return;
     }
 
     const damped = Math.min(72, Math.round(dy * 0.42));
     pullDistanceRef.current = damped;
-    setPullDistance(damped);
-  }, [isSyncing]);
+    applyPullDom(damped, true);
+  }, [applyPullDom, isSyncing]);
 
   const handleMainTouchEnd = useCallback((e: React.TouchEvent<HTMLElement>) => {
     const isCatDragging = Boolean((window as any).__isCategoryDragging);
@@ -3695,64 +3732,86 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     pullStartXRef.current = null;
     isPullActiveRef.current = false;
     pullDistanceRef.current = 0;
-    setIsPulling(false);
-    setPullDistance(0);
+    applyPullDom(0, false);
 
     if (shouldSync) {
       handleManualSync(currentTab, false, true);
     }
-  }, [activeTab, allowedTabs, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing]);
+  }, [activeTab, allowedTabs, applyPullDom, currentTab, currentUser?.isReadOnly, currentUser?.role, handleManualSync, handleSelectFooterTab, isSyncing]);
 
-  // Offline queue listener & auto-refresh when back online or returning to app
+  // Event-driven offline outbox flush & auto-refresh (no perpetual polling when queue is empty)
   useEffect(() => {
-    const triggerQueueSync = async (allowFreshRefresh = false) => {
+    let retryTimer: number | null = null;
+
+    const clearRetryTimer = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const scheduleRetryIfNeeded = () => {
+      clearRetryTimer();
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (getOfflineQueueCount() > 0) {
+        retryTimer = window.setTimeout(() => {
+          void triggerQueueSync(false, false);
+        }, 6_000);
+      }
+    };
+
+    const triggerQueueSync = async (allowFreshRefresh = false, ignoreBackoff = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
-      if (getOfflineQueue().length > 0) {
+      if (getOfflineQueueCount() > 0) {
         const count = await processOfflineQueue((syncedCount) => {
           showToast(
             lang === 'en'
-              ? `${syncedCount} offline item(s) auto-refreshed!`
-              : `${syncedCount}টি অফলাইন ডাটা অটো-রিফ্রেশ হয়েছে!`,
+              ? `${syncedCount} offline item(s) synced to Sheet!`
+              : `${syncedCount}টি অফলাইন ডাটা শিটে সিঙ্ক হয়েছে!`,
             'success'
           );
-        });
+        }, { ignoreBackoff });
         if (count > 0 && isAuthenticated) {
           handleManualSyncRef.current(currentTab, true, true);
-          return;
         }
       }
 
-      if (allowFreshRefresh && isAuthenticated && Date.now() - lastSyncAtMsRef.current > 20_000) {
+      if (getOfflineQueueCount() > 0) {
+        scheduleRetryIfNeeded();
+      } else if (allowFreshRefresh && isAuthenticated && Date.now() - lastSyncAtMsRef.current > 20_000) {
         handleManualSyncRef.current(currentTab, true, true);
       }
     };
 
-    const handleOnline = () => triggerQueueSync(true);
-    const handleFocus = () => triggerQueueSync(true);
+    const handleOnline = () => void triggerQueueSync(true, true);
+    const handleFocus = () => void triggerQueueSync(true, false);
     const handleVisChange = () => {
-      if (document.visibilityState === 'visible') triggerQueueSync(true);
+      if (document.visibilityState === 'visible') void triggerQueueSync(true, false);
     };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisChange);
 
-    const intervalId = setInterval(() => {
-      if (navigator.onLine && getOfflineQueue().length > 0) {
-        triggerQueueSync();
+    const unsubscribeQueue = subscribeOfflineQueue((count) => {
+      if (count > 0 && navigator.onLine) {
+        scheduleRetryIfNeeded();
+      } else if (count === 0) {
+        clearRetryTimer();
       }
-    }, 5000);
+    });
 
-    if (navigator.onLine) {
-      triggerQueueSync();
+    if (navigator.onLine && getOfflineQueueCount() > 0) {
+      void triggerQueueSync(false, false);
     }
 
     return () => {
+      clearRetryTimer();
+      unsubscribeQueue();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisChange);
-      clearInterval(intervalId);
     };
   }, [isAuthenticated, currentTab, lang, showToast]);
 
@@ -3845,14 +3904,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       newTx.type === 'Expense' ? 'expense' : 'income'
     );
 
-    // Non-blocking background sync with offline queue fallback
+    // Non-blocking background sync with verified response & offline outbox fallback
     fetchSheetApi('/api/sheet-proxy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Proxy failed');
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Insert failed');
       })
       .catch(() => {
         addToOfflineQueue({ action: 'insert', sheetTab: currentTab, payload });
@@ -4271,8 +4330,10 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
     }
 
     const payload = { action: 'update', sheetTab: currentTab, ...updatedTx };
+    pendingUpdateMapRef.current.set(updatedTx.id, updatedTx);
 
     if (!navigator.onLine) {
+      pendingUpdateMapRef.current.delete(updatedTx.id);
       addToOfflineQueue({ action: 'update', sheetTab: currentTab, payload });
       showToast(lang === 'en' ? 'Updated offline!' : 'অফলাইনে আপডেট হয়েছে!', 'info');
       return;
@@ -4284,11 +4345,14 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Proxy failed');
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Update failed');
       })
       .catch(() => {
         addToOfflineQueue({ action: 'update', sheetTab: currentTab, payload });
+      })
+      .finally(() => {
+        pendingUpdateMapRef.current.delete(updatedTx.id);
       });
   };
 
@@ -4325,8 +4389,8 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Proxy failed');
+      .then(async res => {
+        if (!(await verifySheetResponseOk(res))) throw new Error('Delete failed');
       })
       .catch(() => {
         addToOfflineQueue({ action: 'delete', sheetTab: currentTab, payload });
@@ -5211,6 +5275,22 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
       });
   }, [currentTab, getDeletedUsernamesSet, mapUserFromSheet, refreshMissingUserRecordCounts, showToast, t, transactions.length]);
 
+  const handleOpenAppsScriptModal = useCallback(() => {
+    setShowAppsScriptModal(true);
+  }, []);
+
+  const handleDefaultMonthClick = useCallback((defMonth: string) => {
+    if (selectedMonth !== defMonth) {
+      setSelectedMonth(defMonth);
+      setGlobalFilterMode('month');
+      setActiveTab('summary');
+    } else if (activeTab !== 'summary') {
+      setActiveTab('summary');
+    } else if (allowedTabs.includes('settings')) {
+      setActiveTab('settings');
+    }
+  }, [activeTab, allowedTabs, selectedMonth]);
+
   // ----------------------------------------------------
   // RENDER: LOGIN
   // ----------------------------------------------------
@@ -5363,7 +5443,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           dueTodayTask={dueTodayTask}
           onPayTask={handleConvertTaskToExpense}
           onProfileClick={handleOpenProfileModal}
-          onOpenScript={(isSuperAdmin || allowedTabs.includes('automation_scripts')) ? () => setShowAppsScriptModal(true) : undefined}
+          onOpenScript={(isSuperAdmin || allowedTabs.includes('automation_scripts')) ? handleOpenAppsScriptModal : undefined}
           onCheckForUpdates={handleManualCheckUpdates}
           isCheckingUpdates={isCheckingUpdates}
           onLogout={handleLogout}
@@ -5371,17 +5451,7 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onNotificationAction={handleNotificationAction}
           isMenuOpen={isMenuOpen}
           onMenuOpenChange={setIsMenuOpen}
-          onDefaultMonthClick={(defMonth) => {
-            if (selectedMonth !== defMonth) {
-              setSelectedMonth(defMonth);
-              setGlobalFilterMode('month');
-              setActiveTab('summary');
-            } else if (activeTab !== 'summary') {
-              setActiveTab('summary');
-            } else if (allowedTabs.includes('settings')) {
-              setActiveTab('settings');
-            }
-          }}
+          onDefaultMonthClick={handleDefaultMonthClick}
         />
 
         <main
@@ -5393,34 +5463,28 @@ const DEFAULT_SUPERADMIN_USER: AppUser = {
           onTouchCancel={handleMainTouchEnd}
           className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 pt-2.5 pb-2.5 sm:p-5 md:p-6 bg-transparent w-full [overscroll-behavior-y:contain] [overscroll-behavior-x:none] [touch-action:pan-y] [-webkit-overflow-scrolling:touch] relative"
         >
-          {/* Pull-to-Sync Visual Indicator */}
-          {(pullDistance > 0 || isSyncing) && (
-            <div
-              className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 mb-2"
-              style={{ height: isSyncing ? 36 : Math.max(24, Math.round(pullDistance * 0.65)) }}
-            >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-zinc-100 shadow-lg">
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-white' : 'text-white'}`}
-                  style={!isSyncing ? { transform: `rotate(${pullDistance * 4}deg)` } : undefined}
-                />
-                <span>
-                  {isSyncing
-                    ? t('Refreshing...', 'রিফ্রেশ হচ্ছে...')
-                    : pullDistance >= 46
-                    ? t('Release to refresh', 'ছেড়ে দিন রিফ্রেশ হবে')
-                    : t('Pull down to refresh', 'রিফ্রেশ করতে নিচে টানুন')}
-                </span>
-              </div>
+          {/* Pull-to-Sync Visual Indicator (DOM-driven during drag for 60fps zero-rerender gestures) */}
+          <div
+            ref={pullIndicatorRef}
+            className="w-full items-center justify-center overflow-hidden transition-all duration-150 mb-2"
+            style={{ display: isSyncing ? 'flex' : 'none', height: isSyncing ? 36 : 0 }}
+          >
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C2027]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-zinc-100 shadow-lg">
+              <RefreshCw
+                ref={pullIconRef}
+                className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-white' : 'text-white'}`}
+              />
+              <span ref={pullLabelRef}>
+                {isSyncing
+                  ? t('Refreshing...', 'রিফ্রেশ হচ্ছে...')
+                  : t('Pull down to refresh', 'রিফ্রেশ করতে নিচে টানুন')}
+              </span>
             </div>
-          )}
+          </div>
 
           <div
+            ref={mainContentRef}
             className="w-full max-w-7xl mx-auto space-y-4"
-            style={{
-              transform: pullDistance > 0 ? `translateY(${Math.round(pullDistance * 0.35)}px)` : undefined,
-              transition: isPulling ? 'none' : 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
           >
             <TabErrorBoundary>
             <Suspense

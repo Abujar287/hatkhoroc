@@ -297,7 +297,7 @@ function parseSignedNumericInput(raw: string): number {
   return isNeg ? -num : num;
 }
 
-export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
+export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = React.memo(({
   expenseCategories,
   monthMappings,
   transactions,
@@ -1851,5 +1851,5 @@ export const Upcoming3MonthTab: React.FC<Upcoming3MonthTabProps> = ({
       </AnimatePresence>
     </div>
   );
-};
+});
 
