@@ -884,8 +884,29 @@ export function recordUpdateAcknowledged(
   } catch {}
 }
 
-export async function forceAppUpdateRefresh() {
+export async function forceAppUpdateRefresh(
+  targetVersion?: string,
+  targetBuildNumber?: number,
+  targetSha?: string,
+  releaseUpdatedAt?: string
+) {
   try {
+    if (targetVersion) {
+      localStorage.setItem('app_installed_version', normalizeVersionTag(targetVersion));
+    }
+    if (targetBuildNumber && targetBuildNumber > 0) {
+      localStorage.setItem('app_installed_build_number', String(targetBuildNumber));
+    }
+    if (targetSha) {
+      localStorage.setItem('app_installed_sha', targetSha);
+    }
+    if (releaseUpdatedAt) {
+      localStorage.setItem('app_installed_release_at', releaseUpdatedAt);
+    }
+    localStorage.removeItem('app_update_dismissed_at');
+    localStorage.removeItem('app_dismissed_sha');
+    localStorage.removeItem('app_dismissed_release_at');
+
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
       for (const reg of registrations) {
@@ -901,5 +922,5 @@ export async function forceAppUpdateRefresh() {
   } catch (err) {
     console.warn('Error clearing caches/SW:', err);
   }
-  window.location.reload();
+  window.location.href = window.location.pathname + '?_t=' + Date.now();
 }

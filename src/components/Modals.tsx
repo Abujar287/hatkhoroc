@@ -2805,8 +2805,13 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         console.warn('Native openUpdatedApp error:', e);
       }
     }
-    await forceAppUpdateRefresh();
-  }, [markUpdateShaInstalled]);
+    await forceAppUpdateRefresh(
+      updateInfo?.newVersion,
+      updateInfo?.latestBuildNumber,
+      updateInfo?.latestSha,
+      updateInfo?.releaseUpdatedAt
+    );
+  }, [markUpdateShaInstalled, updateInfo]);
 
   const notifyBrowserDownload = React.useCallback(async (title: string, body: string) => {
     try {
@@ -3373,7 +3378,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                       type="button"
                       onClick={() => {
                         markUpdateShaInstalled();
-                        void forceAppUpdateRefresh();
+                        void forceAppUpdateRefresh(
+                          updateInfo?.newVersion,
+                          updateInfo?.latestBuildNumber,
+                          updateInfo?.latestSha,
+                          updateInfo?.releaseUpdatedAt
+                        );
                       }}
                       className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-xs font-bold cursor-pointer transition-all"
                     >
@@ -3386,7 +3396,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                       type="button"
                       onClick={() => {
                         markUpdateShaInstalled();
-                        void forceAppUpdateRefresh();
+                        void forceAppUpdateRefresh(
+                          updateInfo?.newVersion,
+                          updateInfo?.latestBuildNumber,
+                          updateInfo?.latestSha,
+                          updateInfo?.releaseUpdatedAt
+                        );
                       }}
                       className="w-full py-3 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 text-center"
                     >
